@@ -1,0 +1,40 @@
+{
+  "name": "loadfast-text-expander",
+  "version": "1.0.0",
+  "description": "My awesome text expander extension",
+  "scripts": {
+    "dev": "parcel popup/index.html",
+    "build": "parcel build src/background.ts src/content.ts popup/index.html --dist-dir dist && cp -r public/* dist/"
+  },
+  "author": "Vidur Saini",
+  "license": "ISC",
+  "devDependencies": {
+    "@parcel/resolver-default": "^2.13.3",
+    "@parcel/transformer-postcss": "^2.13.3",
+    "@parcel/transformer-react-refresh-wrap": "^2.4.1",
+    "@types/react": "^19.0.2",
+    "@types/react-dom": "^19.0.2",
+    "autoprefixer": "^10.4.16",
+    "parcel": "^2.8.3",
+    "postcss": "^8.4.31",
+    "tailwindcss": "^3.3.5",
+    "process": "^0.11.10"
+  },
+  "dependencies": {
+    "@radix-ui/react-dialog": "^1.0.4",
+    "@radix-ui/react-label": "^2.0.2",
+    "@radix-ui/react-scroll-area": "^1.0.4",
+    "@radix-ui/react-select": "^1.2.2",
+    "@radix-ui/react-slot": "^1.0.2",
+    "@radix-ui/react-toast": "^1.1.4",
+    "@radix-ui/react-tooltip": "^1.0.6",
+    "class-variance-authority": "^0.6.1",
+    "clsx": "^2.0.0",
+    "cmdk": "^0.2.0",
+    "lucide-react": "^0.244.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "tailwind-merge": "^1.14.0",
+    "uuid": "^9.0.0"
+  }
+}
