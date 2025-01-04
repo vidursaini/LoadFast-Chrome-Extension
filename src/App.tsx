@@ -4,6 +4,7 @@ import * as React from "react";
 import { Command } from "cmdk";
 import {
   Plus,
+  Pencil,
   Search,
   Settings,
   ChevronRight,
@@ -97,6 +98,8 @@ export default function TextExpander() {
     remainingSnippets: 512,
     remainingSpace: "100KB",
   });
+  const [isEditingSnippet, setIsEditingSnippet] = useState(false);
+  const [editingSnippet, setEditingSnippet] = useState(null);
 
   useEffect(() => {
     loadSnippets();
@@ -154,7 +157,11 @@ export default function TextExpander() {
 
   const handleAddSnippet = async () => {
     const id = crypto.randomUUID();
-    const newSnippetWithId = { ...newSnippet, id };
+    const newSnippetWithId = {
+      ...newSnippet,
+      id,
+      category: newSnippet.category.toLowerCase(),
+    };
 
     try {
       // Get current storage stats
@@ -261,6 +268,38 @@ export default function TextExpander() {
     snippets,
     filteredSnippets,
   });
+
+  const handleUpdateSnippet = async () => {
+    const updatedSnippet = {
+      ...editingSnippet,
+      category: editingSnippet.category.toLowerCase(),
+    };
+
+    const updatedSnippets = snippets.map((snippet) =>
+      snippet.id === editingSnippet.id ? updatedSnippet : snippet
+    );
+
+    await chrome.storage.sync.set({ snippets: updatedSnippets });
+    setSnippets(updatedSnippets);
+    setIsEditingSnippet(false);
+    setEditingSnippet(null);
+  };
+
+  const handleDeleteSnippet = async () => {
+    const updatedSnippets = snippets.filter(
+      (snippet) => snippet.id !== editingSnippet.id
+    );
+
+    await chrome.storage.sync.set({ snippets: updatedSnippets });
+    setSnippets(updatedSnippets);
+    setIsEditingSnippet(false);
+    setEditingSnippet(null);
+  };
+
+  const checkSnippets = async () => {
+    const { snippets } = await chrome.storage.sync.get("snippets");
+    console.log("Stored Snippets:", snippets);
+  };
 
   {
     /* Main UI */
@@ -538,24 +577,16 @@ export default function TextExpander() {
                     {selectedSnippet.category}
                   </span>
                 </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleToggleFavorite(selectedSnippet.id);
+                <button
+                  onClick={() => {
+                    setEditingSnippet(selectedSnippet);
+                    console.log("Editing Snippet:", selectedSnippet);
+                    setIsEditingSnippet(true);
                   }}
-                  className="hover:bg-transparent"
+                  className="text-gray-500 hover:text-blue-500"
                 >
-                  <Star
-                    className={cn(
-                      "h-5 w-5 transition-colors",
-                      selectedSnippet.isFavorite
-                        ? "text-yellow-400 fill-yellow-400"
-                        : "text-gray-400 hover:text-yellow-400"
-                    )}
-                  />
-                </Button>
+                  <Pencil className="h-5 w-5" />
+                </button>
               </div>
               <pre className="p-4 bg-gray-50 rounded-lg whitespace-pre-wrap font-mono text-sm">
                 {selectedSnippet.content}
@@ -578,14 +609,98 @@ export default function TextExpander() {
           </div>
           <div className="flex items-center gap-1">
             <div className="w-2 h-2 rounded-full bg-green-500"></div>
-            {storageStats.usedSpace} / {storageStats.remainingSpace} total
+            {storageStats.usedSpace} used / {storageStats.remainingSpace}{" "}
+            remaining
           </div>
         </div>
-        <button className="bg-blue-500 text-white px-3 py-1.5 rounded text-sm hover:bg-blue-600 flex items-center gap-1.5">
+        <button className="bg-blue-500 text-white px-2 py-1 rounded text-xs hover:bg-blue-600 flex items-center gap-1">
           Dashboard
-          <ExternalLink className="h-3.5 w-3.5" />
+          <ExternalLink className="h-3 w-3" />
         </button>
       </div>
+
+      {/* Edit Snippet Dialog */}
+      {isEditingSnippet && editingSnippet && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center">
+          <div className="bg-white rounded-lg w-[500px] p-6">
+            <h2 className="text-xl font-semibold">Edit Snippet</h2>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium mb-1">
+                  Trigger
+                </label>
+                <input
+                  value={editingSnippet.trigger}
+                  onChange={(e) =>
+                    setEditingSnippet({
+                      ...editingSnippet,
+                      trigger: e.target.value,
+                    })
+                  }
+                  className="w-full px-3 py-2 border rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">
+                  Content
+                </label>
+                <textarea
+                  value={editingSnippet.content}
+                  onChange={(e) =>
+                    setEditingSnippet({
+                      ...editingSnippet,
+                      content: e.target.value,
+                    })
+                  }
+                  className="w-full px-3 py-2 border rounded-lg h-32"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">
+                  Category
+                </label>
+                <select
+                  value={editingSnippet.category}
+                  onChange={(e) =>
+                    setEditingSnippet({
+                      ...editingSnippet,
+                      category: e.target.value,
+                    })
+                  }
+                  className="w-full px-3 py-2 border rounded-lg"
+                >
+                  <option value="templates">Templates</option>
+                  <option value="messages">Messages</option>
+                  <option value="code">Code</option>
+                  <option value="ai prompts">AI Prompts</option>
+                </select>
+              </div>
+              <div className="flex justify-between mt-6">
+                <button
+                  onClick={handleDeleteSnippet}
+                  className="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600"
+                >
+                  Delete Snippet
+                </button>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setIsEditingSnippet(false)}
+                    className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleUpdateSnippet}
+                    className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600"
+                  >
+                    Save Changes
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
