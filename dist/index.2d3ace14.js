@@ -27229,7 +27229,7 @@ const getCategoryIcon = (category)=>{
         className: "h-4 w-4"
     }, void 0, false, {
         fileName: "src/App.tsx",
-        lineNumber: 78,
+        lineNumber: 79,
         columnNumber: 10
     }, undefined);
 };
@@ -27253,6 +27253,8 @@ function TextExpander() {
         remainingSnippets: 512,
         remainingSpace: "100KB"
     });
+    const [isEditingSnippet, setIsEditingSnippet] = (0, _react.useState)(false);
+    const [editingSnippet, setEditingSnippet] = (0, _react.useState)(null);
     (0, _react.useEffect)(()=>{
         loadSnippets();
     }, []);
@@ -27314,7 +27316,8 @@ function TextExpander() {
         const id = crypto.randomUUID();
         const newSnippetWithId = {
             ...newSnippet,
-            id
+            id,
+            category: newSnippet.category.toLowerCase()
         };
         try {
             // Get current storage stats
@@ -27405,6 +27408,32 @@ function TextExpander() {
         snippets,
         filteredSnippets
     });
+    const handleUpdateSnippet = async ()=>{
+        const updatedSnippet = {
+            ...editingSnippet,
+            category: editingSnippet.category.toLowerCase()
+        };
+        const updatedSnippets = snippets.map((snippet)=>snippet.id === editingSnippet.id ? updatedSnippet : snippet);
+        await chrome.storage.sync.set({
+            snippets: updatedSnippets
+        });
+        setSnippets(updatedSnippets);
+        setIsEditingSnippet(false);
+        setEditingSnippet(null);
+    };
+    const handleDeleteSnippet = async ()=>{
+        const updatedSnippets = snippets.filter((snippet)=>snippet.id !== editingSnippet.id);
+        await chrome.storage.sync.set({
+            snippets: updatedSnippets
+        });
+        setSnippets(updatedSnippets);
+        setIsEditingSnippet(false);
+        setEditingSnippet(null);
+    };
+    const checkSnippets = async ()=>{
+        const { snippets } = await chrome.storage.sync.get("snippets");
+        console.log("Stored Snippets:", snippets);
+    };
     return /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
         className: "w-[800px] h-[600px] bg-white flex flex-col",
         children: [
@@ -27418,7 +27447,7 @@ function TextExpander() {
                                 className: "absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400"
                             }, void 0, false, {
                                 fileName: "src/App.tsx",
-                                lineNumber: 273,
+                                lineNumber: 312,
                                 columnNumber: 11
                             }, this),
                             /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("input", {
@@ -27429,13 +27458,13 @@ function TextExpander() {
                                 className: "w-full pl-9 pr-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                             }, void 0, false, {
                                 fileName: "src/App.tsx",
-                                lineNumber: 274,
+                                lineNumber: 313,
                                 columnNumber: 11
                             }, this)
                         ]
                     }, void 0, true, {
                         fileName: "src/App.tsx",
-                        lineNumber: 272,
+                        lineNumber: 311,
                         columnNumber: 9
                     }, this),
                     /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("button", {
@@ -27445,12 +27474,12 @@ function TextExpander() {
                             className: "h-5 w-5"
                         }, void 0, false, {
                             fileName: "src/App.tsx",
-                            lineNumber: 286,
+                            lineNumber: 325,
                             columnNumber: 11
                         }, this)
                     }, void 0, false, {
                         fileName: "src/App.tsx",
-                        lineNumber: 282,
+                        lineNumber: 321,
                         columnNumber: 9
                     }, this),
                     /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("button", {
@@ -27459,18 +27488,18 @@ function TextExpander() {
                             className: "h-5 w-5"
                         }, void 0, false, {
                             fileName: "src/App.tsx",
-                            lineNumber: 289,
+                            lineNumber: 328,
                             columnNumber: 11
                         }, this)
                     }, void 0, false, {
                         fileName: "src/App.tsx",
-                        lineNumber: 288,
+                        lineNumber: 327,
                         columnNumber: 9
                     }, this)
                 ]
             }, void 0, true, {
                 fileName: "src/App.tsx",
-                lineNumber: 271,
+                lineNumber: 310,
                 columnNumber: 7
             }, this),
             isAddingSnippet && /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
@@ -27488,7 +27517,7 @@ function TextExpander() {
                                         children: "Add New Snippet"
                                     }, void 0, false, {
                                         fileName: "src/App.tsx",
-                                        lineNumber: 299,
+                                        lineNumber: 338,
                                         columnNumber: 17
                                     }, this),
                                     /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)((0, _button.Button), {
@@ -27503,18 +27532,18 @@ function TextExpander() {
                                             className: (0, _utils.cn)("h-5 w-5 transition-colors", newSnippet.isFavorite ? "text-yellow-400 fill-yellow-400" : "text-gray-400 hover:text-yellow-400")
                                         }, void 0, false, {
                                             fileName: "src/App.tsx",
-                                            lineNumber: 311,
+                                            lineNumber: 350,
                                             columnNumber: 19
                                         }, this)
                                     }, void 0, false, {
                                         fileName: "src/App.tsx",
-                                        lineNumber: 300,
+                                        lineNumber: 339,
                                         columnNumber: 17
                                     }, this)
                                 ]
                             }, void 0, true, {
                                 fileName: "src/App.tsx",
-                                lineNumber: 298,
+                                lineNumber: 337,
                                 columnNumber: 15
                             }, this),
                             /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
@@ -27524,7 +27553,7 @@ function TextExpander() {
                                         children: "Trigger"
                                     }, void 0, false, {
                                         fileName: "src/App.tsx",
-                                        lineNumber: 322,
+                                        lineNumber: 361,
                                         columnNumber: 17
                                     }, this),
                                     /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("input", {
@@ -27537,13 +27566,13 @@ function TextExpander() {
                                         placeholder: ".example"
                                     }, void 0, false, {
                                         fileName: "src/App.tsx",
-                                        lineNumber: 325,
+                                        lineNumber: 364,
                                         columnNumber: 17
                                     }, this)
                                 ]
                             }, void 0, true, {
                                 fileName: "src/App.tsx",
-                                lineNumber: 321,
+                                lineNumber: 360,
                                 columnNumber: 15
                             }, this),
                             /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
@@ -27553,7 +27582,7 @@ function TextExpander() {
                                         children: "Content"
                                     }, void 0, false, {
                                         fileName: "src/App.tsx",
-                                        lineNumber: 335,
+                                        lineNumber: 374,
                                         columnNumber: 17
                                     }, this),
                                     /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("textarea", {
@@ -27566,13 +27595,13 @@ function TextExpander() {
                                         placeholder: "Snippet content..."
                                     }, void 0, false, {
                                         fileName: "src/App.tsx",
-                                        lineNumber: 338,
+                                        lineNumber: 377,
                                         columnNumber: 17
                                     }, this)
                                 ]
                             }, void 0, true, {
                                 fileName: "src/App.tsx",
-                                lineNumber: 334,
+                                lineNumber: 373,
                                 columnNumber: 15
                             }, this),
                             /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
@@ -27582,7 +27611,7 @@ function TextExpander() {
                                         children: "Category"
                                     }, void 0, false, {
                                         fileName: "src/App.tsx",
-                                        lineNumber: 348,
+                                        lineNumber: 387,
                                         columnNumber: 17
                                     }, this),
                                     /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("select", {
@@ -27598,7 +27627,7 @@ function TextExpander() {
                                                 children: "Select category"
                                             }, void 0, false, {
                                                 fileName: "src/App.tsx",
-                                                lineNumber: 358,
+                                                lineNumber: 397,
                                                 columnNumber: 19
                                             }, this),
                                             /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("option", {
@@ -27606,7 +27635,7 @@ function TextExpander() {
                                                 children: "AI Prompts"
                                             }, void 0, false, {
                                                 fileName: "src/App.tsx",
-                                                lineNumber: 359,
+                                                lineNumber: 398,
                                                 columnNumber: 19
                                             }, this),
                                             /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("option", {
@@ -27614,7 +27643,7 @@ function TextExpander() {
                                                 children: "Templates"
                                             }, void 0, false, {
                                                 fileName: "src/App.tsx",
-                                                lineNumber: 360,
+                                                lineNumber: 399,
                                                 columnNumber: 19
                                             }, this),
                                             /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("option", {
@@ -27622,7 +27651,7 @@ function TextExpander() {
                                                 children: "Messages"
                                             }, void 0, false, {
                                                 fileName: "src/App.tsx",
-                                                lineNumber: 361,
+                                                lineNumber: 400,
                                                 columnNumber: 19
                                             }, this),
                                             /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("option", {
@@ -27630,19 +27659,19 @@ function TextExpander() {
                                                 children: "Code"
                                             }, void 0, false, {
                                                 fileName: "src/App.tsx",
-                                                lineNumber: 362,
+                                                lineNumber: 401,
                                                 columnNumber: 19
                                             }, this)
                                         ]
                                     }, void 0, true, {
                                         fileName: "src/App.tsx",
-                                        lineNumber: 351,
+                                        lineNumber: 390,
                                         columnNumber: 17
                                     }, this)
                                 ]
                             }, void 0, true, {
                                 fileName: "src/App.tsx",
-                                lineNumber: 347,
+                                lineNumber: 386,
                                 columnNumber: 15
                             }, this),
                             /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
@@ -27663,7 +27692,7 @@ function TextExpander() {
                                         children: "Cancel"
                                     }, void 0, false, {
                                         fileName: "src/App.tsx",
-                                        lineNumber: 366,
+                                        lineNumber: 405,
                                         columnNumber: 17
                                     }, this),
                                     /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("button", {
@@ -27672,29 +27701,29 @@ function TextExpander() {
                                         children: "Add Snippet"
                                     }, void 0, false, {
                                         fileName: "src/App.tsx",
-                                        lineNumber: 381,
+                                        lineNumber: 420,
                                         columnNumber: 17
                                     }, this)
                                 ]
                             }, void 0, true, {
                                 fileName: "src/App.tsx",
-                                lineNumber: 365,
+                                lineNumber: 404,
                                 columnNumber: 15
                             }, this)
                         ]
                     }, void 0, true, {
                         fileName: "src/App.tsx",
-                        lineNumber: 297,
+                        lineNumber: 336,
                         columnNumber: 13
                     }, this)
                 }, void 0, false, {
                     fileName: "src/App.tsx",
-                    lineNumber: 296,
+                    lineNumber: 335,
                     columnNumber: 11
                 }, this)
             }, void 0, false, {
                 fileName: "src/App.tsx",
-                lineNumber: 295,
+                lineNumber: 334,
                 columnNumber: 9
             }, this),
             /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
@@ -27708,7 +27737,7 @@ function TextExpander() {
                         children: "All"
                     }, void 0, false, {
                         fileName: "src/App.tsx",
-                        lineNumber: 395,
+                        lineNumber: 434,
                         columnNumber: 9
                     }, this),
                     /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)((0, _button.Button), {
@@ -27721,14 +27750,14 @@ function TextExpander() {
                                 className: "h-4 w-4 mr-1"
                             }, void 0, false, {
                                 fileName: "src/App.tsx",
-                                lineNumber: 420,
+                                lineNumber: 459,
                                 columnNumber: 11
                             }, this),
                             "Favorites"
                         ]
                     }, void 0, true, {
                         fileName: "src/App.tsx",
-                        lineNumber: 409,
+                        lineNumber: 448,
                         columnNumber: 9
                     }, this),
                     /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)((0, _button.Button), {
@@ -27741,14 +27770,14 @@ function TextExpander() {
                                 className: "h-4 w-4 mr-1"
                             }, void 0, false, {
                                 fileName: "src/App.tsx",
-                                lineNumber: 435,
+                                lineNumber: 474,
                                 columnNumber: 11
                             }, this),
                             "AI Prompts"
                         ]
                     }, void 0, true, {
                         fileName: "src/App.tsx",
-                        lineNumber: 424,
+                        lineNumber: 463,
                         columnNumber: 9
                     }, this),
                     /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)((0, _button.Button), {
@@ -27761,14 +27790,14 @@ function TextExpander() {
                                 className: "h-4 w-4 mr-1"
                             }, void 0, false, {
                                 fileName: "src/App.tsx",
-                                lineNumber: 450,
+                                lineNumber: 489,
                                 columnNumber: 11
                             }, this),
                             "Templates"
                         ]
                     }, void 0, true, {
                         fileName: "src/App.tsx",
-                        lineNumber: 439,
+                        lineNumber: 478,
                         columnNumber: 9
                     }, this),
                     /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)((0, _button.Button), {
@@ -27781,14 +27810,14 @@ function TextExpander() {
                                 className: "h-4 w-4 mr-1"
                             }, void 0, false, {
                                 fileName: "src/App.tsx",
-                                lineNumber: 465,
+                                lineNumber: 504,
                                 columnNumber: 11
                             }, this),
                             "Messages"
                         ]
                     }, void 0, true, {
                         fileName: "src/App.tsx",
-                        lineNumber: 454,
+                        lineNumber: 493,
                         columnNumber: 9
                     }, this),
                     /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)((0, _button.Button), {
@@ -27801,20 +27830,20 @@ function TextExpander() {
                                 className: "h-4 w-4 mr-1"
                             }, void 0, false, {
                                 fileName: "src/App.tsx",
-                                lineNumber: 480,
+                                lineNumber: 519,
                                 columnNumber: 11
                             }, this),
                             "Code"
                         ]
                     }, void 0, true, {
                         fileName: "src/App.tsx",
-                        lineNumber: 469,
+                        lineNumber: 508,
                         columnNumber: 9
                     }, this)
                 ]
             }, void 0, true, {
                 fileName: "src/App.tsx",
-                lineNumber: 394,
+                lineNumber: 433,
                 columnNumber: 7
             }, this),
             /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
@@ -27831,7 +27860,7 @@ function TextExpander() {
                             ]
                         }, void 0, true, {
                             fileName: "src/App.tsx",
-                            lineNumber: 490,
+                            lineNumber: 529,
                             columnNumber: 13
                         }, this) : filteredSnippets.map((snippet)=>/*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
                                 className: (0, _utils.cn)("p-3 rounded-lg cursor-pointer mb-2 transition-colors", selectedSnippet?.id === snippet.id ? "bg-blue-50 border border-blue-200" : "hover:bg-gray-50 border border-transparent"),
@@ -27850,7 +27879,7 @@ function TextExpander() {
                                                             children: getCategoryIcon(snippet.category)
                                                         }, void 0, false, {
                                                             fileName: "src/App.tsx",
-                                                            lineNumber: 508,
+                                                            lineNumber: 547,
                                                             columnNumber: 23
                                                         }, this),
                                                         /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
@@ -27858,13 +27887,13 @@ function TextExpander() {
                                                             children: snippet.trigger
                                                         }, void 0, false, {
                                                             fileName: "src/App.tsx",
-                                                            lineNumber: 511,
+                                                            lineNumber: 550,
                                                             columnNumber: 23
                                                         }, this)
                                                     ]
                                                 }, void 0, true, {
                                                     fileName: "src/App.tsx",
-                                                    lineNumber: 507,
+                                                    lineNumber: 546,
                                                     columnNumber: 21
                                                 }, this),
                                                 /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
@@ -27872,36 +27901,36 @@ function TextExpander() {
                                                     children: snippet.content
                                                 }, void 0, false, {
                                                     fileName: "src/App.tsx",
-                                                    lineNumber: 515,
+                                                    lineNumber: 554,
                                                     columnNumber: 21
                                                 }, this)
                                             ]
                                         }, void 0, true, {
                                             fileName: "src/App.tsx",
-                                            lineNumber: 506,
+                                            lineNumber: 545,
                                             columnNumber: 19
                                         }, this),
                                         snippet.isFavorite && /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)((0, _lucideReact.Star), {
                                             className: "h-4 w-4 text-yellow-400 fill-yellow-400 flex-shrink-0"
                                         }, void 0, false, {
                                             fileName: "src/App.tsx",
-                                            lineNumber: 520,
+                                            lineNumber: 559,
                                             columnNumber: 21
                                         }, this)
                                     ]
                                 }, void 0, true, {
                                     fileName: "src/App.tsx",
-                                    lineNumber: 505,
+                                    lineNumber: 544,
                                     columnNumber: 17
                                 }, this)
                             }, snippet.id, false, {
                                 fileName: "src/App.tsx",
-                                lineNumber: 495,
+                                lineNumber: 534,
                                 columnNumber: 15
                             }, this))
                     }, void 0, false, {
                         fileName: "src/App.tsx",
-                        lineNumber: 488,
+                        lineNumber: 527,
                         columnNumber: 9
                     }, this),
                     /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
@@ -27920,7 +27949,7 @@ function TextExpander() {
                                                     children: selectedSnippet.trigger
                                                 }, void 0, false, {
                                                     fileName: "src/App.tsx",
-                                                    lineNumber: 534,
+                                                    lineNumber: 573,
                                                     columnNumber: 19
                                                 }, this),
                                                 /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("span", {
@@ -27928,39 +27957,38 @@ function TextExpander() {
                                                     children: selectedSnippet.category
                                                 }, void 0, false, {
                                                     fileName: "src/App.tsx",
-                                                    lineNumber: 537,
+                                                    lineNumber: 576,
                                                     columnNumber: 19
                                                 }, this)
                                             ]
                                         }, void 0, true, {
                                             fileName: "src/App.tsx",
-                                            lineNumber: 533,
+                                            lineNumber: 572,
                                             columnNumber: 17
                                         }, this),
-                                        /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)((0, _button.Button), {
-                                            variant: "ghost",
-                                            size: "sm",
-                                            onClick: (e)=>{
-                                                e.stopPropagation();
-                                                handleToggleFavorite(selectedSnippet.id);
+                                        /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("button", {
+                                            onClick: ()=>{
+                                                setEditingSnippet(selectedSnippet);
+                                                console.log("Editing Snippet:", selectedSnippet);
+                                                setIsEditingSnippet(true);
                                             },
-                                            className: "hover:bg-transparent",
-                                            children: /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)((0, _lucideReact.Star), {
-                                                className: (0, _utils.cn)("h-5 w-5 transition-colors", selectedSnippet.isFavorite ? "text-yellow-400 fill-yellow-400" : "text-gray-400 hover:text-yellow-400")
+                                            className: "text-gray-500 hover:text-blue-500",
+                                            children: /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)((0, _lucideReact.Pencil), {
+                                                className: "h-5 w-5"
                                             }, void 0, false, {
                                                 fileName: "src/App.tsx",
-                                                lineNumber: 550,
+                                                lineNumber: 588,
                                                 columnNumber: 19
                                             }, this)
                                         }, void 0, false, {
                                             fileName: "src/App.tsx",
-                                            lineNumber: 541,
+                                            lineNumber: 580,
                                             columnNumber: 17
                                         }, this)
                                     ]
                                 }, void 0, true, {
                                     fileName: "src/App.tsx",
-                                    lineNumber: 532,
+                                    lineNumber: 571,
                                     columnNumber: 15
                                 }, this),
                                 /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("pre", {
@@ -27968,102 +27996,311 @@ function TextExpander() {
                                     children: selectedSnippet.content
                                 }, void 0, false, {
                                     fileName: "src/App.tsx",
-                                    lineNumber: 560,
+                                    lineNumber: 591,
                                     columnNumber: 15
                                 }, this)
                             ]
                         }, void 0, true, {
                             fileName: "src/App.tsx",
-                            lineNumber: 531,
+                            lineNumber: 570,
                             columnNumber: 13
                         }, this) : /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
                             className: "h-full flex items-center justify-center text-gray-500",
                             children: "Select a snippet to view its content"
                         }, void 0, false, {
                             fileName: "src/App.tsx",
-                            lineNumber: 565,
+                            lineNumber: 596,
                             columnNumber: 13
                         }, this)
                     }, void 0, false, {
                         fileName: "src/App.tsx",
-                        lineNumber: 529,
+                        lineNumber: 568,
                         columnNumber: 9
                     }, this)
                 ]
             }, void 0, true, {
                 fileName: "src/App.tsx",
-                lineNumber: 486,
+                lineNumber: 525,
                 columnNumber: 7
             }, this),
             /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
-                className: "p-4 border-t",
+                className: "px-4 py-2 border-t flex justify-between items-center",
                 children: [
                     /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
-                        className: "flex justify-between items-center mb-4 text-sm text-gray-600",
+                        className: "flex items-center gap-4 text-xs text-gray-500",
                         children: [
                             /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
+                                className: "flex items-center gap-1",
                                 children: [
-                                    "Snippets: ",
+                                    /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
+                                        className: "w-2 h-2 rounded-full bg-blue-500"
+                                    }, void 0, false, {
+                                        fileName: "src/App.tsx",
+                                        lineNumber: 607,
+                                        columnNumber: 13
+                                    }, this),
                                     storageStats.totalSnippets,
-                                    "/512 (",
-                                    storageStats.remainingSnippets,
-                                    " remaining)"
+                                    "/512 snippets"
                                 ]
                             }, void 0, true, {
                                 fileName: "src/App.tsx",
-                                lineNumber: 575,
+                                lineNumber: 606,
                                 columnNumber: 11
                             }, this),
                             /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
+                                className: "flex items-center gap-1",
                                 children: [
-                                    "Storage: ",
+                                    /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
+                                        className: "w-2 h-2 rounded-full bg-green-500"
+                                    }, void 0, false, {
+                                        fileName: "src/App.tsx",
+                                        lineNumber: 611,
+                                        columnNumber: 13
+                                    }, this),
                                     storageStats.usedSpace,
-                                    " used (",
+                                    " used / ",
                                     storageStats.remainingSpace,
-                                    " remaining)"
+                                    " ",
+                                    "remaining"
                                 ]
                             }, void 0, true, {
                                 fileName: "src/App.tsx",
-                                lineNumber: 579,
+                                lineNumber: 610,
                                 columnNumber: 11
                             }, this)
                         ]
                     }, void 0, true, {
                         fileName: "src/App.tsx",
-                        lineNumber: 574,
+                        lineNumber: 605,
                         columnNumber: 9
                     }, this),
                     /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("button", {
-                        className: "w-full bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 flex items-center justify-center gap-2",
+                        className: "bg-blue-500 text-white px-2 py-1 rounded text-xs hover:bg-blue-600 flex items-center gap-1",
                         children: [
-                            "Open Dashboard",
+                            "Dashboard",
                             /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)((0, _lucideReact.ExternalLink), {
-                                className: "h-4 w-4"
+                                className: "h-3 w-3"
                             }, void 0, false, {
                                 fileName: "src/App.tsx",
-                                lineNumber: 586,
+                                lineNumber: 618,
                                 columnNumber: 11
                             }, this)
                         ]
                     }, void 0, true, {
                         fileName: "src/App.tsx",
-                        lineNumber: 584,
+                        lineNumber: 616,
                         columnNumber: 9
                     }, this)
                 ]
             }, void 0, true, {
                 fileName: "src/App.tsx",
-                lineNumber: 573,
+                lineNumber: 604,
                 columnNumber: 7
+            }, this),
+            isEditingSnippet && editingSnippet && /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
+                className: "fixed inset-0 bg-black/50 flex items-center justify-center",
+                children: /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
+                    className: "bg-white rounded-lg w-[500px] p-6",
+                    children: [
+                        /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("h2", {
+                            className: "text-xl font-semibold",
+                            children: "Edit Snippet"
+                        }, void 0, false, {
+                            fileName: "src/App.tsx",
+                            lineNumber: 626,
+                            columnNumber: 13
+                        }, this),
+                        /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
+                            className: "space-y-4",
+                            children: [
+                                /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
+                                    children: [
+                                        /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("label", {
+                                            className: "block text-sm font-medium mb-1",
+                                            children: "Trigger"
+                                        }, void 0, false, {
+                                            fileName: "src/App.tsx",
+                                            lineNumber: 629,
+                                            columnNumber: 17
+                                        }, this),
+                                        /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("input", {
+                                            value: editingSnippet.trigger,
+                                            onChange: (e)=>setEditingSnippet({
+                                                    ...editingSnippet,
+                                                    trigger: e.target.value
+                                                }),
+                                            className: "w-full px-3 py-2 border rounded-lg"
+                                        }, void 0, false, {
+                                            fileName: "src/App.tsx",
+                                            lineNumber: 632,
+                                            columnNumber: 17
+                                        }, this)
+                                    ]
+                                }, void 0, true, {
+                                    fileName: "src/App.tsx",
+                                    lineNumber: 628,
+                                    columnNumber: 15
+                                }, this),
+                                /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
+                                    children: [
+                                        /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("label", {
+                                            className: "block text-sm font-medium mb-1",
+                                            children: "Content"
+                                        }, void 0, false, {
+                                            fileName: "src/App.tsx",
+                                            lineNumber: 644,
+                                            columnNumber: 17
+                                        }, this),
+                                        /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("textarea", {
+                                            value: editingSnippet.content,
+                                            onChange: (e)=>setEditingSnippet({
+                                                    ...editingSnippet,
+                                                    content: e.target.value
+                                                }),
+                                            className: "w-full px-3 py-2 border rounded-lg h-32"
+                                        }, void 0, false, {
+                                            fileName: "src/App.tsx",
+                                            lineNumber: 647,
+                                            columnNumber: 17
+                                        }, this)
+                                    ]
+                                }, void 0, true, {
+                                    fileName: "src/App.tsx",
+                                    lineNumber: 643,
+                                    columnNumber: 15
+                                }, this),
+                                /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
+                                    children: [
+                                        /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("label", {
+                                            className: "block text-sm font-medium mb-1",
+                                            children: "Category"
+                                        }, void 0, false, {
+                                            fileName: "src/App.tsx",
+                                            lineNumber: 659,
+                                            columnNumber: 17
+                                        }, this),
+                                        /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("select", {
+                                            value: editingSnippet.category,
+                                            onChange: (e)=>setEditingSnippet({
+                                                    ...editingSnippet,
+                                                    category: e.target.value
+                                                }),
+                                            className: "w-full px-3 py-2 border rounded-lg",
+                                            children: [
+                                                /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("option", {
+                                                    value: "templates",
+                                                    children: "Templates"
+                                                }, void 0, false, {
+                                                    fileName: "src/App.tsx",
+                                                    lineNumber: 672,
+                                                    columnNumber: 19
+                                                }, this),
+                                                /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("option", {
+                                                    value: "messages",
+                                                    children: "Messages"
+                                                }, void 0, false, {
+                                                    fileName: "src/App.tsx",
+                                                    lineNumber: 673,
+                                                    columnNumber: 19
+                                                }, this),
+                                                /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("option", {
+                                                    value: "code",
+                                                    children: "Code"
+                                                }, void 0, false, {
+                                                    fileName: "src/App.tsx",
+                                                    lineNumber: 674,
+                                                    columnNumber: 19
+                                                }, this),
+                                                /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("option", {
+                                                    value: "ai prompts",
+                                                    children: "AI Prompts"
+                                                }, void 0, false, {
+                                                    fileName: "src/App.tsx",
+                                                    lineNumber: 675,
+                                                    columnNumber: 19
+                                                }, this)
+                                            ]
+                                        }, void 0, true, {
+                                            fileName: "src/App.tsx",
+                                            lineNumber: 662,
+                                            columnNumber: 17
+                                        }, this)
+                                    ]
+                                }, void 0, true, {
+                                    fileName: "src/App.tsx",
+                                    lineNumber: 658,
+                                    columnNumber: 15
+                                }, this),
+                                /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
+                                    className: "flex justify-between mt-6",
+                                    children: [
+                                        /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("button", {
+                                            onClick: handleDeleteSnippet,
+                                            className: "px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600",
+                                            children: "Delete Snippet"
+                                        }, void 0, false, {
+                                            fileName: "src/App.tsx",
+                                            lineNumber: 679,
+                                            columnNumber: 17
+                                        }, this),
+                                        /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("div", {
+                                            className: "flex gap-2",
+                                            children: [
+                                                /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("button", {
+                                                    onClick: ()=>setIsEditingSnippet(false),
+                                                    className: "px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg",
+                                                    children: "Cancel"
+                                                }, void 0, false, {
+                                                    fileName: "src/App.tsx",
+                                                    lineNumber: 686,
+                                                    columnNumber: 19
+                                                }, this),
+                                                /*#__PURE__*/ (0, _jsxDevRuntime.jsxDEV)("button", {
+                                                    onClick: handleUpdateSnippet,
+                                                    className: "px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600",
+                                                    children: "Save Changes"
+                                                }, void 0, false, {
+                                                    fileName: "src/App.tsx",
+                                                    lineNumber: 692,
+                                                    columnNumber: 19
+                                                }, this)
+                                            ]
+                                        }, void 0, true, {
+                                            fileName: "src/App.tsx",
+                                            lineNumber: 685,
+                                            columnNumber: 17
+                                        }, this)
+                                    ]
+                                }, void 0, true, {
+                                    fileName: "src/App.tsx",
+                                    lineNumber: 678,
+                                    columnNumber: 15
+                                }, this)
+                            ]
+                        }, void 0, true, {
+                            fileName: "src/App.tsx",
+                            lineNumber: 627,
+                            columnNumber: 13
+                        }, this)
+                    ]
+                }, void 0, true, {
+                    fileName: "src/App.tsx",
+                    lineNumber: 625,
+                    columnNumber: 11
+                }, this)
+            }, void 0, false, {
+                fileName: "src/App.tsx",
+                lineNumber: 624,
+                columnNumber: 9
             }, this)
         ]
     }, void 0, true, {
         fileName: "src/App.tsx",
-        lineNumber: 269,
+        lineNumber: 308,
         columnNumber: 5
     }, this);
 }
-_s(TextExpander, "YEu4qKetBBWDwRTCD+MGAwG8low=");
+_s(TextExpander, "2WZofqbDyilsdGQvg8r8B5ZoM/U=");
 _c = TextExpander;
 var _c;
 $RefreshReg$(_c, "TextExpander");
@@ -33861,7 +34098,7 @@ var _zoomOutJsDefault = parcelHelpers.interopDefault(_zoomOutJs);
 var _createLucideIconJs = require("./createLucideIcon.js");
 var _createLucideIconJsDefault = parcelHelpers.interopDefault(_createLucideIconJs);
 
-},{"./icons/index.js":false,"./icons/accessibility.js":false,"./icons/activity-square.js":false,"./icons/activity.js":false,"./icons/air-vent.js":false,"./icons/airplay.js":false,"./icons/alarm-check.js":false,"./icons/alarm-clock-off.js":false,"./icons/alarm-clock.js":false,"./icons/alarm-minus.js":false,"./icons/alarm-plus.js":false,"./icons/album.js":false,"./icons/alert-circle.js":false,"./icons/alert-octagon.js":false,"./icons/alert-triangle.js":false,"./icons/align-center-horizontal.js":false,"./icons/align-center-vertical.js":false,"./icons/align-center.js":false,"./icons/align-end-horizontal.js":false,"./icons/align-end-vertical.js":false,"./icons/align-horizontal-distribute-center.js":false,"./icons/align-horizontal-distribute-end.js":false,"./icons/align-horizontal-distribute-start.js":false,"./icons/align-horizontal-justify-center.js":false,"./icons/align-horizontal-justify-end.js":false,"./icons/align-horizontal-justify-start.js":false,"./icons/align-horizontal-space-around.js":false,"./icons/align-horizontal-space-between.js":false,"./icons/align-justify.js":false,"./icons/align-left.js":false,"./icons/align-right.js":false,"./icons/align-start-horizontal.js":false,"./icons/align-start-vertical.js":false,"./icons/align-vertical-distribute-center.js":false,"./icons/align-vertical-distribute-end.js":false,"./icons/align-vertical-distribute-start.js":false,"./icons/align-vertical-justify-center.js":false,"./icons/align-vertical-justify-end.js":false,"./icons/align-vertical-justify-start.js":false,"./icons/align-vertical-space-around.js":false,"./icons/align-vertical-space-between.js":false,"./icons/ampersand.js":false,"./icons/ampersands.js":false,"./icons/anchor.js":false,"./icons/angry.js":false,"./icons/annoyed.js":false,"./icons/aperture.js":false,"./icons/app-window.js":false,"./icons/apple.js":false,"./icons/archive-restore.js":false,"./icons/archive.js":false,"./icons/armchair.js":false,"./icons/arrow-big-down-dash.js":false,"./icons/arrow-big-down.js":false,"./icons/arrow-big-left-dash.js":false,"./icons/arrow-big-left.js":false,"./icons/arrow-big-right-dash.js":false,"./icons/arrow-big-right.js":false,"./icons/arrow-big-up-dash.js":false,"./icons/arrow-big-up.js":false,"./icons/arrow-down-0-1.js":false,"./icons/arrow-down-1-0.js":false,"./icons/arrow-down-a-z.js":false,"./icons/arrow-down-circle.js":false,"./icons/arrow-down-from-line.js":false,"./icons/arrow-down-left-from-circle.js":false,"./icons/arrow-down-left.js":false,"./icons/arrow-down-narrow-wide.js":false,"./icons/arrow-down-right-from-circle.js":false,"./icons/arrow-down-right.js":false,"./icons/arrow-down-square.js":false,"./icons/arrow-down-to-dot.js":false,"./icons/arrow-down-to-line.js":false,"./icons/arrow-down-up.js":false,"./icons/arrow-down-wide-narrow.js":false,"./icons/arrow-down-z-a.js":false,"./icons/arrow-down.js":false,"./icons/arrow-left-circle.js":false,"./icons/arrow-left-from-line.js":false,"./icons/arrow-left-right.js":false,"./icons/arrow-left-square.js":false,"./icons/arrow-left-to-line.js":false,"./icons/arrow-left.js":false,"./icons/arrow-right-circle.js":false,"./icons/arrow-right-from-line.js":false,"./icons/arrow-right-left.js":false,"./icons/arrow-right-square.js":false,"./icons/arrow-right-to-line.js":false,"./icons/arrow-right.js":false,"./icons/arrow-up-0-1.js":false,"./icons/arrow-up-1-0.js":false,"./icons/arrow-up-a-z.js":false,"./icons/arrow-up-circle.js":false,"./icons/arrow-up-down.js":false,"./icons/arrow-up-from-dot.js":false,"./icons/arrow-up-from-line.js":false,"./icons/arrow-up-left-from-circle.js":false,"./icons/arrow-up-left.js":false,"./icons/arrow-up-narrow-wide.js":false,"./icons/arrow-up-right-from-circle.js":false,"./icons/arrow-up-right.js":false,"./icons/arrow-up-square.js":false,"./icons/arrow-up-to-line.js":false,"./icons/arrow-up-wide-narrow.js":false,"./icons/arrow-up-z-a.js":false,"./icons/arrow-up.js":false,"./icons/asterisk.js":false,"./icons/at-sign.js":false,"./icons/atom.js":false,"./icons/award.js":false,"./icons/axe.js":false,"./icons/axis-3d.js":false,"./icons/baby.js":false,"./icons/backpack.js":false,"./icons/badge-alert.js":false,"./icons/badge-check.js":false,"./icons/badge-dollar-sign.js":false,"./icons/badge-help.js":false,"./icons/badge-info.js":false,"./icons/badge-minus.js":false,"./icons/badge-percent.js":false,"./icons/badge-plus.js":false,"./icons/badge-x.js":false,"./icons/badge.js":false,"./icons/baggage-claim.js":false,"./icons/ban.js":false,"./icons/banana.js":false,"./icons/banknote.js":false,"./icons/bar-chart-2.js":false,"./icons/bar-chart-3.js":false,"./icons/bar-chart-4.js":false,"./icons/bar-chart-big.js":false,"./icons/bar-chart-horizontal-big.js":false,"./icons/bar-chart-horizontal.js":false,"./icons/bar-chart.js":false,"./icons/baseline.js":false,"./icons/bath.js":false,"./icons/battery-charging.js":false,"./icons/battery-full.js":false,"./icons/battery-low.js":false,"./icons/battery-medium.js":false,"./icons/battery-warning.js":false,"./icons/battery.js":false,"./icons/beaker.js":false,"./icons/bean-off.js":false,"./icons/bean.js":false,"./icons/bed-double.js":false,"./icons/bed-single.js":false,"./icons/bed.js":false,"./icons/beef.js":false,"./icons/beer.js":false,"./icons/bell-dot.js":false,"./icons/bell-minus.js":false,"./icons/bell-off.js":false,"./icons/bell-plus.js":false,"./icons/bell-ring.js":false,"./icons/bell.js":false,"./icons/bike.js":false,"./icons/binary.js":false,"./icons/biohazard.js":false,"./icons/bird.js":false,"./icons/bitcoin.js":false,"./icons/blinds.js":false,"./icons/bluetooth-connected.js":false,"./icons/bluetooth-off.js":false,"./icons/bluetooth-searching.js":false,"./icons/bluetooth.js":false,"./icons/bold.js":false,"./icons/bomb.js":false,"./icons/bone.js":false,"./icons/book-copy.js":false,"./icons/book-down.js":false,"./icons/book-key.js":false,"./icons/book-lock.js":false,"./icons/book-marked.js":false,"./icons/book-minus.js":false,"./icons/book-open-check.js":false,"./icons/book-open.js":false,"./icons/book-plus.js":false,"./icons/book-template.js":false,"./icons/book-up-2.js":false,"./icons/book-up.js":false,"./icons/book-x.js":false,"./icons/book.js":false,"./icons/bookmark-minus.js":false,"./icons/bookmark-plus.js":false,"./icons/bookmark.js":false,"./icons/bot.js":"cTUFb","./icons/box-select.js":false,"./icons/box.js":false,"./icons/boxes.js":false,"./icons/braces.js":false,"./icons/brackets.js":false,"./icons/brain-circuit.js":false,"./icons/brain-cog.js":false,"./icons/brain.js":false,"./icons/briefcase.js":false,"./icons/brush.js":false,"./icons/bug.js":false,"./icons/building-2.js":false,"./icons/building.js":false,"./icons/bus.js":false,"./icons/cake.js":false,"./icons/calculator.js":false,"./icons/calendar-check-2.js":false,"./icons/calendar-check.js":false,"./icons/calendar-clock.js":false,"./icons/calendar-days.js":false,"./icons/calendar-heart.js":false,"./icons/calendar-minus.js":false,"./icons/calendar-off.js":false,"./icons/calendar-plus.js":false,"./icons/calendar-range.js":false,"./icons/calendar-search.js":false,"./icons/calendar-x-2.js":false,"./icons/calendar-x.js":false,"./icons/calendar.js":false,"./icons/camera-off.js":false,"./icons/camera.js":false,"./icons/candlestick-chart.js":false,"./icons/candy-off.js":false,"./icons/candy.js":false,"./icons/car.js":false,"./icons/carrot.js":false,"./icons/case-lower.js":false,"./icons/case-sensitive.js":false,"./icons/case-upper.js":false,"./icons/cast.js":false,"./icons/castle.js":false,"./icons/cat.js":false,"./icons/check-check.js":false,"./icons/check-circle-2.js":false,"./icons/check-circle.js":false,"./icons/check-square.js":false,"./icons/check.js":false,"./icons/chef-hat.js":false,"./icons/cherry.js":false,"./icons/chevron-down-square.js":false,"./icons/chevron-down.js":false,"./icons/chevron-first.js":false,"./icons/chevron-last.js":false,"./icons/chevron-left-square.js":false,"./icons/chevron-left.js":false,"./icons/chevron-right-square.js":false,"./icons/chevron-right.js":false,"./icons/chevron-up-square.js":false,"./icons/chevron-up.js":false,"./icons/chevrons-down-up.js":false,"./icons/chevrons-down.js":false,"./icons/chevrons-left-right.js":false,"./icons/chevrons-left.js":false,"./icons/chevrons-right-left.js":false,"./icons/chevrons-right.js":false,"./icons/chevrons-up-down.js":false,"./icons/chevrons-up.js":false,"./icons/chrome.js":false,"./icons/church.js":false,"./icons/cigarette-off.js":false,"./icons/cigarette.js":false,"./icons/circle-dashed.js":false,"./icons/circle-dollar-sign.js":false,"./icons/circle-dot-dashed.js":false,"./icons/circle-dot.js":false,"./icons/circle-ellipsis.js":false,"./icons/circle-equal.js":false,"./icons/circle-off.js":false,"./icons/circle-slash-2.js":false,"./icons/circle-slash.js":false,"./icons/circle.js":false,"./icons/circuit-board.js":false,"./icons/citrus.js":false,"./icons/clapperboard.js":false,"./icons/clipboard-check.js":false,"./icons/clipboard-copy.js":false,"./icons/clipboard-edit.js":false,"./icons/clipboard-list.js":false,"./icons/clipboard-paste.js":false,"./icons/clipboard-signature.js":false,"./icons/clipboard-type.js":false,"./icons/clipboard-x.js":false,"./icons/clipboard.js":false,"./icons/clock-1.js":false,"./icons/clock-10.js":false,"./icons/clock-11.js":false,"./icons/clock-12.js":false,"./icons/clock-2.js":false,"./icons/clock-3.js":false,"./icons/clock-4.js":false,"./icons/clock-5.js":false,"./icons/clock-6.js":false,"./icons/clock-7.js":false,"./icons/clock-8.js":false,"./icons/clock-9.js":false,"./icons/clock.js":false,"./icons/cloud-cog.js":false,"./icons/cloud-drizzle.js":false,"./icons/cloud-fog.js":false,"./icons/cloud-hail.js":false,"./icons/cloud-lightning.js":false,"./icons/cloud-moon-rain.js":false,"./icons/cloud-moon.js":false,"./icons/cloud-off.js":false,"./icons/cloud-rain-wind.js":false,"./icons/cloud-rain.js":false,"./icons/cloud-snow.js":false,"./icons/cloud-sun-rain.js":false,"./icons/cloud-sun.js":false,"./icons/cloud.js":false,"./icons/cloudy.js":false,"./icons/clover.js":false,"./icons/club.js":false,"./icons/code-2.js":false,"./icons/code.js":"gew24","./icons/codepen.js":false,"./icons/codesandbox.js":false,"./icons/coffee.js":false,"./icons/cog.js":false,"./icons/coins.js":false,"./icons/columns.js":false,"./icons/combine.js":false,"./icons/command.js":false,"./icons/compass.js":false,"./icons/component.js":false,"./icons/concierge-bell.js":false,"./icons/construction.js":false,"./icons/contact-2.js":false,"./icons/contact.js":false,"./icons/contrast.js":false,"./icons/cookie.js":false,"./icons/copy-check.js":false,"./icons/copy-minus.js":false,"./icons/copy-plus.js":false,"./icons/copy-slash.js":false,"./icons/copy-x.js":false,"./icons/copy.js":false,"./icons/copyleft.js":false,"./icons/copyright.js":false,"./icons/corner-down-left.js":false,"./icons/corner-down-right.js":false,"./icons/corner-left-down.js":false,"./icons/corner-left-up.js":false,"./icons/corner-right-down.js":false,"./icons/corner-right-up.js":false,"./icons/corner-up-left.js":false,"./icons/corner-up-right.js":false,"./icons/cpu.js":false,"./icons/creative-commons.js":false,"./icons/credit-card.js":false,"./icons/croissant.js":false,"./icons/crop.js":false,"./icons/cross.js":false,"./icons/crosshair.js":false,"./icons/crown.js":false,"./icons/cup-soda.js":false,"./icons/currency.js":false,"./icons/database-backup.js":false,"./icons/database.js":false,"./icons/delete.js":false,"./icons/diamond.js":false,"./icons/dice-1.js":false,"./icons/dice-2.js":false,"./icons/dice-3.js":false,"./icons/dice-4.js":false,"./icons/dice-5.js":false,"./icons/dice-6.js":false,"./icons/dices.js":false,"./icons/diff.js":false,"./icons/disc-2.js":false,"./icons/disc-3.js":false,"./icons/disc.js":false,"./icons/divide-circle.js":false,"./icons/divide-square.js":false,"./icons/divide.js":false,"./icons/dna-off.js":false,"./icons/dna.js":false,"./icons/dog.js":false,"./icons/dollar-sign.js":false,"./icons/door-closed.js":false,"./icons/door-open.js":false,"./icons/dot.js":false,"./icons/download-cloud.js":false,"./icons/download.js":false,"./icons/dribbble.js":false,"./icons/droplet.js":false,"./icons/droplets.js":false,"./icons/drumstick.js":false,"./icons/dumbbell.js":false,"./icons/ear-off.js":false,"./icons/ear.js":false,"./icons/edit-2.js":false,"./icons/edit-3.js":false,"./icons/edit.js":false,"./icons/egg-fried.js":false,"./icons/egg-off.js":false,"./icons/egg.js":false,"./icons/equal-not.js":false,"./icons/equal.js":false,"./icons/eraser.js":false,"./icons/euro.js":false,"./icons/expand.js":false,"./icons/external-link.js":"hnHsu","./icons/eye-off.js":false,"./icons/eye.js":false,"./icons/facebook.js":false,"./icons/factory.js":false,"./icons/fan.js":false,"./icons/fast-forward.js":false,"./icons/feather.js":false,"./icons/ferris-wheel.js":false,"./icons/figma.js":false,"./icons/file-archive.js":false,"./icons/file-audio-2.js":false,"./icons/file-audio.js":false,"./icons/file-axis-3d.js":false,"./icons/file-badge-2.js":false,"./icons/file-badge.js":false,"./icons/file-bar-chart-2.js":false,"./icons/file-bar-chart.js":false,"./icons/file-box.js":false,"./icons/file-check-2.js":false,"./icons/file-check.js":false,"./icons/file-clock.js":false,"./icons/file-code-2.js":false,"./icons/file-code.js":false,"./icons/file-cog-2.js":false,"./icons/file-cog.js":false,"./icons/file-diff.js":false,"./icons/file-digit.js":false,"./icons/file-down.js":false,"./icons/file-edit.js":false,"./icons/file-heart.js":false,"./icons/file-image.js":false,"./icons/file-input.js":false,"./icons/file-json-2.js":false,"./icons/file-json.js":false,"./icons/file-key-2.js":false,"./icons/file-key.js":false,"./icons/file-line-chart.js":false,"./icons/file-lock-2.js":false,"./icons/file-lock.js":false,"./icons/file-minus-2.js":false,"./icons/file-minus.js":false,"./icons/file-output.js":false,"./icons/file-pie-chart.js":false,"./icons/file-plus-2.js":false,"./icons/file-plus.js":false,"./icons/file-question.js":false,"./icons/file-scan.js":false,"./icons/file-search-2.js":false,"./icons/file-search.js":false,"./icons/file-signature.js":false,"./icons/file-spreadsheet.js":false,"./icons/file-stack.js":false,"./icons/file-symlink.js":false,"./icons/file-terminal.js":false,"./icons/file-text.js":"cEuWt","./icons/file-type-2.js":false,"./icons/file-type.js":false,"./icons/file-up.js":false,"./icons/file-video-2.js":false,"./icons/file-video.js":false,"./icons/file-volume-2.js":false,"./icons/file-volume.js":false,"./icons/file-warning.js":false,"./icons/file-x-2.js":false,"./icons/file-x.js":false,"./icons/file.js":false,"./icons/files.js":false,"./icons/film.js":false,"./icons/filter-x.js":false,"./icons/filter.js":false,"./icons/fingerprint.js":false,"./icons/fish-off.js":false,"./icons/fish.js":false,"./icons/flag-off.js":false,"./icons/flag-triangle-left.js":false,"./icons/flag-triangle-right.js":false,"./icons/flag.js":false,"./icons/flame.js":false,"./icons/flashlight-off.js":false,"./icons/flashlight.js":false,"./icons/flask-conical-off.js":false,"./icons/flask-conical.js":false,"./icons/flask-round.js":false,"./icons/flip-horizontal-2.js":false,"./icons/flip-horizontal.js":false,"./icons/flip-vertical-2.js":false,"./icons/flip-vertical.js":false,"./icons/flower-2.js":false,"./icons/flower.js":false,"./icons/focus.js":false,"./icons/fold-horizontal.js":false,"./icons/fold-vertical.js":false,"./icons/folder-archive.js":false,"./icons/folder-check.js":false,"./icons/folder-clock.js":false,"./icons/folder-closed.js":false,"./icons/folder-cog-2.js":false,"./icons/folder-cog.js":false,"./icons/folder-down.js":false,"./icons/folder-edit.js":false,"./icons/folder-git-2.js":false,"./icons/folder-git.js":false,"./icons/folder-heart.js":false,"./icons/folder-input.js":false,"./icons/folder-key.js":false,"./icons/folder-lock.js":false,"./icons/folder-minus.js":false,"./icons/folder-open.js":false,"./icons/folder-output.js":false,"./icons/folder-plus.js":false,"./icons/folder-search-2.js":false,"./icons/folder-search.js":false,"./icons/folder-symlink.js":false,"./icons/folder-tree.js":false,"./icons/folder-up.js":false,"./icons/folder-x.js":false,"./icons/folder.js":false,"./icons/folders.js":false,"./icons/footprints.js":false,"./icons/forklift.js":false,"./icons/form-input.js":false,"./icons/forward.js":false,"./icons/frame.js":false,"./icons/framer.js":false,"./icons/frown.js":false,"./icons/fuel.js":false,"./icons/function-square.js":false,"./icons/gamepad-2.js":false,"./icons/gamepad.js":false,"./icons/gauge.js":false,"./icons/gavel.js":false,"./icons/gem.js":false,"./icons/ghost.js":false,"./icons/gift.js":false,"./icons/git-branch-plus.js":false,"./icons/git-branch.js":false,"./icons/git-commit.js":false,"./icons/git-compare.js":false,"./icons/git-fork.js":false,"./icons/git-merge.js":false,"./icons/git-pull-request-closed.js":false,"./icons/git-pull-request-draft.js":false,"./icons/git-pull-request.js":false,"./icons/github.js":false,"./icons/gitlab.js":false,"./icons/glass-water.js":false,"./icons/glasses.js":false,"./icons/globe-2.js":false,"./icons/globe.js":false,"./icons/goal.js":false,"./icons/grab.js":false,"./icons/graduation-cap.js":false,"./icons/grape.js":false,"./icons/grid.js":false,"./icons/grip-horizontal.js":false,"./icons/grip-vertical.js":false,"./icons/grip.js":false,"./icons/group.js":false,"./icons/hammer.js":false,"./icons/hand-metal.js":false,"./icons/hand.js":false,"./icons/hard-drive.js":false,"./icons/hard-hat.js":false,"./icons/hash.js":false,"./icons/haze.js":false,"./icons/heading-1.js":false,"./icons/heading-2.js":false,"./icons/heading-3.js":false,"./icons/heading-4.js":false,"./icons/heading-5.js":false,"./icons/heading-6.js":false,"./icons/heading.js":false,"./icons/headphones.js":false,"./icons/heart-crack.js":false,"./icons/heart-handshake.js":false,"./icons/heart-off.js":false,"./icons/heart-pulse.js":false,"./icons/heart.js":false,"./icons/help-circle.js":false,"./icons/helping-hand.js":false,"./icons/hexagon.js":false,"./icons/highlighter.js":false,"./icons/history.js":false,"./icons/home.js":false,"./icons/hop-off.js":false,"./icons/hop.js":false,"./icons/hotel.js":false,"./icons/hourglass.js":false,"./icons/ice-cream-2.js":false,"./icons/ice-cream.js":false,"./icons/image-minus.js":false,"./icons/image-off.js":false,"./icons/image-plus.js":false,"./icons/image.js":false,"./icons/import.js":false,"./icons/inbox.js":false,"./icons/indent.js":false,"./icons/indian-rupee.js":false,"./icons/infinity.js":false,"./icons/info.js":false,"./icons/inspect.js":false,"./icons/instagram.js":false,"./icons/italic.js":false,"./icons/iteration-ccw.js":false,"./icons/iteration-cw.js":false,"./icons/japanese-yen.js":false,"./icons/joystick.js":false,"./icons/key-round.js":false,"./icons/key-square.js":false,"./icons/key.js":false,"./icons/keyboard.js":false,"./icons/lamp-ceiling.js":false,"./icons/lamp-desk.js":false,"./icons/lamp-floor.js":false,"./icons/lamp-wall-down.js":false,"./icons/lamp-wall-up.js":false,"./icons/lamp.js":false,"./icons/landmark.js":false,"./icons/languages.js":false,"./icons/laptop-2.js":false,"./icons/laptop.js":false,"./icons/lasso-select.js":false,"./icons/lasso.js":false,"./icons/laugh.js":false,"./icons/layers.js":false,"./icons/layout-dashboard.js":false,"./icons/layout-grid.js":false,"./icons/layout-list.js":false,"./icons/layout-panel-left.js":false,"./icons/layout-panel-top.js":false,"./icons/layout-template.js":false,"./icons/layout.js":false,"./icons/leaf.js":false,"./icons/leafy-green.js":false,"./icons/library.js":false,"./icons/life-buoy.js":false,"./icons/ligature.js":false,"./icons/lightbulb-off.js":false,"./icons/lightbulb.js":false,"./icons/line-chart.js":false,"./icons/link-2-off.js":false,"./icons/link-2.js":false,"./icons/link.js":false,"./icons/linkedin.js":false,"./icons/list-checks.js":false,"./icons/list-end.js":false,"./icons/list-filter.js":false,"./icons/list-minus.js":false,"./icons/list-music.js":false,"./icons/list-ordered.js":false,"./icons/list-plus.js":false,"./icons/list-restart.js":false,"./icons/list-start.js":false,"./icons/list-tree.js":false,"./icons/list-video.js":false,"./icons/list-x.js":false,"./icons/list.js":false,"./icons/loader-2.js":false,"./icons/loader.js":false,"./icons/locate-fixed.js":false,"./icons/locate-off.js":false,"./icons/locate.js":false,"./icons/lock.js":false,"./icons/log-in.js":false,"./icons/log-out.js":false,"./icons/luggage.js":false,"./icons/magnet.js":false,"./icons/mail-check.js":false,"./icons/mail-minus.js":false,"./icons/mail-open.js":false,"./icons/mail-plus.js":false,"./icons/mail-question.js":false,"./icons/mail-search.js":false,"./icons/mail-warning.js":false,"./icons/mail-x.js":false,"./icons/mail.js":false,"./icons/mailbox.js":false,"./icons/mails.js":false,"./icons/map-pin-off.js":false,"./icons/map-pin.js":false,"./icons/map.js":false,"./icons/martini.js":false,"./icons/maximize-2.js":false,"./icons/maximize.js":false,"./icons/medal.js":false,"./icons/megaphone-off.js":false,"./icons/megaphone.js":false,"./icons/meh.js":false,"./icons/memory-stick.js":false,"./icons/menu-square.js":false,"./icons/menu.js":false,"./icons/merge.js":false,"./icons/message-circle.js":false,"./icons/message-square-dashed.js":false,"./icons/message-square-plus.js":"9PMEm","./icons/message-square.js":"d3Yze","./icons/messages-square.js":false,"./icons/mic-2.js":false,"./icons/mic-off.js":false,"./icons/mic.js":false,"./icons/microscope.js":false,"./icons/microwave.js":false,"./icons/milestone.js":false,"./icons/milk-off.js":false,"./icons/milk.js":false,"./icons/minimize-2.js":false,"./icons/minimize.js":false,"./icons/minus-circle.js":false,"./icons/minus-square.js":false,"./icons/minus.js":false,"./icons/monitor-check.js":false,"./icons/monitor-dot.js":false,"./icons/monitor-down.js":false,"./icons/monitor-off.js":false,"./icons/monitor-pause.js":false,"./icons/monitor-play.js":false,"./icons/monitor-smartphone.js":false,"./icons/monitor-speaker.js":false,"./icons/monitor-stop.js":false,"./icons/monitor-up.js":false,"./icons/monitor-x.js":false,"./icons/monitor.js":false,"./icons/moon-star.js":false,"./icons/moon.js":false,"./icons/more-horizontal.js":false,"./icons/more-vertical.js":false,"./icons/mountain-snow.js":false,"./icons/mountain.js":false,"./icons/mouse-pointer-2.js":false,"./icons/mouse-pointer-click.js":false,"./icons/mouse-pointer.js":false,"./icons/mouse.js":false,"./icons/move-3d.js":false,"./icons/move-diagonal-2.js":false,"./icons/move-diagonal.js":false,"./icons/move-down-left.js":false,"./icons/move-down-right.js":false,"./icons/move-down.js":false,"./icons/move-horizontal.js":false,"./icons/move-left.js":false,"./icons/move-right.js":false,"./icons/move-up-left.js":false,"./icons/move-up-right.js":false,"./icons/move-up.js":false,"./icons/move-vertical.js":false,"./icons/move.js":false,"./icons/music-2.js":false,"./icons/music-3.js":false,"./icons/music-4.js":false,"./icons/music.js":false,"./icons/navigation-2-off.js":false,"./icons/navigation-2.js":false,"./icons/navigation-off.js":false,"./icons/navigation.js":false,"./icons/network.js":false,"./icons/newspaper.js":false,"./icons/nfc.js":false,"./icons/nut-off.js":false,"./icons/nut.js":false,"./icons/octagon.js":false,"./icons/option.js":false,"./icons/orbit.js":false,"./icons/outdent.js":false,"./icons/package-2.js":false,"./icons/package-check.js":false,"./icons/package-minus.js":false,"./icons/package-open.js":false,"./icons/package-plus.js":false,"./icons/package-search.js":false,"./icons/package-x.js":false,"./icons/package.js":false,"./icons/paint-bucket.js":false,"./icons/paintbrush-2.js":false,"./icons/paintbrush.js":false,"./icons/palette.js":false,"./icons/palmtree.js":false,"./icons/panel-bottom-close.js":false,"./icons/panel-bottom-inactive.js":false,"./icons/panel-bottom-open.js":false,"./icons/panel-bottom.js":false,"./icons/panel-left-close.js":false,"./icons/panel-left-inactive.js":false,"./icons/panel-left-open.js":false,"./icons/panel-left.js":false,"./icons/panel-right-close.js":false,"./icons/panel-right-inactive.js":false,"./icons/panel-right-open.js":false,"./icons/panel-right.js":false,"./icons/panel-top-close.js":false,"./icons/panel-top-inactive.js":false,"./icons/panel-top-open.js":false,"./icons/panel-top.js":false,"./icons/paperclip.js":false,"./icons/parentheses.js":false,"./icons/parking-circle-off.js":false,"./icons/parking-circle.js":false,"./icons/parking-square-off.js":false,"./icons/parking-square.js":false,"./icons/party-popper.js":false,"./icons/pause-circle.js":false,"./icons/pause-octagon.js":false,"./icons/pause.js":false,"./icons/pc-case.js":false,"./icons/pen-tool.js":false,"./icons/pencil.js":false,"./icons/percent.js":false,"./icons/person-standing.js":false,"./icons/phone-call.js":false,"./icons/phone-forwarded.js":false,"./icons/phone-incoming.js":false,"./icons/phone-missed.js":false,"./icons/phone-off.js":false,"./icons/phone-outgoing.js":false,"./icons/phone.js":false,"./icons/pi-square.js":false,"./icons/pi.js":false,"./icons/picture-in-picture-2.js":false,"./icons/picture-in-picture.js":false,"./icons/pie-chart.js":false,"./icons/piggy-bank.js":false,"./icons/pilcrow-square.js":false,"./icons/pilcrow.js":false,"./icons/pill.js":false,"./icons/pin-off.js":false,"./icons/pin.js":false,"./icons/pipette.js":false,"./icons/pizza.js":false,"./icons/plane-landing.js":false,"./icons/plane-takeoff.js":false,"./icons/plane.js":false,"./icons/play-circle.js":false,"./icons/play-square.js":false,"./icons/play.js":false,"./icons/plug-2.js":false,"./icons/plug-zap-2.js":false,"./icons/plug-zap.js":false,"./icons/plug.js":false,"./icons/plus-circle.js":false,"./icons/plus-square.js":false,"./icons/plus.js":"2TA7P","./icons/pocket-knife.js":false,"./icons/pocket.js":false,"./icons/podcast.js":false,"./icons/pointer.js":false,"./icons/pound-sterling.js":false,"./icons/power-off.js":false,"./icons/power.js":false,"./icons/presentation.js":false,"./icons/printer.js":false,"./icons/projector.js":false,"./icons/puzzle.js":false,"./icons/qr-code.js":false,"./icons/quote.js":false,"./icons/radar.js":false,"./icons/radiation.js":false,"./icons/radio-receiver.js":false,"./icons/radio-tower.js":false,"./icons/radio.js":false,"./icons/rat.js":false,"./icons/receipt.js":false,"./icons/rectangle-horizontal.js":false,"./icons/rectangle-vertical.js":false,"./icons/recycle.js":false,"./icons/redo-2.js":false,"./icons/redo-dot.js":false,"./icons/redo.js":false,"./icons/refresh-ccw-dot.js":false,"./icons/refresh-ccw.js":false,"./icons/refresh-cw-off.js":false,"./icons/refresh-cw.js":false,"./icons/refrigerator.js":false,"./icons/regex.js":false,"./icons/remove-formatting.js":false,"./icons/repeat-1.js":false,"./icons/repeat-2.js":false,"./icons/repeat.js":false,"./icons/replace-all.js":false,"./icons/replace.js":false,"./icons/reply-all.js":false,"./icons/reply.js":false,"./icons/rewind.js":false,"./icons/rocket.js":false,"./icons/rocking-chair.js":false,"./icons/roller-coaster.js":false,"./icons/rotate-3d.js":false,"./icons/rotate-ccw.js":false,"./icons/rotate-cw.js":false,"./icons/router.js":false,"./icons/rows.js":false,"./icons/rss.js":false,"./icons/ruler.js":false,"./icons/russian-ruble.js":false,"./icons/sailboat.js":false,"./icons/salad.js":false,"./icons/sandwich.js":false,"./icons/satellite-dish.js":false,"./icons/satellite.js":false,"./icons/save-all.js":false,"./icons/save.js":false,"./icons/scale-3d.js":false,"./icons/scale.js":false,"./icons/scaling.js":false,"./icons/scan-face.js":false,"./icons/scan-line.js":false,"./icons/scan.js":false,"./icons/scatter-chart.js":false,"./icons/school-2.js":false,"./icons/school.js":false,"./icons/scissors.js":false,"./icons/screen-share-off.js":false,"./icons/screen-share.js":false,"./icons/scroll-text.js":false,"./icons/scroll.js":false,"./icons/search-check.js":false,"./icons/search-code.js":false,"./icons/search-slash.js":false,"./icons/search-x.js":false,"./icons/search.js":"2VB0i","./icons/send.js":false,"./icons/separator-horizontal.js":false,"./icons/separator-vertical.js":false,"./icons/server-cog.js":false,"./icons/server-crash.js":false,"./icons/server-off.js":false,"./icons/server.js":false,"./icons/settings-2.js":false,"./icons/settings.js":"71lDL","./icons/shapes.js":false,"./icons/share-2.js":false,"./icons/share.js":false,"./icons/sheet.js":false,"./icons/shield-alert.js":false,"./icons/shield-check.js":false,"./icons/shield-close.js":false,"./icons/shield-off.js":false,"./icons/shield-question.js":false,"./icons/shield.js":false,"./icons/ship.js":false,"./icons/shirt.js":false,"./icons/shopping-bag.js":false,"./icons/shopping-cart.js":false,"./icons/shovel.js":false,"./icons/shower-head.js":false,"./icons/shrink.js":false,"./icons/shrub.js":false,"./icons/shuffle.js":false,"./icons/sigma-square.js":false,"./icons/sigma.js":false,"./icons/signal-high.js":false,"./icons/signal-low.js":false,"./icons/signal-medium.js":false,"./icons/signal-zero.js":false,"./icons/signal.js":false,"./icons/siren.js":false,"./icons/skip-back.js":false,"./icons/skip-forward.js":false,"./icons/skull.js":false,"./icons/slack.js":false,"./icons/slice.js":false,"./icons/sliders-horizontal.js":false,"./icons/sliders.js":false,"./icons/smartphone-charging.js":false,"./icons/smartphone-nfc.js":false,"./icons/smartphone.js":false,"./icons/smile-plus.js":false,"./icons/smile.js":false,"./icons/snowflake.js":false,"./icons/sofa.js":false,"./icons/soup.js":false,"./icons/space.js":false,"./icons/spade.js":false,"./icons/sparkle.js":false,"./icons/sparkles.js":false,"./icons/speaker.js":false,"./icons/spell-check-2.js":false,"./icons/spell-check.js":false,"./icons/spline.js":false,"./icons/split-square-horizontal.js":false,"./icons/split-square-vertical.js":false,"./icons/split.js":false,"./icons/spray-can.js":false,"./icons/sprout.js":false,"./icons/square-asterisk.js":false,"./icons/square-dot.js":false,"./icons/square-equal.js":false,"./icons/square-slash.js":false,"./icons/square-stack.js":false,"./icons/square.js":false,"./icons/squirrel.js":false,"./icons/stamp.js":false,"./icons/star-half.js":false,"./icons/star-off.js":false,"./icons/star.js":"ioLJc","./icons/step-back.js":false,"./icons/step-forward.js":false,"./icons/stethoscope.js":false,"./icons/sticker.js":false,"./icons/sticky-note.js":false,"./icons/stop-circle.js":false,"./icons/store.js":false,"./icons/stretch-horizontal.js":false,"./icons/stretch-vertical.js":false,"./icons/strikethrough.js":false,"./icons/subscript.js":false,"./icons/subtitles.js":false,"./icons/sun-dim.js":false,"./icons/sun-medium.js":false,"./icons/sun-moon.js":false,"./icons/sun-snow.js":false,"./icons/sun.js":false,"./icons/sunrise.js":false,"./icons/sunset.js":false,"./icons/superscript.js":false,"./icons/swiss-franc.js":false,"./icons/switch-camera.js":false,"./icons/sword.js":false,"./icons/swords.js":false,"./icons/syringe.js":false,"./icons/table-2.js":false,"./icons/table.js":false,"./icons/tablet.js":false,"./icons/tablets.js":false,"./icons/tag.js":false,"./icons/tags.js":false,"./icons/target.js":false,"./icons/tent.js":false,"./icons/terminal-square.js":false,"./icons/terminal.js":false,"./icons/test-tube-2.js":false,"./icons/test-tube.js":false,"./icons/test-tubes.js":false,"./icons/text-cursor-input.js":false,"./icons/text-cursor.js":false,"./icons/text-quote.js":false,"./icons/text-select.js":false,"./icons/text.js":false,"./icons/thermometer-snowflake.js":false,"./icons/thermometer-sun.js":false,"./icons/thermometer.js":false,"./icons/thumbs-down.js":false,"./icons/thumbs-up.js":false,"./icons/ticket.js":false,"./icons/timer-off.js":false,"./icons/timer-reset.js":false,"./icons/timer.js":false,"./icons/toggle-left.js":false,"./icons/toggle-right.js":false,"./icons/tornado.js":false,"./icons/touchpad-off.js":false,"./icons/touchpad.js":false,"./icons/tower-control.js":false,"./icons/toy-brick.js":false,"./icons/train.js":false,"./icons/trash-2.js":false,"./icons/trash.js":false,"./icons/tree-deciduous.js":false,"./icons/tree-pine.js":false,"./icons/trees.js":false,"./icons/trello.js":false,"./icons/trending-down.js":false,"./icons/trending-up.js":false,"./icons/triangle.js":false,"./icons/trophy.js":false,"./icons/truck.js":false,"./icons/tv-2.js":false,"./icons/tv.js":false,"./icons/twitch.js":false,"./icons/twitter.js":false,"./icons/type.js":false,"./icons/umbrella.js":false,"./icons/underline.js":false,"./icons/undo-2.js":false,"./icons/undo-dot.js":false,"./icons/undo.js":false,"./icons/unfold-horizontal.js":false,"./icons/unfold-vertical.js":false,"./icons/ungroup.js":false,"./icons/unlink-2.js":false,"./icons/unlink.js":false,"./icons/unlock.js":false,"./icons/unplug.js":false,"./icons/upload-cloud.js":false,"./icons/upload.js":false,"./icons/usb.js":false,"./icons/user-2.js":false,"./icons/user-check-2.js":false,"./icons/user-check.js":false,"./icons/user-circle-2.js":false,"./icons/user-circle.js":false,"./icons/user-cog-2.js":false,"./icons/user-cog.js":false,"./icons/user-minus-2.js":false,"./icons/user-minus.js":false,"./icons/user-plus-2.js":false,"./icons/user-plus.js":false,"./icons/user-square-2.js":false,"./icons/user-square.js":false,"./icons/user-x-2.js":false,"./icons/user-x.js":false,"./icons/user.js":false,"./icons/users-2.js":false,"./icons/users.js":false,"./icons/utensils-crossed.js":false,"./icons/utensils.js":false,"./icons/utility-pole.js":false,"./icons/variable.js":false,"./icons/vegan.js":false,"./icons/venetian-mask.js":false,"./icons/vibrate-off.js":false,"./icons/vibrate.js":false,"./icons/video-off.js":false,"./icons/video.js":false,"./icons/view.js":false,"./icons/voicemail.js":false,"./icons/volume-1.js":false,"./icons/volume-2.js":false,"./icons/volume-x.js":false,"./icons/volume.js":false,"./icons/vote.js":false,"./icons/wallet.js":false,"./icons/wallpaper.js":false,"./icons/wand-2.js":false,"./icons/wand.js":false,"./icons/warehouse.js":false,"./icons/watch.js":false,"./icons/waves.js":false,"./icons/webcam.js":false,"./icons/webhook.js":false,"./icons/wheat-off.js":false,"./icons/wheat.js":false,"./icons/whole-word.js":false,"./icons/wifi-off.js":false,"./icons/wifi.js":false,"./icons/wind.js":false,"./icons/wine-off.js":false,"./icons/wine.js":false,"./icons/workflow.js":false,"./icons/wrap-text.js":false,"./icons/wrench.js":false,"./icons/x-circle.js":false,"./icons/x-octagon.js":false,"./icons/x-square.js":false,"./icons/x.js":false,"./icons/youtube.js":false,"./icons/zap-off.js":false,"./icons/zap.js":false,"./icons/zoom-in.js":false,"./icons/zoom-out.js":false,"./createLucideIcon.js":false,"@parcel/transformer-js/src/esmodule-helpers.js":"gkKU3"}],"cTUFb":[function(require,module,exports,__globalThis) {
+},{"./icons/index.js":false,"./icons/accessibility.js":false,"./icons/activity-square.js":false,"./icons/activity.js":false,"./icons/air-vent.js":false,"./icons/airplay.js":false,"./icons/alarm-check.js":false,"./icons/alarm-clock-off.js":false,"./icons/alarm-clock.js":false,"./icons/alarm-minus.js":false,"./icons/alarm-plus.js":false,"./icons/album.js":false,"./icons/alert-circle.js":false,"./icons/alert-octagon.js":false,"./icons/alert-triangle.js":false,"./icons/align-center-horizontal.js":false,"./icons/align-center-vertical.js":false,"./icons/align-center.js":false,"./icons/align-end-horizontal.js":false,"./icons/align-end-vertical.js":false,"./icons/align-horizontal-distribute-center.js":false,"./icons/align-horizontal-distribute-end.js":false,"./icons/align-horizontal-distribute-start.js":false,"./icons/align-horizontal-justify-center.js":false,"./icons/align-horizontal-justify-end.js":false,"./icons/align-horizontal-justify-start.js":false,"./icons/align-horizontal-space-around.js":false,"./icons/align-horizontal-space-between.js":false,"./icons/align-justify.js":false,"./icons/align-left.js":false,"./icons/align-right.js":false,"./icons/align-start-horizontal.js":false,"./icons/align-start-vertical.js":false,"./icons/align-vertical-distribute-center.js":false,"./icons/align-vertical-distribute-end.js":false,"./icons/align-vertical-distribute-start.js":false,"./icons/align-vertical-justify-center.js":false,"./icons/align-vertical-justify-end.js":false,"./icons/align-vertical-justify-start.js":false,"./icons/align-vertical-space-around.js":false,"./icons/align-vertical-space-between.js":false,"./icons/ampersand.js":false,"./icons/ampersands.js":false,"./icons/anchor.js":false,"./icons/angry.js":false,"./icons/annoyed.js":false,"./icons/aperture.js":false,"./icons/app-window.js":false,"./icons/apple.js":false,"./icons/archive-restore.js":false,"./icons/archive.js":false,"./icons/armchair.js":false,"./icons/arrow-big-down-dash.js":false,"./icons/arrow-big-down.js":false,"./icons/arrow-big-left-dash.js":false,"./icons/arrow-big-left.js":false,"./icons/arrow-big-right-dash.js":false,"./icons/arrow-big-right.js":false,"./icons/arrow-big-up-dash.js":false,"./icons/arrow-big-up.js":false,"./icons/arrow-down-0-1.js":false,"./icons/arrow-down-1-0.js":false,"./icons/arrow-down-a-z.js":false,"./icons/arrow-down-circle.js":false,"./icons/arrow-down-from-line.js":false,"./icons/arrow-down-left-from-circle.js":false,"./icons/arrow-down-left.js":false,"./icons/arrow-down-narrow-wide.js":false,"./icons/arrow-down-right-from-circle.js":false,"./icons/arrow-down-right.js":false,"./icons/arrow-down-square.js":false,"./icons/arrow-down-to-dot.js":false,"./icons/arrow-down-to-line.js":false,"./icons/arrow-down-up.js":false,"./icons/arrow-down-wide-narrow.js":false,"./icons/arrow-down-z-a.js":false,"./icons/arrow-down.js":false,"./icons/arrow-left-circle.js":false,"./icons/arrow-left-from-line.js":false,"./icons/arrow-left-right.js":false,"./icons/arrow-left-square.js":false,"./icons/arrow-left-to-line.js":false,"./icons/arrow-left.js":false,"./icons/arrow-right-circle.js":false,"./icons/arrow-right-from-line.js":false,"./icons/arrow-right-left.js":false,"./icons/arrow-right-square.js":false,"./icons/arrow-right-to-line.js":false,"./icons/arrow-right.js":false,"./icons/arrow-up-0-1.js":false,"./icons/arrow-up-1-0.js":false,"./icons/arrow-up-a-z.js":false,"./icons/arrow-up-circle.js":false,"./icons/arrow-up-down.js":false,"./icons/arrow-up-from-dot.js":false,"./icons/arrow-up-from-line.js":false,"./icons/arrow-up-left-from-circle.js":false,"./icons/arrow-up-left.js":false,"./icons/arrow-up-narrow-wide.js":false,"./icons/arrow-up-right-from-circle.js":false,"./icons/arrow-up-right.js":false,"./icons/arrow-up-square.js":false,"./icons/arrow-up-to-line.js":false,"./icons/arrow-up-wide-narrow.js":false,"./icons/arrow-up-z-a.js":false,"./icons/arrow-up.js":false,"./icons/asterisk.js":false,"./icons/at-sign.js":false,"./icons/atom.js":false,"./icons/award.js":false,"./icons/axe.js":false,"./icons/axis-3d.js":false,"./icons/baby.js":false,"./icons/backpack.js":false,"./icons/badge-alert.js":false,"./icons/badge-check.js":false,"./icons/badge-dollar-sign.js":false,"./icons/badge-help.js":false,"./icons/badge-info.js":false,"./icons/badge-minus.js":false,"./icons/badge-percent.js":false,"./icons/badge-plus.js":false,"./icons/badge-x.js":false,"./icons/badge.js":false,"./icons/baggage-claim.js":false,"./icons/ban.js":false,"./icons/banana.js":false,"./icons/banknote.js":false,"./icons/bar-chart-2.js":false,"./icons/bar-chart-3.js":false,"./icons/bar-chart-4.js":false,"./icons/bar-chart-big.js":false,"./icons/bar-chart-horizontal-big.js":false,"./icons/bar-chart-horizontal.js":false,"./icons/bar-chart.js":false,"./icons/baseline.js":false,"./icons/bath.js":false,"./icons/battery-charging.js":false,"./icons/battery-full.js":false,"./icons/battery-low.js":false,"./icons/battery-medium.js":false,"./icons/battery-warning.js":false,"./icons/battery.js":false,"./icons/beaker.js":false,"./icons/bean-off.js":false,"./icons/bean.js":false,"./icons/bed-double.js":false,"./icons/bed-single.js":false,"./icons/bed.js":false,"./icons/beef.js":false,"./icons/beer.js":false,"./icons/bell-dot.js":false,"./icons/bell-minus.js":false,"./icons/bell-off.js":false,"./icons/bell-plus.js":false,"./icons/bell-ring.js":false,"./icons/bell.js":false,"./icons/bike.js":false,"./icons/binary.js":false,"./icons/biohazard.js":false,"./icons/bird.js":false,"./icons/bitcoin.js":false,"./icons/blinds.js":false,"./icons/bluetooth-connected.js":false,"./icons/bluetooth-off.js":false,"./icons/bluetooth-searching.js":false,"./icons/bluetooth.js":false,"./icons/bold.js":false,"./icons/bomb.js":false,"./icons/bone.js":false,"./icons/book-copy.js":false,"./icons/book-down.js":false,"./icons/book-key.js":false,"./icons/book-lock.js":false,"./icons/book-marked.js":false,"./icons/book-minus.js":false,"./icons/book-open-check.js":false,"./icons/book-open.js":false,"./icons/book-plus.js":false,"./icons/book-template.js":false,"./icons/book-up-2.js":false,"./icons/book-up.js":false,"./icons/book-x.js":false,"./icons/book.js":false,"./icons/bookmark-minus.js":false,"./icons/bookmark-plus.js":false,"./icons/bookmark.js":false,"./icons/bot.js":"cTUFb","./icons/box-select.js":false,"./icons/box.js":false,"./icons/boxes.js":false,"./icons/braces.js":false,"./icons/brackets.js":false,"./icons/brain-circuit.js":false,"./icons/brain-cog.js":false,"./icons/brain.js":false,"./icons/briefcase.js":false,"./icons/brush.js":false,"./icons/bug.js":false,"./icons/building-2.js":false,"./icons/building.js":false,"./icons/bus.js":false,"./icons/cake.js":false,"./icons/calculator.js":false,"./icons/calendar-check-2.js":false,"./icons/calendar-check.js":false,"./icons/calendar-clock.js":false,"./icons/calendar-days.js":false,"./icons/calendar-heart.js":false,"./icons/calendar-minus.js":false,"./icons/calendar-off.js":false,"./icons/calendar-plus.js":false,"./icons/calendar-range.js":false,"./icons/calendar-search.js":false,"./icons/calendar-x-2.js":false,"./icons/calendar-x.js":false,"./icons/calendar.js":false,"./icons/camera-off.js":false,"./icons/camera.js":false,"./icons/candlestick-chart.js":false,"./icons/candy-off.js":false,"./icons/candy.js":false,"./icons/car.js":false,"./icons/carrot.js":false,"./icons/case-lower.js":false,"./icons/case-sensitive.js":false,"./icons/case-upper.js":false,"./icons/cast.js":false,"./icons/castle.js":false,"./icons/cat.js":false,"./icons/check-check.js":false,"./icons/check-circle-2.js":false,"./icons/check-circle.js":false,"./icons/check-square.js":false,"./icons/check.js":false,"./icons/chef-hat.js":false,"./icons/cherry.js":false,"./icons/chevron-down-square.js":false,"./icons/chevron-down.js":false,"./icons/chevron-first.js":false,"./icons/chevron-last.js":false,"./icons/chevron-left-square.js":false,"./icons/chevron-left.js":false,"./icons/chevron-right-square.js":false,"./icons/chevron-right.js":false,"./icons/chevron-up-square.js":false,"./icons/chevron-up.js":false,"./icons/chevrons-down-up.js":false,"./icons/chevrons-down.js":false,"./icons/chevrons-left-right.js":false,"./icons/chevrons-left.js":false,"./icons/chevrons-right-left.js":false,"./icons/chevrons-right.js":false,"./icons/chevrons-up-down.js":false,"./icons/chevrons-up.js":false,"./icons/chrome.js":false,"./icons/church.js":false,"./icons/cigarette-off.js":false,"./icons/cigarette.js":false,"./icons/circle-dashed.js":false,"./icons/circle-dollar-sign.js":false,"./icons/circle-dot-dashed.js":false,"./icons/circle-dot.js":false,"./icons/circle-ellipsis.js":false,"./icons/circle-equal.js":false,"./icons/circle-off.js":false,"./icons/circle-slash-2.js":false,"./icons/circle-slash.js":false,"./icons/circle.js":false,"./icons/circuit-board.js":false,"./icons/citrus.js":false,"./icons/clapperboard.js":false,"./icons/clipboard-check.js":false,"./icons/clipboard-copy.js":false,"./icons/clipboard-edit.js":false,"./icons/clipboard-list.js":false,"./icons/clipboard-paste.js":false,"./icons/clipboard-signature.js":false,"./icons/clipboard-type.js":false,"./icons/clipboard-x.js":false,"./icons/clipboard.js":false,"./icons/clock-1.js":false,"./icons/clock-10.js":false,"./icons/clock-11.js":false,"./icons/clock-12.js":false,"./icons/clock-2.js":false,"./icons/clock-3.js":false,"./icons/clock-4.js":false,"./icons/clock-5.js":false,"./icons/clock-6.js":false,"./icons/clock-7.js":false,"./icons/clock-8.js":false,"./icons/clock-9.js":false,"./icons/clock.js":false,"./icons/cloud-cog.js":false,"./icons/cloud-drizzle.js":false,"./icons/cloud-fog.js":false,"./icons/cloud-hail.js":false,"./icons/cloud-lightning.js":false,"./icons/cloud-moon-rain.js":false,"./icons/cloud-moon.js":false,"./icons/cloud-off.js":false,"./icons/cloud-rain-wind.js":false,"./icons/cloud-rain.js":false,"./icons/cloud-snow.js":false,"./icons/cloud-sun-rain.js":false,"./icons/cloud-sun.js":false,"./icons/cloud.js":false,"./icons/cloudy.js":false,"./icons/clover.js":false,"./icons/club.js":false,"./icons/code-2.js":false,"./icons/code.js":"gew24","./icons/codepen.js":false,"./icons/codesandbox.js":false,"./icons/coffee.js":false,"./icons/cog.js":false,"./icons/coins.js":false,"./icons/columns.js":false,"./icons/combine.js":false,"./icons/command.js":false,"./icons/compass.js":false,"./icons/component.js":false,"./icons/concierge-bell.js":false,"./icons/construction.js":false,"./icons/contact-2.js":false,"./icons/contact.js":false,"./icons/contrast.js":false,"./icons/cookie.js":false,"./icons/copy-check.js":false,"./icons/copy-minus.js":false,"./icons/copy-plus.js":false,"./icons/copy-slash.js":false,"./icons/copy-x.js":false,"./icons/copy.js":false,"./icons/copyleft.js":false,"./icons/copyright.js":false,"./icons/corner-down-left.js":false,"./icons/corner-down-right.js":false,"./icons/corner-left-down.js":false,"./icons/corner-left-up.js":false,"./icons/corner-right-down.js":false,"./icons/corner-right-up.js":false,"./icons/corner-up-left.js":false,"./icons/corner-up-right.js":false,"./icons/cpu.js":false,"./icons/creative-commons.js":false,"./icons/credit-card.js":false,"./icons/croissant.js":false,"./icons/crop.js":false,"./icons/cross.js":false,"./icons/crosshair.js":false,"./icons/crown.js":false,"./icons/cup-soda.js":false,"./icons/currency.js":false,"./icons/database-backup.js":false,"./icons/database.js":false,"./icons/delete.js":false,"./icons/diamond.js":false,"./icons/dice-1.js":false,"./icons/dice-2.js":false,"./icons/dice-3.js":false,"./icons/dice-4.js":false,"./icons/dice-5.js":false,"./icons/dice-6.js":false,"./icons/dices.js":false,"./icons/diff.js":false,"./icons/disc-2.js":false,"./icons/disc-3.js":false,"./icons/disc.js":false,"./icons/divide-circle.js":false,"./icons/divide-square.js":false,"./icons/divide.js":false,"./icons/dna-off.js":false,"./icons/dna.js":false,"./icons/dog.js":false,"./icons/dollar-sign.js":false,"./icons/door-closed.js":false,"./icons/door-open.js":false,"./icons/dot.js":false,"./icons/download-cloud.js":false,"./icons/download.js":false,"./icons/dribbble.js":false,"./icons/droplet.js":false,"./icons/droplets.js":false,"./icons/drumstick.js":false,"./icons/dumbbell.js":false,"./icons/ear-off.js":false,"./icons/ear.js":false,"./icons/edit-2.js":false,"./icons/edit-3.js":false,"./icons/edit.js":false,"./icons/egg-fried.js":false,"./icons/egg-off.js":false,"./icons/egg.js":false,"./icons/equal-not.js":false,"./icons/equal.js":false,"./icons/eraser.js":false,"./icons/euro.js":false,"./icons/expand.js":false,"./icons/external-link.js":"hnHsu","./icons/eye-off.js":false,"./icons/eye.js":false,"./icons/facebook.js":false,"./icons/factory.js":false,"./icons/fan.js":false,"./icons/fast-forward.js":false,"./icons/feather.js":false,"./icons/ferris-wheel.js":false,"./icons/figma.js":false,"./icons/file-archive.js":false,"./icons/file-audio-2.js":false,"./icons/file-audio.js":false,"./icons/file-axis-3d.js":false,"./icons/file-badge-2.js":false,"./icons/file-badge.js":false,"./icons/file-bar-chart-2.js":false,"./icons/file-bar-chart.js":false,"./icons/file-box.js":false,"./icons/file-check-2.js":false,"./icons/file-check.js":false,"./icons/file-clock.js":false,"./icons/file-code-2.js":false,"./icons/file-code.js":false,"./icons/file-cog-2.js":false,"./icons/file-cog.js":false,"./icons/file-diff.js":false,"./icons/file-digit.js":false,"./icons/file-down.js":false,"./icons/file-edit.js":false,"./icons/file-heart.js":false,"./icons/file-image.js":false,"./icons/file-input.js":false,"./icons/file-json-2.js":false,"./icons/file-json.js":false,"./icons/file-key-2.js":false,"./icons/file-key.js":false,"./icons/file-line-chart.js":false,"./icons/file-lock-2.js":false,"./icons/file-lock.js":false,"./icons/file-minus-2.js":false,"./icons/file-minus.js":false,"./icons/file-output.js":false,"./icons/file-pie-chart.js":false,"./icons/file-plus-2.js":false,"./icons/file-plus.js":false,"./icons/file-question.js":false,"./icons/file-scan.js":false,"./icons/file-search-2.js":false,"./icons/file-search.js":false,"./icons/file-signature.js":false,"./icons/file-spreadsheet.js":false,"./icons/file-stack.js":false,"./icons/file-symlink.js":false,"./icons/file-terminal.js":false,"./icons/file-text.js":"cEuWt","./icons/file-type-2.js":false,"./icons/file-type.js":false,"./icons/file-up.js":false,"./icons/file-video-2.js":false,"./icons/file-video.js":false,"./icons/file-volume-2.js":false,"./icons/file-volume.js":false,"./icons/file-warning.js":false,"./icons/file-x-2.js":false,"./icons/file-x.js":false,"./icons/file.js":false,"./icons/files.js":false,"./icons/film.js":false,"./icons/filter-x.js":false,"./icons/filter.js":false,"./icons/fingerprint.js":false,"./icons/fish-off.js":false,"./icons/fish.js":false,"./icons/flag-off.js":false,"./icons/flag-triangle-left.js":false,"./icons/flag-triangle-right.js":false,"./icons/flag.js":false,"./icons/flame.js":false,"./icons/flashlight-off.js":false,"./icons/flashlight.js":false,"./icons/flask-conical-off.js":false,"./icons/flask-conical.js":false,"./icons/flask-round.js":false,"./icons/flip-horizontal-2.js":false,"./icons/flip-horizontal.js":false,"./icons/flip-vertical-2.js":false,"./icons/flip-vertical.js":false,"./icons/flower-2.js":false,"./icons/flower.js":false,"./icons/focus.js":false,"./icons/fold-horizontal.js":false,"./icons/fold-vertical.js":false,"./icons/folder-archive.js":false,"./icons/folder-check.js":false,"./icons/folder-clock.js":false,"./icons/folder-closed.js":false,"./icons/folder-cog-2.js":false,"./icons/folder-cog.js":false,"./icons/folder-down.js":false,"./icons/folder-edit.js":false,"./icons/folder-git-2.js":false,"./icons/folder-git.js":false,"./icons/folder-heart.js":false,"./icons/folder-input.js":false,"./icons/folder-key.js":false,"./icons/folder-lock.js":false,"./icons/folder-minus.js":false,"./icons/folder-open.js":false,"./icons/folder-output.js":false,"./icons/folder-plus.js":false,"./icons/folder-search-2.js":false,"./icons/folder-search.js":false,"./icons/folder-symlink.js":false,"./icons/folder-tree.js":false,"./icons/folder-up.js":false,"./icons/folder-x.js":false,"./icons/folder.js":false,"./icons/folders.js":false,"./icons/footprints.js":false,"./icons/forklift.js":false,"./icons/form-input.js":false,"./icons/forward.js":false,"./icons/frame.js":false,"./icons/framer.js":false,"./icons/frown.js":false,"./icons/fuel.js":false,"./icons/function-square.js":false,"./icons/gamepad-2.js":false,"./icons/gamepad.js":false,"./icons/gauge.js":false,"./icons/gavel.js":false,"./icons/gem.js":false,"./icons/ghost.js":false,"./icons/gift.js":false,"./icons/git-branch-plus.js":false,"./icons/git-branch.js":false,"./icons/git-commit.js":false,"./icons/git-compare.js":false,"./icons/git-fork.js":false,"./icons/git-merge.js":false,"./icons/git-pull-request-closed.js":false,"./icons/git-pull-request-draft.js":false,"./icons/git-pull-request.js":false,"./icons/github.js":false,"./icons/gitlab.js":false,"./icons/glass-water.js":false,"./icons/glasses.js":false,"./icons/globe-2.js":false,"./icons/globe.js":false,"./icons/goal.js":false,"./icons/grab.js":false,"./icons/graduation-cap.js":false,"./icons/grape.js":false,"./icons/grid.js":false,"./icons/grip-horizontal.js":false,"./icons/grip-vertical.js":false,"./icons/grip.js":false,"./icons/group.js":false,"./icons/hammer.js":false,"./icons/hand-metal.js":false,"./icons/hand.js":false,"./icons/hard-drive.js":false,"./icons/hard-hat.js":false,"./icons/hash.js":false,"./icons/haze.js":false,"./icons/heading-1.js":false,"./icons/heading-2.js":false,"./icons/heading-3.js":false,"./icons/heading-4.js":false,"./icons/heading-5.js":false,"./icons/heading-6.js":false,"./icons/heading.js":false,"./icons/headphones.js":false,"./icons/heart-crack.js":false,"./icons/heart-handshake.js":false,"./icons/heart-off.js":false,"./icons/heart-pulse.js":false,"./icons/heart.js":false,"./icons/help-circle.js":false,"./icons/helping-hand.js":false,"./icons/hexagon.js":false,"./icons/highlighter.js":false,"./icons/history.js":false,"./icons/home.js":false,"./icons/hop-off.js":false,"./icons/hop.js":false,"./icons/hotel.js":false,"./icons/hourglass.js":false,"./icons/ice-cream-2.js":false,"./icons/ice-cream.js":false,"./icons/image-minus.js":false,"./icons/image-off.js":false,"./icons/image-plus.js":false,"./icons/image.js":false,"./icons/import.js":false,"./icons/inbox.js":false,"./icons/indent.js":false,"./icons/indian-rupee.js":false,"./icons/infinity.js":false,"./icons/info.js":false,"./icons/inspect.js":false,"./icons/instagram.js":false,"./icons/italic.js":false,"./icons/iteration-ccw.js":false,"./icons/iteration-cw.js":false,"./icons/japanese-yen.js":false,"./icons/joystick.js":false,"./icons/key-round.js":false,"./icons/key-square.js":false,"./icons/key.js":false,"./icons/keyboard.js":false,"./icons/lamp-ceiling.js":false,"./icons/lamp-desk.js":false,"./icons/lamp-floor.js":false,"./icons/lamp-wall-down.js":false,"./icons/lamp-wall-up.js":false,"./icons/lamp.js":false,"./icons/landmark.js":false,"./icons/languages.js":false,"./icons/laptop-2.js":false,"./icons/laptop.js":false,"./icons/lasso-select.js":false,"./icons/lasso.js":false,"./icons/laugh.js":false,"./icons/layers.js":false,"./icons/layout-dashboard.js":false,"./icons/layout-grid.js":false,"./icons/layout-list.js":false,"./icons/layout-panel-left.js":false,"./icons/layout-panel-top.js":false,"./icons/layout-template.js":false,"./icons/layout.js":false,"./icons/leaf.js":false,"./icons/leafy-green.js":false,"./icons/library.js":false,"./icons/life-buoy.js":false,"./icons/ligature.js":false,"./icons/lightbulb-off.js":false,"./icons/lightbulb.js":false,"./icons/line-chart.js":false,"./icons/link-2-off.js":false,"./icons/link-2.js":false,"./icons/link.js":false,"./icons/linkedin.js":false,"./icons/list-checks.js":false,"./icons/list-end.js":false,"./icons/list-filter.js":false,"./icons/list-minus.js":false,"./icons/list-music.js":false,"./icons/list-ordered.js":false,"./icons/list-plus.js":false,"./icons/list-restart.js":false,"./icons/list-start.js":false,"./icons/list-tree.js":false,"./icons/list-video.js":false,"./icons/list-x.js":false,"./icons/list.js":false,"./icons/loader-2.js":false,"./icons/loader.js":false,"./icons/locate-fixed.js":false,"./icons/locate-off.js":false,"./icons/locate.js":false,"./icons/lock.js":false,"./icons/log-in.js":false,"./icons/log-out.js":false,"./icons/luggage.js":false,"./icons/magnet.js":false,"./icons/mail-check.js":false,"./icons/mail-minus.js":false,"./icons/mail-open.js":false,"./icons/mail-plus.js":false,"./icons/mail-question.js":false,"./icons/mail-search.js":false,"./icons/mail-warning.js":false,"./icons/mail-x.js":false,"./icons/mail.js":false,"./icons/mailbox.js":false,"./icons/mails.js":false,"./icons/map-pin-off.js":false,"./icons/map-pin.js":false,"./icons/map.js":false,"./icons/martini.js":false,"./icons/maximize-2.js":false,"./icons/maximize.js":false,"./icons/medal.js":false,"./icons/megaphone-off.js":false,"./icons/megaphone.js":false,"./icons/meh.js":false,"./icons/memory-stick.js":false,"./icons/menu-square.js":false,"./icons/menu.js":false,"./icons/merge.js":false,"./icons/message-circle.js":false,"./icons/message-square-dashed.js":false,"./icons/message-square-plus.js":"9PMEm","./icons/message-square.js":"d3Yze","./icons/messages-square.js":false,"./icons/mic-2.js":false,"./icons/mic-off.js":false,"./icons/mic.js":false,"./icons/microscope.js":false,"./icons/microwave.js":false,"./icons/milestone.js":false,"./icons/milk-off.js":false,"./icons/milk.js":false,"./icons/minimize-2.js":false,"./icons/minimize.js":false,"./icons/minus-circle.js":false,"./icons/minus-square.js":false,"./icons/minus.js":false,"./icons/monitor-check.js":false,"./icons/monitor-dot.js":false,"./icons/monitor-down.js":false,"./icons/monitor-off.js":false,"./icons/monitor-pause.js":false,"./icons/monitor-play.js":false,"./icons/monitor-smartphone.js":false,"./icons/monitor-speaker.js":false,"./icons/monitor-stop.js":false,"./icons/monitor-up.js":false,"./icons/monitor-x.js":false,"./icons/monitor.js":false,"./icons/moon-star.js":false,"./icons/moon.js":false,"./icons/more-horizontal.js":false,"./icons/more-vertical.js":false,"./icons/mountain-snow.js":false,"./icons/mountain.js":false,"./icons/mouse-pointer-2.js":false,"./icons/mouse-pointer-click.js":false,"./icons/mouse-pointer.js":false,"./icons/mouse.js":false,"./icons/move-3d.js":false,"./icons/move-diagonal-2.js":false,"./icons/move-diagonal.js":false,"./icons/move-down-left.js":false,"./icons/move-down-right.js":false,"./icons/move-down.js":false,"./icons/move-horizontal.js":false,"./icons/move-left.js":false,"./icons/move-right.js":false,"./icons/move-up-left.js":false,"./icons/move-up-right.js":false,"./icons/move-up.js":false,"./icons/move-vertical.js":false,"./icons/move.js":false,"./icons/music-2.js":false,"./icons/music-3.js":false,"./icons/music-4.js":false,"./icons/music.js":false,"./icons/navigation-2-off.js":false,"./icons/navigation-2.js":false,"./icons/navigation-off.js":false,"./icons/navigation.js":false,"./icons/network.js":false,"./icons/newspaper.js":false,"./icons/nfc.js":false,"./icons/nut-off.js":false,"./icons/nut.js":false,"./icons/octagon.js":false,"./icons/option.js":false,"./icons/orbit.js":false,"./icons/outdent.js":false,"./icons/package-2.js":false,"./icons/package-check.js":false,"./icons/package-minus.js":false,"./icons/package-open.js":false,"./icons/package-plus.js":false,"./icons/package-search.js":false,"./icons/package-x.js":false,"./icons/package.js":false,"./icons/paint-bucket.js":false,"./icons/paintbrush-2.js":false,"./icons/paintbrush.js":false,"./icons/palette.js":false,"./icons/palmtree.js":false,"./icons/panel-bottom-close.js":false,"./icons/panel-bottom-inactive.js":false,"./icons/panel-bottom-open.js":false,"./icons/panel-bottom.js":false,"./icons/panel-left-close.js":false,"./icons/panel-left-inactive.js":false,"./icons/panel-left-open.js":false,"./icons/panel-left.js":false,"./icons/panel-right-close.js":false,"./icons/panel-right-inactive.js":false,"./icons/panel-right-open.js":false,"./icons/panel-right.js":false,"./icons/panel-top-close.js":false,"./icons/panel-top-inactive.js":false,"./icons/panel-top-open.js":false,"./icons/panel-top.js":false,"./icons/paperclip.js":false,"./icons/parentheses.js":false,"./icons/parking-circle-off.js":false,"./icons/parking-circle.js":false,"./icons/parking-square-off.js":false,"./icons/parking-square.js":false,"./icons/party-popper.js":false,"./icons/pause-circle.js":false,"./icons/pause-octagon.js":false,"./icons/pause.js":false,"./icons/pc-case.js":false,"./icons/pen-tool.js":false,"./icons/pencil.js":"5OZxH","./icons/percent.js":false,"./icons/person-standing.js":false,"./icons/phone-call.js":false,"./icons/phone-forwarded.js":false,"./icons/phone-incoming.js":false,"./icons/phone-missed.js":false,"./icons/phone-off.js":false,"./icons/phone-outgoing.js":false,"./icons/phone.js":false,"./icons/pi-square.js":false,"./icons/pi.js":false,"./icons/picture-in-picture-2.js":false,"./icons/picture-in-picture.js":false,"./icons/pie-chart.js":false,"./icons/piggy-bank.js":false,"./icons/pilcrow-square.js":false,"./icons/pilcrow.js":false,"./icons/pill.js":false,"./icons/pin-off.js":false,"./icons/pin.js":false,"./icons/pipette.js":false,"./icons/pizza.js":false,"./icons/plane-landing.js":false,"./icons/plane-takeoff.js":false,"./icons/plane.js":false,"./icons/play-circle.js":false,"./icons/play-square.js":false,"./icons/play.js":false,"./icons/plug-2.js":false,"./icons/plug-zap-2.js":false,"./icons/plug-zap.js":false,"./icons/plug.js":false,"./icons/plus-circle.js":false,"./icons/plus-square.js":false,"./icons/plus.js":"2TA7P","./icons/pocket-knife.js":false,"./icons/pocket.js":false,"./icons/podcast.js":false,"./icons/pointer.js":false,"./icons/pound-sterling.js":false,"./icons/power-off.js":false,"./icons/power.js":false,"./icons/presentation.js":false,"./icons/printer.js":false,"./icons/projector.js":false,"./icons/puzzle.js":false,"./icons/qr-code.js":false,"./icons/quote.js":false,"./icons/radar.js":false,"./icons/radiation.js":false,"./icons/radio-receiver.js":false,"./icons/radio-tower.js":false,"./icons/radio.js":false,"./icons/rat.js":false,"./icons/receipt.js":false,"./icons/rectangle-horizontal.js":false,"./icons/rectangle-vertical.js":false,"./icons/recycle.js":false,"./icons/redo-2.js":false,"./icons/redo-dot.js":false,"./icons/redo.js":false,"./icons/refresh-ccw-dot.js":false,"./icons/refresh-ccw.js":false,"./icons/refresh-cw-off.js":false,"./icons/refresh-cw.js":false,"./icons/refrigerator.js":false,"./icons/regex.js":false,"./icons/remove-formatting.js":false,"./icons/repeat-1.js":false,"./icons/repeat-2.js":false,"./icons/repeat.js":false,"./icons/replace-all.js":false,"./icons/replace.js":false,"./icons/reply-all.js":false,"./icons/reply.js":false,"./icons/rewind.js":false,"./icons/rocket.js":false,"./icons/rocking-chair.js":false,"./icons/roller-coaster.js":false,"./icons/rotate-3d.js":false,"./icons/rotate-ccw.js":false,"./icons/rotate-cw.js":false,"./icons/router.js":false,"./icons/rows.js":false,"./icons/rss.js":false,"./icons/ruler.js":false,"./icons/russian-ruble.js":false,"./icons/sailboat.js":false,"./icons/salad.js":false,"./icons/sandwich.js":false,"./icons/satellite-dish.js":false,"./icons/satellite.js":false,"./icons/save-all.js":false,"./icons/save.js":false,"./icons/scale-3d.js":false,"./icons/scale.js":false,"./icons/scaling.js":false,"./icons/scan-face.js":false,"./icons/scan-line.js":false,"./icons/scan.js":false,"./icons/scatter-chart.js":false,"./icons/school-2.js":false,"./icons/school.js":false,"./icons/scissors.js":false,"./icons/screen-share-off.js":false,"./icons/screen-share.js":false,"./icons/scroll-text.js":false,"./icons/scroll.js":false,"./icons/search-check.js":false,"./icons/search-code.js":false,"./icons/search-slash.js":false,"./icons/search-x.js":false,"./icons/search.js":"2VB0i","./icons/send.js":false,"./icons/separator-horizontal.js":false,"./icons/separator-vertical.js":false,"./icons/server-cog.js":false,"./icons/server-crash.js":false,"./icons/server-off.js":false,"./icons/server.js":false,"./icons/settings-2.js":false,"./icons/settings.js":"71lDL","./icons/shapes.js":false,"./icons/share-2.js":false,"./icons/share.js":false,"./icons/sheet.js":false,"./icons/shield-alert.js":false,"./icons/shield-check.js":false,"./icons/shield-close.js":false,"./icons/shield-off.js":false,"./icons/shield-question.js":false,"./icons/shield.js":false,"./icons/ship.js":false,"./icons/shirt.js":false,"./icons/shopping-bag.js":false,"./icons/shopping-cart.js":false,"./icons/shovel.js":false,"./icons/shower-head.js":false,"./icons/shrink.js":false,"./icons/shrub.js":false,"./icons/shuffle.js":false,"./icons/sigma-square.js":false,"./icons/sigma.js":false,"./icons/signal-high.js":false,"./icons/signal-low.js":false,"./icons/signal-medium.js":false,"./icons/signal-zero.js":false,"./icons/signal.js":false,"./icons/siren.js":false,"./icons/skip-back.js":false,"./icons/skip-forward.js":false,"./icons/skull.js":false,"./icons/slack.js":false,"./icons/slice.js":false,"./icons/sliders-horizontal.js":false,"./icons/sliders.js":false,"./icons/smartphone-charging.js":false,"./icons/smartphone-nfc.js":false,"./icons/smartphone.js":false,"./icons/smile-plus.js":false,"./icons/smile.js":false,"./icons/snowflake.js":false,"./icons/sofa.js":false,"./icons/soup.js":false,"./icons/space.js":false,"./icons/spade.js":false,"./icons/sparkle.js":false,"./icons/sparkles.js":false,"./icons/speaker.js":false,"./icons/spell-check-2.js":false,"./icons/spell-check.js":false,"./icons/spline.js":false,"./icons/split-square-horizontal.js":false,"./icons/split-square-vertical.js":false,"./icons/split.js":false,"./icons/spray-can.js":false,"./icons/sprout.js":false,"./icons/square-asterisk.js":false,"./icons/square-dot.js":false,"./icons/square-equal.js":false,"./icons/square-slash.js":false,"./icons/square-stack.js":false,"./icons/square.js":false,"./icons/squirrel.js":false,"./icons/stamp.js":false,"./icons/star-half.js":false,"./icons/star-off.js":false,"./icons/star.js":"ioLJc","./icons/step-back.js":false,"./icons/step-forward.js":false,"./icons/stethoscope.js":false,"./icons/sticker.js":false,"./icons/sticky-note.js":false,"./icons/stop-circle.js":false,"./icons/store.js":false,"./icons/stretch-horizontal.js":false,"./icons/stretch-vertical.js":false,"./icons/strikethrough.js":false,"./icons/subscript.js":false,"./icons/subtitles.js":false,"./icons/sun-dim.js":false,"./icons/sun-medium.js":false,"./icons/sun-moon.js":false,"./icons/sun-snow.js":false,"./icons/sun.js":false,"./icons/sunrise.js":false,"./icons/sunset.js":false,"./icons/superscript.js":false,"./icons/swiss-franc.js":false,"./icons/switch-camera.js":false,"./icons/sword.js":false,"./icons/swords.js":false,"./icons/syringe.js":false,"./icons/table-2.js":false,"./icons/table.js":false,"./icons/tablet.js":false,"./icons/tablets.js":false,"./icons/tag.js":false,"./icons/tags.js":false,"./icons/target.js":false,"./icons/tent.js":false,"./icons/terminal-square.js":false,"./icons/terminal.js":false,"./icons/test-tube-2.js":false,"./icons/test-tube.js":false,"./icons/test-tubes.js":false,"./icons/text-cursor-input.js":false,"./icons/text-cursor.js":false,"./icons/text-quote.js":false,"./icons/text-select.js":false,"./icons/text.js":false,"./icons/thermometer-snowflake.js":false,"./icons/thermometer-sun.js":false,"./icons/thermometer.js":false,"./icons/thumbs-down.js":false,"./icons/thumbs-up.js":false,"./icons/ticket.js":false,"./icons/timer-off.js":false,"./icons/timer-reset.js":false,"./icons/timer.js":false,"./icons/toggle-left.js":false,"./icons/toggle-right.js":false,"./icons/tornado.js":false,"./icons/touchpad-off.js":false,"./icons/touchpad.js":false,"./icons/tower-control.js":false,"./icons/toy-brick.js":false,"./icons/train.js":false,"./icons/trash-2.js":false,"./icons/trash.js":false,"./icons/tree-deciduous.js":false,"./icons/tree-pine.js":false,"./icons/trees.js":false,"./icons/trello.js":false,"./icons/trending-down.js":false,"./icons/trending-up.js":false,"./icons/triangle.js":false,"./icons/trophy.js":false,"./icons/truck.js":false,"./icons/tv-2.js":false,"./icons/tv.js":false,"./icons/twitch.js":false,"./icons/twitter.js":false,"./icons/type.js":false,"./icons/umbrella.js":false,"./icons/underline.js":false,"./icons/undo-2.js":false,"./icons/undo-dot.js":false,"./icons/undo.js":false,"./icons/unfold-horizontal.js":false,"./icons/unfold-vertical.js":false,"./icons/ungroup.js":false,"./icons/unlink-2.js":false,"./icons/unlink.js":false,"./icons/unlock.js":false,"./icons/unplug.js":false,"./icons/upload-cloud.js":false,"./icons/upload.js":false,"./icons/usb.js":false,"./icons/user-2.js":false,"./icons/user-check-2.js":false,"./icons/user-check.js":false,"./icons/user-circle-2.js":false,"./icons/user-circle.js":false,"./icons/user-cog-2.js":false,"./icons/user-cog.js":false,"./icons/user-minus-2.js":false,"./icons/user-minus.js":false,"./icons/user-plus-2.js":false,"./icons/user-plus.js":false,"./icons/user-square-2.js":false,"./icons/user-square.js":false,"./icons/user-x-2.js":false,"./icons/user-x.js":false,"./icons/user.js":false,"./icons/users-2.js":false,"./icons/users.js":false,"./icons/utensils-crossed.js":false,"./icons/utensils.js":false,"./icons/utility-pole.js":false,"./icons/variable.js":false,"./icons/vegan.js":false,"./icons/venetian-mask.js":false,"./icons/vibrate-off.js":false,"./icons/vibrate.js":false,"./icons/video-off.js":false,"./icons/video.js":false,"./icons/view.js":false,"./icons/voicemail.js":false,"./icons/volume-1.js":false,"./icons/volume-2.js":false,"./icons/volume-x.js":false,"./icons/volume.js":false,"./icons/vote.js":false,"./icons/wallet.js":false,"./icons/wallpaper.js":false,"./icons/wand-2.js":false,"./icons/wand.js":false,"./icons/warehouse.js":false,"./icons/watch.js":false,"./icons/waves.js":false,"./icons/webcam.js":false,"./icons/webhook.js":false,"./icons/wheat-off.js":false,"./icons/wheat.js":false,"./icons/whole-word.js":false,"./icons/wifi-off.js":false,"./icons/wifi.js":false,"./icons/wind.js":false,"./icons/wine-off.js":false,"./icons/wine.js":false,"./icons/workflow.js":false,"./icons/wrap-text.js":false,"./icons/wrench.js":false,"./icons/x-circle.js":false,"./icons/x-octagon.js":false,"./icons/x-square.js":false,"./icons/x.js":false,"./icons/youtube.js":false,"./icons/zap-off.js":false,"./icons/zap.js":false,"./icons/zoom-in.js":false,"./icons/zoom-out.js":false,"./createLucideIcon.js":false,"@parcel/transformer-js/src/esmodule-helpers.js":"gkKU3"}],"cTUFb":[function(require,module,exports,__globalThis) {
 /**
  * lucide-react v0.244.0 - ISC
  */ var parcelHelpers = require("@parcel/transformer-js/src/esmodule-helpers.js");
@@ -34165,6 +34402,34 @@ const MessageSquare = (0, _createLucideIconJsDefault.default)("MessageSquare", [
         {
             d: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",
             key: "1lielz"
+        }
+    ]
+]);
+
+},{"../createLucideIcon.js":"gBwAg","@parcel/transformer-js/src/esmodule-helpers.js":"gkKU3"}],"5OZxH":[function(require,module,exports,__globalThis) {
+/**
+ * lucide-react v0.244.0 - ISC
+ */ var parcelHelpers = require("@parcel/transformer-js/src/esmodule-helpers.js");
+parcelHelpers.defineInteropFlag(exports);
+parcelHelpers.export(exports, "default", ()=>Pencil);
+var _createLucideIconJs = require("../createLucideIcon.js");
+var _createLucideIconJsDefault = parcelHelpers.interopDefault(_createLucideIconJs);
+const Pencil = (0, _createLucideIconJsDefault.default)("Pencil", [
+    [
+        "line",
+        {
+            x1: "18",
+            x2: "22",
+            y1: "2",
+            y2: "6",
+            key: "1e96e7"
+        }
+    ],
+    [
+        "path",
+        {
+            d: "M7.5 20.5 19 9l-4-4L3.5 16.5 2 22z",
+            key: "12iwkt"
         }
     ]
 ]);
