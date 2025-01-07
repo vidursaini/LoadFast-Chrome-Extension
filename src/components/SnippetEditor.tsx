@@ -18,9 +18,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./ui/select";
-import { Textarea } from "./ui/textarea";
 import { Snippet } from "../types";
 import { v4 as uuidv4 } from "uuid";
+import RichTextEditor from "./RichTextEditor";
 
 interface Props {
   onClose: () => void;
@@ -80,12 +80,9 @@ const SnippetEditor: React.FC<Props> = ({
             <Label htmlFor="content" className="text-right">
               Content
             </Label>
-            <Textarea
-              id="content"
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              className="col-span-3"
-            />
+            <div className="col-span-3">
+              <RichTextEditor content={content} onChange={setContent} />
+            </div>
           </div>
           <div className="grid grid-cols-4 gap-4">
             <Label htmlFor="category" className="text-right">
