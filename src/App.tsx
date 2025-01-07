@@ -51,6 +51,10 @@ import {
   SelectValue,
 } from "./components/ui/select";
 import RichTextEditor from "./components/RichTextEditor";
+import DOMPurify from "dompurify";
+import { v4 as uuidv4 } from "uuid";
+import { stripHtmlTags } from "./lib/utils";
+import { sanitizeHtml } from "./utils/htmlUtils";
 
 interface Snippet {
   id: string;
@@ -78,6 +82,14 @@ const categoryIcons: CategoryIconMap = {
 const getCategoryIcon = (category: string) => {
   const Icon = categoryIcons[category.toLowerCase()] || MessageSquarePlus;
   return <Icon className="h-4 w-4" />;
+};
+
+// Add this utility function at the top of the file
+const stripHtmlAndTruncate = (html: string) => {
+  const div = document.createElement("div");
+  div.innerHTML = html;
+  const text = div.textContent || div.innerText || "";
+  return text.substring(0, 50) + (text.length > 50 ? "..." : "");
 };
 
 export default function TextExpander() {
@@ -157,75 +169,24 @@ export default function TextExpander() {
   };
 
   const handleAddSnippet = async () => {
-    const id = crypto.randomUUID();
-    const newSnippetWithId = {
+    const snippetToAdd = {
       ...newSnippet,
-      id,
+      id: uuidv4(),
+      content: sanitizeHtml(newSnippet.content),
       category: newSnippet.category.toLowerCase(),
     };
 
-    try {
-      // Get current storage stats
-      const { totalSize, snippetCount } = await getStorageStats();
-
-      // Check number of existing snippets
-      if (snippetCount >= 512) {
-        toast({
-          title: "Storage limit reached",
-          description: `Maximum number of snippets (512) reached. Currently using: ${snippetCount} snippets.`,
-          variant: "destructive",
-        });
-        return;
-      }
-
-      // Check size of new snippet
-      const snippetSize = new Blob([JSON.stringify(newSnippetWithId)]).size;
-      if (snippetSize > 8000) {
-        toast({
-          title: "Snippet too large",
-          description: `Snippet size (${(snippetSize / 1024).toFixed(
-            2
-          )}KB) exceeds limit of 8KB.`,
-          variant: "destructive",
-        });
-        return;
-      }
-
-      // Check if adding new snippet would exceed total size
-      if (totalSize + snippetSize > 100000) {
-        toast({
-          title: "Storage full",
-          description: `Adding this snippet (${(snippetSize / 1024).toFixed(
-            2
-          )}KB) would exceed the total limit of 100KB. Current usage: ${(
-            totalSize / 1024
-          ).toFixed(2)}KB`,
-          variant: "destructive",
-        });
-        return;
-      }
-
-      const updatedSnippets = [...snippets, newSnippetWithId];
-      await chrome.storage.sync.set({ snippets: updatedSnippets });
-      setSnippets(updatedSnippets);
-      setIsAddingSnippet(false);
-      setNewSnippet({
-        trigger: "",
-        content: "",
-        type: "text",
-        category: "",
-        isFavorite: false,
-      });
-
-      // Show storage stats after adding
-      await getStorageStats();
-    } catch (error) {
-      console.error("Error adding snippet:", error);
-      toast({
-        title: "Error adding snippet",
-        variant: "destructive",
-      });
-    }
+    const updatedSnippets = [...snippets, snippetToAdd];
+    await chrome.storage.sync.set({ snippets: updatedSnippets });
+    setSnippets(updatedSnippets);
+    setIsAddingSnippet(false);
+    setNewSnippet({
+      trigger: "",
+      content: "",
+      type: "text",
+      category: "",
+      isFavorite: false,
+    });
   };
 
   const handleToggleFavorite = async (snippetId: string) => {
@@ -273,6 +234,7 @@ export default function TextExpander() {
   const handleUpdateSnippet = async () => {
     const updatedSnippet = {
       ...editingSnippet,
+      content: sanitizeHtml(editingSnippet.content),
       category: editingSnippet.category.toLowerCase(),
     };
 
@@ -551,7 +513,7 @@ export default function TextExpander() {
                       </div>
                     </div>
                     <div className="text-sm text-gray-500 truncate pl-7">
-                      {snippet.content}
+                      {stripHtmlAndTruncate(snippet.content)}
                     </div>
                   </div>
                   {snippet.isFavorite && (
@@ -579,7 +541,6 @@ export default function TextExpander() {
                 <button
                   onClick={() => {
                     setEditingSnippet(selectedSnippet);
-                    console.log("Editing Snippet:", selectedSnippet);
                     setIsEditingSnippet(true);
                   }}
                   className="text-gray-500 hover:text-blue-500"
@@ -587,9 +548,12 @@ export default function TextExpander() {
                   <Pencil className="h-5 w-5" />
                 </button>
               </div>
-              <pre className="p-4 bg-gray-50 rounded-lg whitespace-pre-wrap font-mono text-sm">
-                {selectedSnippet.content}
-              </pre>
+              <div
+                className="prose prose-sm p-4 bg-gray-50 rounded-lg"
+                dangerouslySetInnerHTML={{
+                  __html: sanitizeHtml(selectedSnippet.content),
+                }}
+              />
             </div>
           ) : (
             <div className="h-full flex items-center justify-center text-gray-500">

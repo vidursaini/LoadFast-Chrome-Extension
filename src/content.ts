@@ -1,3 +1,5 @@
+import DOMPurify from "dompurify";
+
 let inputBuffer = "";
 
 console.log("TextExpander: Content script loaded");
@@ -17,9 +19,7 @@ document.addEventListener("input", async (e) => {
     inputBuffer += char;
 
     try {
-      const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || [];
-
+      const snippets = await getSnippets();
       for (const snippet of snippets) {
         if (inputBuffer.endsWith(snippet.trigger)) {
           console.log(`Match found: ${snippet.trigger} -> ${snippet.content}`);
@@ -33,21 +33,21 @@ document.addEventListener("input", async (e) => {
             const triggerIndex = currentValue.lastIndexOf(snippet.trigger);
 
             if (triggerIndex !== -1) {
-              // Replace the trigger with the content
-              const newValue =
-                currentValue.substring(0, triggerIndex) + snippet.content;
+              // Convert HTML to plain text for regular inputs
+              const div = document.createElement("div");
+              div.innerHTML = DOMPurify.sanitize(snippet.content);
+              const plainText = div.textContent || "";
 
-              target.value = newValue;
-
-              // Move cursor after the inserted content
-              const newPosition = triggerIndex + snippet.content.length;
-              target.setSelectionRange(newPosition, newPosition);
-
-              console.log("Replacement done:", newValue);
+              target.value =
+                currentValue.substring(0, triggerIndex) + plainText;
+              target.setSelectionRange(
+                triggerIndex + plainText.length,
+                triggerIndex + plainText.length
+              );
             }
           }
           // For contentEditable elements
-          else {
+          else if (target.isContentEditable) {
             const selection = window.getSelection();
             if (selection && selection.rangeCount > 0) {
               const range = selection.getRangeAt(0);
@@ -55,23 +55,33 @@ document.addEventListener("input", async (e) => {
               const triggerIndex = content.lastIndexOf(snippet.trigger);
 
               if (triggerIndex !== -1) {
+                // Sanitize and preserve HTML for rich text editors
+                const sanitizedHtml = DOMPurify.sanitize(snippet.content, {
+                  ALLOWED_TAGS: ["p", "strong", "em", "u", "ul", "ol", "li"],
+                  ALLOWED_ATTR: [],
+                });
+
+                const tempDiv = document.createElement("div");
+                tempDiv.innerHTML = sanitizedHtml;
+
                 range.setStart(range.startContainer, triggerIndex);
                 range.setEnd(
                   range.startContainer,
                   triggerIndex + snippet.trigger.length
                 );
                 range.deleteContents();
-                range.insertNode(document.createTextNode(snippet.content));
 
-                // Move cursor to the end
+                const fragment = document.createDocumentFragment();
+                while (tempDiv.firstChild) {
+                  fragment.appendChild(tempDiv.firstChild);
+                }
+
+                range.insertNode(fragment);
                 range.collapse(false);
-                selection.removeAllRanges();
-                selection.addRange(range);
               }
             }
           }
 
-          // Clear buffer after successful replacement
           inputBuffer = "";
           break;
         }

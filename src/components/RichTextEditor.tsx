@@ -16,11 +16,17 @@ interface RichTextEditorProps {
 }
 
 const RichTextEditor = ({ content, onChange }: RichTextEditorProps) => {
+  console.log("Initial content in RichTextEditor:", content);
+
   const editor = useEditor({
     extensions: [StarterKit, Underline],
-    content,
+    content: content,
     onUpdate: ({ editor }) => {
-      onChange(editor.getHTML());
+      const html = editor.getHTML();
+      console.log("Editor HTML output:", html);
+      if (html !== "<p></p>") {
+        onChange(html);
+      }
     },
     editorProps: {
       attributes: {

@@ -4,6 +4,7 @@ import * as React from "react";
 import { ScrollArea } from "./ui/scroll-area";
 import { Snippet } from "../types";
 import { cn } from "../lib/utils";
+import { sanitizeHtml } from "../utils/htmlUtils";
 
 interface Props {
   snippet: Snippet | null;
@@ -26,9 +27,12 @@ const SnippetDetails: React.FC<Props> = ({ snippet, categoryColors }) => {
                 ></span>
                 {snippet.trigger}
               </h3>
-              <pre className="text-sm whitespace-pre-wrap font-mono bg-white p-4 rounded-lg shadow-inner">
-                {snippet.content}
-              </pre>
+              <div
+                className="prose prose-sm bg-white p-4 rounded-lg shadow-inner"
+                dangerouslySetInnerHTML={{
+                  __html: sanitizeHtml(snippet.content),
+                }}
+              />
             </>
           ) : (
             <div className="h-full flex items-center justify-center text-muted-foreground">
