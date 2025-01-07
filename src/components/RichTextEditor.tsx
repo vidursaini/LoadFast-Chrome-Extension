@@ -35,6 +35,7 @@ const RichTextEditor = ({ content, onChange }: RichTextEditorProps) => {
     <div className="border rounded-lg overflow-hidden">
       <div className="flex items-center gap-0.5 p-1 border-b bg-gray-50">
         <button
+          type="button"
           onClick={() => editor.chain().focus().toggleBold().run()}
           className={`p-2 rounded hover:bg-gray-200 ${
             editor.isActive("bold") ? "bg-gray-200" : ""
@@ -43,6 +44,7 @@ const RichTextEditor = ({ content, onChange }: RichTextEditorProps) => {
           <Bold className="w-4 h-4" />
         </button>
         <button
+          type="button"
           onClick={() => editor.chain().focus().toggleItalic().run()}
           className={`p-2 rounded hover:bg-gray-200 ${
             editor.isActive("italic") ? "bg-gray-200" : ""
@@ -51,6 +53,7 @@ const RichTextEditor = ({ content, onChange }: RichTextEditorProps) => {
           <Italic className="w-4 h-4" />
         </button>
         <button
+          type="button"
           onClick={() => editor.chain().focus().toggleUnderline().run()}
           className={`p-2 rounded hover:bg-gray-200 ${
             editor.isActive("underline") ? "bg-gray-200" : ""
@@ -60,6 +63,7 @@ const RichTextEditor = ({ content, onChange }: RichTextEditorProps) => {
         </button>
         <span className="w-px h-5 bg-gray-300 mx-1" />
         <button
+          type="button"
           onClick={() => editor.chain().focus().toggleBulletList().run()}
           className={`p-2 rounded hover:bg-gray-200 ${
             editor.isActive("bulletList") ? "bg-gray-200" : ""
@@ -68,6 +72,7 @@ const RichTextEditor = ({ content, onChange }: RichTextEditorProps) => {
           <List className="w-4 h-4" />
         </button>
         <button
+          type="button"
           onClick={() => editor.chain().focus().toggleOrderedList().run()}
           className={`p-2 rounded hover:bg-gray-200 ${
             editor.isActive("orderedList") ? "bg-gray-200" : ""

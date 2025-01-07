@@ -5,7 +5,6 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogDescription,
   DialogFooter,
 } from "./ui/dialog";
 import { Button } from "./ui/button";
@@ -25,7 +24,7 @@ import RichTextEditor from "./RichTextEditor";
 interface Props {
   onClose: () => void;
   onSave: (newSnippet: Snippet) => void;
-  initialSnippet?: Snippet; // For editing existing snippets
+  initialSnippet?: Snippet;
 }
 
 const SnippetEditor: React.FC<Props> = ({
@@ -35,10 +34,7 @@ const SnippetEditor: React.FC<Props> = ({
 }) => {
   const [trigger, setTrigger] = useState(initialSnippet?.trigger || "");
   const [content, setContent] = useState(initialSnippet?.content || "");
-  const [category, setCategory] = useState(
-    initialSnippet?.category || "Templates"
-  );
-  const [type, setType] = useState(initialSnippet?.type || "template");
+  const [category, setCategory] = useState(initialSnippet?.category || "");
 
   const handleSave = () => {
     const newSnippet: Snippet = {
@@ -46,7 +42,6 @@ const SnippetEditor: React.FC<Props> = ({
       trigger,
       content,
       category,
-      type,
       isFavorite: initialSnippet?.isFavorite || false,
     };
     onSave(newSnippet);
@@ -55,14 +50,11 @@ const SnippetEditor: React.FC<Props> = ({
 
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            {initialSnippet ? "Edit Snippet" : "Create Snippet"}
+            {initialSnippet ? "Edit Snippet" : "Add New Snippet"}
           </DialogTitle>
-          <DialogDescription>
-            Add a new snippet or edit an existing one.
-          </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 py-4">
           <div className="grid grid-cols-4 gap-4">
@@ -88,44 +80,24 @@ const SnippetEditor: React.FC<Props> = ({
             <Label htmlFor="category" className="text-right">
               Category
             </Label>
-            <Select
-              onValueChange={setCategory}
-              value={category}
-              className="col-span-3"
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select a category" />
+            <Select value={category} onValueChange={setCategory}>
+              <SelectTrigger className="col-span-3">
+                <SelectValue placeholder="Select category" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="Templates">Templates</SelectItem>
-                <SelectItem value="Messages">Messages</SelectItem>
-                <SelectItem value="Code">Code</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid grid-cols-4 gap-4">
-            <Label htmlFor="type" className="text-right">
-              Type
-            </Label>
-            <Select onValueChange={setType} value={type} className="col-span-3">
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select a type" />
-              </SelectTrigger>
-              <SelectContent>
+                <SelectItem value="text">Text</SelectItem>
+                <SelectItem value="code">Code</SelectItem>
                 <SelectItem value="template">Template</SelectItem>
                 <SelectItem value="message">Message</SelectItem>
-                <SelectItem value="code">Code</SelectItem>
               </SelectContent>
             </Select>
           </div>
         </div>
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="button" onClick={handleSave}>
-            Save
-          </Button>
+          <Button onClick={handleSave}>Save</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
