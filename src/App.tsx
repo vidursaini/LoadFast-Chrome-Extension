@@ -50,6 +50,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./components/ui/select";
+import RichTextEditor from "./components/RichTextEditor";
 
 interface Snippet {
   id: string;
@@ -374,13 +375,11 @@ export default function TextExpander() {
                 <label className="block text-sm font-medium mb-1">
                   Content
                 </label>
-                <textarea
-                  value={newSnippet.content}
-                  onChange={(e) =>
-                    setNewSnippet({ ...newSnippet, content: e.target.value })
+                <RichTextEditor
+                  content={newSnippet.content}
+                  onChange={(content) =>
+                    setNewSnippet({ ...newSnippet, content: content })
                   }
-                  className="w-full px-3 py-2 border rounded-lg h-32"
-                  placeholder="Snippet content..."
                 />
               </div>
               <div>
@@ -644,15 +643,14 @@ export default function TextExpander() {
                 <label className="block text-sm font-medium mb-1">
                   Content
                 </label>
-                <textarea
-                  value={editingSnippet.content}
-                  onChange={(e) =>
+                <RichTextEditor
+                  content={editingSnippet.content}
+                  onChange={(content) =>
                     setEditingSnippet({
                       ...editingSnippet,
-                      content: e.target.value,
+                      content: content,
                     })
                   }
-                  className="w-full px-3 py-2 border rounded-lg h-32"
                 />
               </div>
               <div>
