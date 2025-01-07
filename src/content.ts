@@ -1,9 +1,39 @@
 import DOMPurify from "dompurify";
+import { createHandler } from "./handlers";
+import { EditorType } from "./types/editor";
 
 let inputBuffer = "";
 let lastInputTime = 0;
 
-// Listen to all possible input events with capture phase
+// Platform detection helper
+function detectEditorType(element: HTMLElement): EditorType {
+  const hostname = window.location.hostname;
+
+  // Check for Twitter/X
+  if (hostname.includes("twitter.com") || hostname.includes("x.com")) {
+    if (
+      element.classList.contains("public-DraftEditor-content") ||
+      element.closest('[data-testid="tweetTextarea_0"]')
+    ) {
+      return EditorType.Twitter;
+    }
+  }
+
+  // Check for Reddit
+  if (hostname.includes("reddit.com")) {
+    if (
+      element.classList.contains("notranslate") ||
+      element.closest(".RichTextEditor-root")
+    ) {
+      return EditorType.Reddit;
+    }
+  }
+
+  // Default case
+  return EditorType.Default;
+}
+
+// Event handlers
 document.addEventListener("keydown", handleInput, true);
 document.addEventListener("keypress", handleInput, true);
 document.addEventListener("input", handleInput, true);
@@ -12,15 +42,6 @@ document.addEventListener("compositionend", handleInput, true);
 
 async function handleInput(e: Event) {
   const target = e.target as HTMLElement;
-
-  // Debug log to see what elements we're dealing with
-  console.log(
-    "Target element:",
-    target,
-    "isEditable:",
-    isEditableElement(target)
-  );
-
   if (!isEditableElement(target)) return;
 
   // Debounce input handling
@@ -28,57 +49,82 @@ async function handleInput(e: Event) {
   if (now - lastInputTime < 50) return;
   lastInputTime = now;
 
-  // Handle different types of input events
-  let char = "";
-  if (e instanceof KeyboardEvent) {
-    if (e.key.length === 1) {
-      char = e.key;
-    }
-  } else if (e instanceof InputEvent) {
-    char = e.data || "";
-  }
-
-  if (char) {
-    inputBuffer += char;
-    // Keep buffer size manageable
-    if (inputBuffer.length > 50) {
-      inputBuffer = inputBuffer.slice(-50);
-    }
-    console.log("Current input buffer:", inputBuffer); // Debug log
-  }
-
   try {
+    // Handle different types of input events
+    let char = "";
+    if (e instanceof KeyboardEvent) {
+      if (e.key.length === 1) {
+        char = e.key;
+      }
+    } else if (e instanceof InputEvent) {
+      char = e.data || "";
+    }
+
+    if (char) {
+      inputBuffer += char;
+      if (inputBuffer.length > 50) {
+        inputBuffer = inputBuffer.slice(-50);
+      }
+    }
+
     const snippets = await getSnippets();
     for (const snippet of snippets) {
       if (inputBuffer.endsWith(snippet.trigger)) {
-        console.log("Trigger matched:", snippet.trigger); // Debug log
+        // Get the appropriate handler for the current platform
+        const editorType = detectEditorType(target);
+        const handler = createHandler(editorType);
 
-        // Stop event propagation
-        e.preventDefault();
-        e.stopPropagation();
-
-        // Handle different types of editable elements
-        if (
-          target instanceof HTMLInputElement ||
-          target instanceof HTMLTextAreaElement
-        ) {
-          console.log("Handling plain text input");
-          handlePlainTextInput(target, snippet);
-        } else {
-          console.log("Handling rich text input");
-          const selection = window.getSelection();
-          const range = selection?.getRangeAt(0);
-          handleRichTextInput(target, snippet, range);
+        // Don't prevent default on Reddit
+        if (editorType !== EditorType.Reddit) {
+          e.preventDefault();
+          e.stopPropagation();
         }
 
-        inputBuffer = "";
-        simulateInputEvent(target);
+        // Sanitize and insert the content
+        const sanitizedContent = DOMPurify.sanitize(snippet.content);
+        const success = await handler.insertText(target, sanitizedContent);
+
+        if (success) {
+          // Clear buffer only on successful insertion
+          inputBuffer = "";
+
+          // Clean up the trigger text
+          const selection = window.getSelection();
+          if (selection && selection.rangeCount > 0) {
+            const range = selection.getRangeAt(0);
+            const textContent = range.startContainer.textContent || "";
+            const triggerIndex = textContent.lastIndexOf(snippet.trigger);
+
+            if (triggerIndex >= 0) {
+              range.setStart(range.startContainer, triggerIndex);
+              range.setEnd(
+                range.startContainer,
+                triggerIndex + snippet.trigger.length
+              );
+              range.deleteContents();
+            }
+          }
+        }
         break;
       }
     }
   } catch (error) {
     console.error("TextExpander Error:", error);
   }
+}
+
+function isEditableElement(element: HTMLElement): boolean {
+  return (
+    element instanceof HTMLInputElement ||
+    element instanceof HTMLTextAreaElement ||
+    element.isContentEditable ||
+    element.getAttribute("role") === "textbox" ||
+    element.getAttribute("contenteditable") === "true" ||
+    element.getAttribute("data-text") === "true" ||
+    element.classList.contains("public-DraftEditor-content") ||
+    element.classList.contains("notranslate") ||
+    element.querySelector('[contenteditable="true"]') !== null
+  );
 }
 
 async function getSnippets() {
@@ -91,123 +137,15 @@ async function getSnippets() {
   }
 }
 
-function isEditableElement(element: HTMLElement): boolean {
-  // Enhanced check for editable elements
-  return (
-    element instanceof HTMLInputElement ||
-    element instanceof HTMLTextAreaElement ||
-    element.isContentEditable ||
-    element.getAttribute("role") === "textbox" ||
-    element.getAttribute("contenteditable") === "true" ||
-    // Additional checks for social media sites
-    element.getAttribute("data-text") === "true" ||
-    element.classList.contains("public-DraftEditor-content") ||
-    element.classList.contains("notranslate") ||
-    // Check for nested editable elements
-    element.querySelector('[contenteditable="true"]') !== null
-  );
-}
-
-function simulateInputEvent(target: HTMLElement) {
-  try {
-    ["input", "change"].forEach((eventType) => {
-      const event = new Event(eventType, { bubbles: true, cancelable: true });
-      target.dispatchEvent(event);
-    });
-  } catch (error) {
-    console.error("Error simulating input event:", error);
-  }
-}
-
-function handlePlainTextInput(
-  target: HTMLInputElement | HTMLTextAreaElement,
-  snippet: { trigger: string; content: string }
-) {
-  try {
-    const currentValue = target.value;
-    const triggerIndex = currentValue.lastIndexOf(snippet.trigger);
-
-    if (triggerIndex === -1) return;
-
-    // Convert HTML content to plain text
-    const temp = document.createElement("div");
-    temp.innerHTML = DOMPurify.sanitize(snippet.content);
-    const plainContent = temp.textContent || temp.innerText || "";
-
-    // Replace trigger with content
-    const newValue =
-      currentValue.substring(0, triggerIndex) +
-      plainContent +
-      currentValue.substring(triggerIndex + snippet.trigger.length);
-
-    // Update the input value
-    target.value = newValue;
-    target.selectionStart = target.selectionEnd =
-      triggerIndex + plainContent.length;
-  } catch (error) {
-    console.error("Error in handlePlainTextInput:", error);
-  }
-}
-
-function handleRichTextInput(
-  target: HTMLElement,
-  snippet: { trigger: string; content: string },
-  range: Range | undefined
-) {
-  try {
-    if (!range) return;
-
-    // Get text content up to cursor
-    const textContent = range.startContainer.textContent || "";
-    const triggerIndex = textContent.lastIndexOf(snippet.trigger);
-
-    if (triggerIndex === -1) return;
-
-    // Remove trigger text
-    range.setStart(range.startContainer, triggerIndex);
-    range.deleteContents();
-
-    // Create and sanitize content
-    const temp = document.createElement("div");
-    temp.innerHTML = DOMPurify.sanitize(snippet.content);
-
-    // Handle different types of editors
-    if (
-      target.getAttribute("role") === "textbox" ||
-      !target.isContentEditable
-    ) {
-      // For plain text editors
-      const textContent = temp.textContent || temp.innerText || "";
-      const textNode = document.createTextNode(textContent);
-      range.insertNode(textNode);
-    } else {
-      // For rich text editors
-      const fragment = document.createDocumentFragment();
-      while (temp.firstChild) {
-        fragment.appendChild(temp.firstChild);
-      }
-      range.insertNode(fragment);
-    }
-
-    // Collapse range to end
-    range.collapse(false);
-  } catch (error) {
-    console.error("Error in handleRichTextInput:", error);
-  }
-}
-
-// Initialize mutation observer to handle dynamically added elements
+// Initialize mutation observer for dynamically added elements
 const observer = new MutationObserver((mutations) => {
   mutations.forEach((mutation) => {
     if (mutation.type === "childList") {
       mutation.addedNodes.forEach((node) => {
-        if (node instanceof HTMLElement) {
-          if (isEditableElement(node)) {
-            // Add event listeners to new editable elements
-            ["keydown", "keypress", "input", "paste", "compositionend"].forEach(
-              (eventType) => node.addEventListener(eventType, handleInput, true)
-            );
-          }
+        if (node instanceof HTMLElement && isEditableElement(node)) {
+          ["keydown", "keypress", "input", "paste", "compositionend"].forEach(
+            (eventType) => node.addEventListener(eventType, handleInput, true)
+          );
         }
       });
     }
