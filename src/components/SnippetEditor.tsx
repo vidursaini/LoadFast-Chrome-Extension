@@ -32,20 +32,25 @@ const SnippetEditor: React.FC<Props> = ({
   onSave,
   initialSnippet,
 }) => {
-  const [trigger, setTrigger] = useState(initialSnippet?.trigger || "");
-  const [content, setContent] = useState(initialSnippet?.content || "");
-  const [category, setCategory] = useState(initialSnippet?.category || "");
+  const [snippet, setSnippet] = useState<Snippet>(
+    initialSnippet || {
+      id: "",
+      trigger: "",
+      content: "",
+      type: "text",
+      category: "templates",
+      isFavorite: false,
+    }
+  );
+
+  const handleContentChange = (content: string) => {
+    console.log("Content in editor before update:", content);
+    setSnippet((prev) => ({ ...prev, content }));
+  };
 
   const handleSave = () => {
-    const newSnippet: Snippet = {
-      id: initialSnippet?.id || uuidv4(),
-      trigger,
-      content,
-      category,
-      isFavorite: initialSnippet?.isFavorite || false,
-    };
-    onSave(newSnippet);
-    onClose();
+    console.log("Content being saved from editor:", snippet.content);
+    onSave(snippet);
   };
 
   return (
@@ -63,8 +68,10 @@ const SnippetEditor: React.FC<Props> = ({
             </Label>
             <Input
               id="trigger"
-              value={trigger}
-              onChange={(e) => setTrigger(e.target.value)}
+              value={snippet.trigger}
+              onChange={(e) =>
+                setSnippet({ ...snippet, trigger: e.target.value })
+              }
               className="col-span-3"
             />
           </div>
@@ -73,14 +80,22 @@ const SnippetEditor: React.FC<Props> = ({
               Content
             </Label>
             <div className="col-span-3">
-              <RichTextEditor content={content} onChange={setContent} />
+              <RichTextEditor
+                content={snippet.content}
+                onChange={handleContentChange}
+              />
             </div>
           </div>
           <div className="grid grid-cols-4 gap-4">
             <Label htmlFor="category" className="text-right">
               Category
             </Label>
-            <Select value={category} onValueChange={setCategory}>
+            <Select
+              value={snippet.category}
+              onValueChange={(value) =>
+                setSnippet({ ...snippet, category: value })
+              }
+            >
               <SelectTrigger className="col-span-3">
                 <SelectValue placeholder="Select category" />
               </SelectTrigger>
