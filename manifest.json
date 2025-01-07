@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "LoadFast Text Expander",
+  "version": "1.0.0",
+  "description": "Expand text snippets as you type",
+  "permissions": ["storage", "activeTab", "scripting", "clipboardWrite"],
+  "host_permissions": ["https://docs.google.com/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"]
+    }
+  ],
+  "action": {
+    "default_popup": "index.html"
+  }
+}
