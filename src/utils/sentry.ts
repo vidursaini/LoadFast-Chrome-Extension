@@ -21,22 +21,24 @@ class SentryService {
     if (this.initialized) return;
 
     try {
+      // Basic initialization first
       Sentry.init({
         dsn: "https://c58107e2449b1f5212b4410f0b165678@o4508620661981184.ingest.us.sentry.io/4508620678758400",
         release: chrome.runtime.getManifest().version,
         environment: "production",
         enabled: !chrome.runtime.getManifest().debug,
-        tracesSampleRate: 0.2, // Reduce to 20% of transactions
-        sampleRate: 0.5, // Sample only 50% of errors
-        maxBreadcrumbs: 50, // Limit breadcrumbs
+        autoSessionTracking: false, // Disable automatic session tracking
+        tracesSampleRate: 0.2,
+        sampleRate: 0.5,
+        maxBreadcrumbs: 50,
         beforeSend(event, hint) {
-          // Filter out non-error events in production
-          if (!event.exception) {
+          // Don't send events if we're not properly initialized
+          if (!event || !event.exception) {
             return null;
           }
 
           // Add additional context about the error
-          if (hint && hint.originalException) {
+          if (hint?.originalException) {
             event.extra = {
               ...event.extra,
               originalError: hint.originalException.toString(),
@@ -44,17 +46,6 @@ class SentryService {
           }
 
           return event;
-        },
-        beforeBreadcrumb(breadcrumb) {
-          // Filter out noisy breadcrumbs
-          if (
-            breadcrumb.category === "console" ||
-            breadcrumb.category === "xhr" ||
-            breadcrumb.category === "fetch"
-          ) {
-            return null;
-          }
-          return breadcrumb;
         },
         initialScope: {
           tags: {
@@ -66,29 +57,38 @@ class SentryService {
         },
       });
 
-      // Set context about the extension
+      // Set extension context
       Sentry.setContext("extension", {
         id: chrome.runtime.id,
         version: chrome.runtime.getManifest().version,
         manifest_version: chrome.runtime.getManifest().manifest_version,
       });
 
-      // Initialize session tracking properly
-      try {
-        Sentry.startSession();
-      } catch (e) {
-        console.warn("Failed to start Sentry session:", e);
-      }
-
+      // Mark as initialized before starting session
       this.initialized = true;
+
+      // Start a new session manually
+      try {
+        const session = Sentry.startSession();
+        Sentry.getCurrentHub().captureSession();
+        console.log("Sentry session started:", session);
+      } catch (e) {
+        console.warn("Non-critical: Failed to start Sentry session:", e);
+        // Continue even if session tracking fails
+      }
     } catch (error) {
       console.error("Failed to initialize Sentry:", error);
-      // Fail silently in production, but don't mark as initialized
+      // Don't mark as initialized if the core initialization fails
+      this.initialized = false;
+      throw error;
     }
   }
 
   captureError(error: Error, context?: Record<string, any>): void {
-    if (!this.initialized) return;
+    if (!this.initialized) {
+      console.warn("Attempted to capture error before Sentry initialization");
+      return;
+    }
 
     // Rate limit error reporting
     if (this.rateLimitTimeout !== null) {

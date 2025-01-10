@@ -7,6 +7,11 @@ interface RedditEditor {
   insertText?: (text: string) => void;
 }
 
+interface LexicalElement extends HTMLElement {
+  __lexicalLineBreak?: HTMLElement;
+  __lexicalKey_?: string;
+}
+
 class RateLimiter {
   private requests: number[] = [];
 
@@ -33,6 +38,7 @@ export class RedditHandler extends BaseHandler {
   private lastInsertTime: number = 0;
   private insertionQueue: Array<() => Promise<void>> = [];
   private isProcessing: boolean = false;
+  private rateLimiter: RateLimiter;
   private static readonly MIN_INSERT_INTERVAL = 500; // ms
 
   public static readonly SELECTORS = {
@@ -74,6 +80,7 @@ export class RedditHandler extends BaseHandler {
 
     super(redditCapabilities);
     RedditHandler.instance = this;
+    this.rateLimiter = new RateLimiter(5, 5000); // 5 requests per 5 seconds
     this.setupQueueProcessor();
   }
 
@@ -103,102 +110,45 @@ export class RedditHandler extends BaseHandler {
     element: HTMLElement,
     text: string
   ): Promise<InsertionResult> {
-    // Add to queue if we're too close to the last insertion
-    const now = Date.now();
-    if (now - this.lastInsertTime < RedditHandler.MIN_INSERT_INTERVAL) {
-      return new Promise((resolve) => {
-        this.insertionQueue.push(async () => {
-          const result = await this.performInsertion(element, text);
-          resolve(result);
-        });
-      });
-    }
+    await this.rateLimiter.throttle();
 
-    return this.performInsertion(element, text);
-  }
-
-  private async performInsertion(
-    element: HTMLElement,
-    text: string
-  ): Promise<InsertionResult> {
     try {
-      this.lastInsertTime = Date.now();
-      await this.waitForElement(element);
+      // First try using Lexical editor directly
+      const win = window as any;
+      const lexicalEditor = win.__lexicalEditor || win.lexicalEditor;
 
-      // Focus the element first
-      element.focus();
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      if (lexicalEditor && typeof lexicalEditor.update === "function") {
+        await new Promise<void>((resolve) => {
+          lexicalEditor.update(() => {
+            const selection = lexicalEditor.getSelection();
+            if (selection) {
+              // Get cursor position and handle trigger character
+              const currentText = selection.getTextContent();
+              const anchor = selection.anchor;
 
-      // Try to get the editor instance
-      const editor = this.getRedditEditor(element);
+              // Delete trigger character if present
+              if (anchor.offset > 0) {
+                selection.anchor.offset -= 1;
+                selection.focus.offset -= 1;
+              }
 
-      // First attempt: Direct React state update
-      if (editor?.setCommentText) {
-        try {
-          const currentText = editor.getCommentText?.() || "";
-          const selection = window.getSelection();
-          const range = selection?.getRangeAt(0);
+              // Insert the new text
+              selection.insertText(text);
+            }
+            resolve();
+          });
+        });
 
-          if (range) {
-            const start = range.startOffset;
-            const end = range.endOffset;
-            const newText =
-              currentText.slice(0, start) + text + currentText.slice(end);
-
-            // Update the text
-            editor.setCommentText(newText);
-
-            // Wait for React to process the update
-            await new Promise((resolve) => setTimeout(resolve, 50));
-
-            // Dispatch a minimal set of events
-            await this.dispatchRedditEvents(element, text);
-            return { success: true, method: "reddit-direct" };
-          }
-        } catch (error) {
-          console.error("Direct insertion failed:", error);
-        }
+        // Dispatch necessary events
+        await this.dispatchRedditEvents(element, text);
+        return { success: true, method: "reddit-lexical" };
       }
 
-      // Second attempt: ContentEditable manipulation
-      try {
-        const selection = window.getSelection();
-        if (selection && selection.rangeCount > 0) {
-          const range = selection.getRangeAt(0);
-          range.deleteContents();
-
-          // Create and insert the text node
-          const textNode = document.createTextNode(text);
-          range.insertNode(textNode);
-
-          // Update selection
-          range.setStartAfter(textNode);
-          range.setEndAfter(textNode);
-          selection.removeAllRanges();
-          selection.addRange(range);
-
-          // Dispatch minimal events
-          await this.dispatchRedditEvents(element, text);
-          return { success: true, method: "reddit-contenteditable" };
-        }
-      } catch (error) {
-        console.error("ContentEditable insertion failed:", error);
-      }
-
-      return {
-        success: false,
-        method: "reddit",
-        error: new Error("All insertion methods failed"),
-      };
+      // Try direct insertion if Lexical editor not found
+      return await this.tryDirectInsertion(element, text);
     } catch (error) {
-      return {
-        success: false,
-        method: "reddit",
-        error:
-          error instanceof Error
-            ? error
-            : new Error("Unknown error in Reddit handler"),
-      };
+      console.error("Reddit insertion failed:", error);
+      return { success: false, method: "reddit", error: error as Error };
     }
   }
 
@@ -206,37 +156,50 @@ export class RedditHandler extends BaseHandler {
     element: HTMLElement,
     text: string
   ): Promise<void> {
-    // Minimal set of events that Reddit needs
+    const inputEventInit: InputEventInit = {
+      bubbles: true,
+      cancelable: true,
+      data: text,
+      inputType: "insertText",
+      isComposing: false,
+    };
+
+    // Create and dispatch events in sequence
     const events = [
       new InputEvent("beforeinput", {
-        bubbles: true,
+        ...inputEventInit,
         cancelable: true,
-        data: text,
-        inputType: "insertText",
       }),
       new InputEvent("input", {
-        bubbles: true,
+        ...inputEventInit,
         cancelable: false,
-        data: text,
-        inputType: "insertText",
+      }),
+      new CustomEvent("lexical-update", {
+        bubbles: true,
+        detail: {
+          type: "insertText",
+          text,
+          source: "user",
+        },
       }),
     ];
 
-    // Dispatch events with delay
     for (const event of events) {
       element.dispatchEvent(event);
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await new Promise((resolve) => setTimeout(resolve, 10));
     }
 
-    // Update React's internal state if possible
+    // Update React state if possible
     const reactInstance = this.getReactInstance(element);
     if (reactInstance?.memoizedProps?.onChange) {
       try {
-        reactInstance.memoizedProps.onChange({
+        const syntheticEvent = {
           target: element,
           type: "change",
           preventDefault: () => {},
-        });
+          nativeEvent: new InputEvent("input", inputEventInit),
+        };
+        reactInstance.memoizedProps.onChange(syntheticEvent);
       } catch (error) {
         console.error("Failed to update React state:", error);
       }
@@ -279,37 +242,28 @@ export class RedditHandler extends BaseHandler {
         const range = selection?.getRangeAt(0);
 
         if (range) {
-          const startContainer =
-            range.startContainer instanceof Text ||
-            range.startContainer instanceof HTMLElement
-              ? range.startContainer
-              : null;
-          const endContainer =
-            range.endContainer instanceof Text ||
-            range.endContainer instanceof HTMLElement
-              ? range.endContainer
-              : null;
-
-          if (!startContainer || !endContainer) {
-            return { success: false, method: "reddit-direct" };
-          }
-
           const start = this.getTextOffset(
-            editor._input || startContainer,
+            editor._input || range.startContainer,
             range.startOffset
           );
           const end = this.getTextOffset(
-            editor._input || endContainer,
+            editor._input || range.endContainer,
             range.endOffset
           );
 
           const newText =
-            currentText.slice(0, start) + text + currentText.slice(end);
-          editor.setCommentText(newText);
+            currentText.slice(0, start - 1) + text + currentText.slice(end);
+          await editor.setCommentText(newText);
 
           await this.dispatchRedditEvents(element, text);
           return { success: true, method: "reddit-direct" };
         }
+      }
+
+      if (editor.insertText) {
+        await editor.insertText(text);
+        await this.dispatchRedditEvents(element, text);
+        return { success: true, method: "reddit-direct" };
       }
 
       return { success: false, method: "reddit-direct" };
@@ -317,23 +271,57 @@ export class RedditHandler extends BaseHandler {
       return {
         success: false,
         method: "reddit-direct",
-        error:
-          error instanceof Error
-            ? error
-            : new Error("Unknown error in direct insertion"),
+        error: error instanceof Error ? error : new Error("Unknown error"),
       };
     }
   }
 
   private getRedditEditor(element: HTMLElement): RedditEditor | null {
     try {
-      // Try to get editor from window.__reddit
+      // Try to get Lexical editor first
       const win = window as any;
+      const lexicalEditor = win.__lexicalEditor || win.lexicalEditor;
+
+      if (lexicalEditor) {
+        return {
+          insertText: async (text: string) => {
+            await new Promise<void>((resolve) => {
+              lexicalEditor.update(() => {
+                const selection = lexicalEditor.getSelection();
+                if (selection) {
+                  selection.insertText(text);
+                }
+                resolve();
+              });
+            });
+          },
+          getCommentText: () => {
+            let text = "";
+            lexicalEditor.read(() => {
+              text = lexicalEditor.getRootElement()?.textContent || "";
+            });
+            return text;
+          },
+          setCommentText: async (text: string) => {
+            await new Promise<void>((resolve) => {
+              lexicalEditor.update(() => {
+                const selection = lexicalEditor.getSelection();
+                if (selection) {
+                  selection.setTextContent(text);
+                }
+                resolve();
+              });
+            });
+          },
+        };
+      }
+
+      // Try window.__reddit editor
       if (win.__reddit?.editor) {
         return win.__reddit.editor;
       }
 
-      // Try to get from element's data
+      // Try React fiber
       const editorKey = Object.keys(element).find(
         (key) =>
           key.startsWith("__reactFiber$") ||
@@ -355,54 +343,26 @@ export class RedditHandler extends BaseHandler {
         }
       }
 
-      // Try to get from parent elements
-      let current = element;
-      while (current && current !== document.body) {
-        if ((current as any).__redditEditor) {
-          return (current as any).__redditEditor;
-        }
-        current = current.parentElement as HTMLElement;
-      }
-
-      // Try to get from closest editor container
-      const container = RedditHandler.SELECTORS.EDITOR_CONTAINER.map(
-        (selector) => element.closest(selector)
-      ).find((el) => el);
-
-      if (container) {
-        return {
-          _input: element as HTMLTextAreaElement,
-          setCommentText: (text: string) => {
-            if (element instanceof HTMLTextAreaElement) {
-              element.value = text;
-            } else {
-              element.textContent = text;
-            }
-          },
-          getCommentText: () => {
-            return element instanceof HTMLTextAreaElement
-              ? element.value
-              : element.textContent || "";
-          },
-          insertText: (text: string) => {
-            const selection = window.getSelection();
-            if (selection && selection.rangeCount > 0) {
-              const range = selection.getRangeAt(0);
-              const textNode = document.createTextNode(text);
-              range.deleteContents();
-              range.insertNode(textNode);
-              range.setStartAfter(textNode);
-              range.setEndAfter(textNode);
-              selection.removeAllRanges();
-              selection.addRange(range);
-            }
-          },
-        };
-      }
+      // Fallback to basic editor interface
+      return {
+        _input: element as HTMLTextAreaElement,
+        setCommentText: (text: string) => {
+          if (element instanceof HTMLTextAreaElement) {
+            element.value = text;
+          } else {
+            element.textContent = text;
+          }
+        },
+        getCommentText: () => {
+          return element instanceof HTMLTextAreaElement
+            ? element.value
+            : element.textContent || "";
+        },
+      };
     } catch (error) {
       console.error("Error getting Reddit editor:", error);
+      return null;
     }
-    return null;
   }
 
   public findRedditInput(element: HTMLElement): HTMLElement | null {
@@ -459,6 +419,8 @@ export class RedditHandler extends BaseHandler {
   }
 
   destroy() {
-    // Nothing to clean up in the simplified version
+    this.insertionQueue = [];
+    this.isProcessing = false;
+    RedditHandler.instance = null;
   }
 }
