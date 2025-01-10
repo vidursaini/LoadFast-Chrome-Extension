@@ -5,6 +5,7 @@ export enum EditorType {
   Slate = "slate",
   TipTap = "tiptap",
   Quill = "quill",
+  Reddit = "reddit",
   ContentEditable = "contenteditable",
   Input = "input",
   Unknown = "unknown",
@@ -20,6 +21,53 @@ export interface EditorInfo {
 
 export class EditorDetector {
   detect(element: HTMLElement): EditorInfo {
+    console.log("[EditorDetector] Starting detection for element:", element);
+
+    // Check for Reddit editor
+    if (
+      element.matches(
+        'textarea[data-test-id="comment-text-area"], textarea[data-testid="comment-text-area"], textarea.usertext-edit, textarea.commentbox, div[contenteditable="true"][data-test-id="comment-text-area"], div[contenteditable="true"][role="textbox"]'
+      ) ||
+      element.closest(
+        ".reddit-editor-container, .usertext-edit, .commentarea, .md-container, [data-test-id='comment-editor'], [data-testid='comment-editor']"
+      ) ||
+      (window as any).__reddit?.editor ||
+      (window as any).r?.editor
+    ) {
+      console.log("[EditorDetector] Detected Reddit editor", {
+        element,
+        matches: element.matches(
+          'textarea[data-test-id="comment-text-area"], textarea[data-testid="comment-text-area"], textarea.usertext-edit, textarea.commentbox, div[contenteditable="true"][data-test-id="comment-text-area"], div[contenteditable="true"][role="textbox"]'
+        ),
+        closest: element.closest(
+          ".reddit-editor-container, .usertext-edit, .commentarea, .md-container, [data-test-id='comment-editor'], [data-testid='comment-editor']"
+        ),
+        redditEditor: !!(window as any).__reddit?.editor,
+        rEditor: !!(window as any).r?.editor,
+      });
+
+      return {
+        type: EditorType.Reddit,
+        framework: "reddit",
+        features: ["markdown", "basic-formatting"],
+        element,
+      };
+    }
+
+    // Log element properties
+    console.log("[EditorDetector] Element properties:", {
+      tagName: element.tagName,
+      id: element.id,
+      className: element.className,
+      attributes: Array.from(element.attributes).map(
+        (attr) => `${attr.name}="${attr.value}"`
+      ),
+      contentEditable: element.isContentEditable,
+      parentElement: element.parentElement?.tagName,
+      parentId: element.parentElement?.id,
+      parentClass: element.parentElement?.className,
+    });
+
     // Check for Lexical editor
     if (
       element.getAttribute("data-lexical-editor") === "true" ||
