@@ -1,6 +1,29 @@
-// Listen for text input across all tabs
-chrome.runtime.onInstalled.addListener(() => {
-  console.log("Text Expander installed");
+// Keep track of content script ports
+const ports = new Set<chrome.runtime.Port>();
+
+// Handle port connections
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name === "content-script") {
+    console.log("Background: New content script connected");
+    ports.add(port);
+
+    // Clean up when port disconnects
+    port.onDisconnect.addListener(() => {
+      console.log("Background: Content script disconnected");
+      ports.delete(port);
+    });
+
+    // Handle messages from content script
+    port.onMessage.addListener((message) => {
+      console.log("Background: Received message", message);
+      // Handle any messages here
+    });
+  }
+});
+
+// Listen for extension install/update
+chrome.runtime.onInstalled.addListener((details) => {
+  console.log("Background: Extension installed/updated", details.reason);
 });
 
 // Store for snippets
