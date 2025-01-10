@@ -2,6 +2,7 @@
 
 import { RedditHandler } from "./core/handlers/redditHandler";
 import { EditorType } from "./core/detection/editorDetector";
+import { sentryService } from "./utils/sentry";
 
 console.log("=== Content Script Loading ===");
 
@@ -139,79 +140,94 @@ async function handleSnippetExpansion(element: HTMLElement, trigger: string) {
 }
 
 // Function to initialize the extension
-function initialize(): void {
-  console.log("=== Content Script Initialized ===");
-  console.log("Current URL:", window.location.href);
-  console.log("Is Reddit:", isReddit());
-  console.log("Document readyState:", document.readyState);
+async function initialize() {
+  try {
+    // Initialize Sentry
+    await sentryService.initialize();
 
-  if (isReddit()) {
-    // Test storage access
-    chrome.storage.sync.get(["snippets"], (result: { snippets?: any }) => {
-      console.log("=== Storage Test ===");
-      console.log("Snippets:", result.snippets);
+    // Set basic context
+    sentryService.setUser({
+      id: chrome.runtime.id,
+      username: "extension-user",
     });
 
-    // Add a visible element to the page to confirm script is running
-    const indicator = document.createElement("div");
-    indicator.style.cssText = `
-      position: fixed;
-      top: 10px;
-      right: 10px;
-      padding: 5px;
-      background: green;
-      color: white;
-      z-index: 9999;
-      font-family: Arial, sans-serif;
-      font-size: 12px;
-      border-radius: 3px;
-      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
-    `;
-    indicator.textContent = "Text Expander Active";
-    document.body.appendChild(indicator);
-    console.log("=== Indicator Added ===");
+    console.log("=== Content Script Initialized ===");
+    console.log("Current URL:", window.location.href);
+    console.log("Is Reddit:", isReddit());
+    console.log("Document readyState:", document.readyState);
 
-    // Monitor for Reddit's dynamic editor loading
-    const observer = new MutationObserver((mutations) => {
-      mutations.forEach((mutation) => {
-        if (mutation.type === "childList") {
-          mutation.addedNodes.forEach((node) => {
-            if (node instanceof HTMLElement) {
-              // Find and setup any editors in this node
-              const editor = redditHandler.findRedditInput(node);
-              if (editor) {
-                setupEditorEvents(editor);
-              }
+    if (isReddit()) {
+      // Test storage access
+      chrome.storage.sync.get(["snippets"], (result: { snippets?: any }) => {
+        console.log("=== Storage Test ===");
+        console.log("Snippets:", result.snippets);
+      });
 
-              // Also check for editors in child elements
-              RedditHandler.SELECTORS.COMMENT_TEXTAREA.forEach((selector) => {
-                node.querySelectorAll(selector).forEach((editor) => {
-                  if (editor instanceof HTMLElement) {
-                    setupEditorEvents(editor);
-                  }
+      // Add a visible element to the page to confirm script is running
+      const indicator = document.createElement("div");
+      indicator.style.cssText = `
+        position: fixed;
+        top: 10px;
+        right: 10px;
+        padding: 5px;
+        background: green;
+        color: white;
+        z-index: 9999;
+        font-family: Arial, sans-serif;
+        font-size: 12px;
+        border-radius: 3px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+      `;
+      indicator.textContent = "Text Expander Active";
+      document.body.appendChild(indicator);
+      console.log("=== Indicator Added ===");
+
+      // Monitor for Reddit's dynamic editor loading
+      const observer = new MutationObserver((mutations) => {
+        mutations.forEach((mutation) => {
+          if (mutation.type === "childList") {
+            mutation.addedNodes.forEach((node) => {
+              if (node instanceof HTMLElement) {
+                // Find and setup any editors in this node
+                const editor = redditHandler.findRedditInput(node);
+                if (editor) {
+                  setupEditorEvents(editor);
+                }
+
+                // Also check for editors in child elements
+                RedditHandler.SELECTORS.COMMENT_TEXTAREA.forEach((selector) => {
+                  node.querySelectorAll(selector).forEach((editor) => {
+                    if (editor instanceof HTMLElement) {
+                      setupEditorEvents(editor);
+                    }
+                  });
                 });
-              });
-            }
-          });
-        }
+              }
+            });
+          }
+        });
       });
-    });
 
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-    });
-
-    // Setup events for any existing editors
-    RedditHandler.SELECTORS.COMMENT_TEXTAREA.forEach((selector) => {
-      document.querySelectorAll(selector).forEach((editor) => {
-        if (editor instanceof HTMLElement) {
-          setupEditorEvents(editor);
-        }
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
       });
-    });
 
-    console.log("=== Editor Observer Added ===");
+      // Setup events for any existing editors
+      RedditHandler.SELECTORS.COMMENT_TEXTAREA.forEach((selector) => {
+        document.querySelectorAll(selector).forEach((editor) => {
+          if (editor instanceof HTMLElement) {
+            setupEditorEvents(editor);
+          }
+        });
+      });
+
+      console.log("=== Editor Observer Added ===");
+    }
+  } catch (error) {
+    console.error("Initialization failed:", error);
+    // Even if Sentry fails, we want to continue with the extension
+    // ... rest of your initialization code
   }
 }
 

@@ -7,10 +7,33 @@ interface RedditEditor {
   insertText?: (text: string) => void;
 }
 
+class RateLimiter {
+  private requests: number[] = [];
+
+  constructor(private maxRequests: number, private timeWindow: number) {}
+
+  async throttle(): Promise<void> {
+    const now = Date.now();
+    this.requests = this.requests.filter(
+      (time) => now - time < this.timeWindow
+    );
+
+    if (this.requests.length >= this.maxRequests) {
+      const oldestRequest = this.requests[0];
+      const waitTime = this.timeWindow - (now - oldestRequest);
+      await new Promise((resolve) => setTimeout(resolve, waitTime));
+    }
+
+    this.requests.push(now);
+  }
+}
+
 export class RedditHandler extends BaseHandler {
-  private sandbox: HTMLIFrameElement | null = null;
-  private sandboxReady = false;
-  private pendingOperations: Array<() => void> = [];
+  private static instance: RedditHandler | null = null;
+  private lastInsertTime: number = 0;
+  private insertionQueue: Array<() => Promise<void>> = [];
+  private isProcessing: boolean = false;
+  private static readonly MIN_INSERT_INTERVAL = 500; // ms
 
   public static readonly SELECTORS = {
     COMMENT_TEXTAREA: [
@@ -39,116 +62,40 @@ export class RedditHandler extends BaseHandler {
       supportsKeyboardEvents: true,
       supportsComposition: true,
       requiresFocus: true,
-      requiresDelay: false,
+      requiresDelay: true,
       customEvents: ["input", "change", "beforeinput"],
       preventDefaultEvents: ["keydown", "paste"],
       hasCustomPaste: true,
     };
 
+    if (RedditHandler.instance) {
+      return RedditHandler.instance;
+    }
+
     super(redditCapabilities);
-    this.initializeSandbox();
+    RedditHandler.instance = this;
+    this.setupQueueProcessor();
   }
 
-  private initializeSandbox() {
+  private setupQueueProcessor() {
+    setInterval(() => {
+      if (!this.isProcessing && this.insertionQueue.length > 0) {
+        this.processNextInQueue();
+      }
+    }, 100);
+  }
+
+  private async processNextInQueue() {
+    if (this.isProcessing || this.insertionQueue.length === 0) return;
+
+    this.isProcessing = true;
     try {
-      // Create sandbox iframe with a unique name
-      const sandboxId = `loadfast-sandbox-${Date.now()}`;
-      this.sandbox = document.createElement("iframe");
-      this.sandbox.style.cssText =
-        "position:absolute;width:0;height:0;border:0;";
-      this.sandbox.name = sandboxId;
-
-      // Set sandbox attributes before setting src
-      this.sandbox.setAttribute("sandbox", "allow-scripts allow-same-origin");
-
-      // Get the sandbox URL using chrome.runtime
-      const sandboxURL = chrome.runtime.getURL("src/sandbox/sandbox.html");
-      this.sandbox.src = sandboxURL;
-
-      // Add sandbox to a shadow DOM to isolate it
-      const shadowHost = document.createElement("div");
-      shadowHost.style.display = "none";
-      const shadowRoot = shadowHost.attachShadow({ mode: "closed" });
-      shadowRoot.appendChild(this.sandbox);
-      document.documentElement.appendChild(shadowHost);
-
-      // Set up message handling before the iframe loads
-      this.setupSecureMessageHandling();
-
-      // Wait for sandbox to be ready
-      this.sandbox.onload = () => {
-        this.sandboxReady = true;
-        this.processPendingOperations();
-      };
-    } catch (error) {
-      console.error("Error initializing sandbox:", error);
-    }
-  }
-
-  private setupSecureMessageHandling() {
-    window.addEventListener("message", (event) => {
-      // Verify the origin is from our sandbox
-      if (
-        !this.sandbox ||
-        event.source !== this.sandbox.contentWindow ||
-        !event.origin.startsWith("chrome-extension://")
-      ) {
-        return;
+      const nextOperation = this.insertionQueue.shift();
+      if (nextOperation) {
+        await nextOperation();
       }
-
-      try {
-        this.handleSandboxMessage(event);
-      } catch (error) {
-        console.error("Error handling sandbox message:", error);
-      }
-    });
-  }
-
-  private handleSandboxMessage(event: MessageEvent) {
-    if (!this.sandbox || event.source !== this.sandbox.contentWindow) return;
-
-    const { type, content, error, action } = event.data;
-    switch (type) {
-      case "OPERATION_SUCCESS":
-        console.log(`Sandbox operation successful: ${action}`);
-        break;
-      case "OPERATION_ERROR":
-        console.error("Sandbox operation failed:", error);
-        break;
-      case "CONTENT_CHANGED":
-        this.handleContentChange(content);
-        break;
-      case "CONTENT_RESPONSE":
-        this.handleContentResponse(content);
-        break;
-    }
-  }
-
-  private handleContentChange(content: string) {
-    // Update the Reddit editor with the content from sandbox
-    const editor = this.getRedditEditor(document.activeElement as HTMLElement);
-    if (editor && editor.setCommentText) {
-      editor.setCommentText(content);
-    }
-  }
-
-  private handleContentResponse(content: string) {
-    // Handle content response from sandbox
-    console.log("Received content from sandbox:", content);
-  }
-
-  private async waitForSandbox(): Promise<void> {
-    if (this.sandboxReady) return;
-
-    return new Promise((resolve) => {
-      this.pendingOperations.push(() => resolve());
-    });
-  }
-
-  private processPendingOperations() {
-    while (this.pendingOperations.length > 0) {
-      const operation = this.pendingOperations.shift();
-      operation?.();
+    } finally {
+      this.isProcessing = false;
     }
   }
 
@@ -156,82 +103,93 @@ export class RedditHandler extends BaseHandler {
     element: HTMLElement,
     text: string
   ): Promise<InsertionResult> {
+    // Add to queue if we're too close to the last insertion
+    const now = Date.now();
+    if (now - this.lastInsertTime < RedditHandler.MIN_INSERT_INTERVAL) {
+      return new Promise((resolve) => {
+        this.insertionQueue.push(async () => {
+          const result = await this.performInsertion(element, text);
+          resolve(result);
+        });
+      });
+    }
+
+    return this.performInsertion(element, text);
+  }
+
+  private async performInsertion(
+    element: HTMLElement,
+    text: string
+  ): Promise<InsertionResult> {
     try {
+      this.lastInsertTime = Date.now();
       await this.waitForElement(element);
 
       // Focus the element first
       element.focus();
+      await new Promise((resolve) => setTimeout(resolve, 50));
 
-      // Try direct insertion first for better performance
-      const directResult = await this.tryDirectInsertion(element, text);
-      if (directResult.success) {
-        return directResult;
+      // Try to get the editor instance
+      const editor = this.getRedditEditor(element);
+
+      // First attempt: Direct React state update
+      if (editor?.setCommentText) {
+        try {
+          const currentText = editor.getCommentText?.() || "";
+          const selection = window.getSelection();
+          const range = selection?.getRangeAt(0);
+
+          if (range) {
+            const start = range.startOffset;
+            const end = range.endOffset;
+            const newText =
+              currentText.slice(0, start) + text + currentText.slice(end);
+
+            // Update the text
+            editor.setCommentText(newText);
+
+            // Wait for React to process the update
+            await new Promise((resolve) => setTimeout(resolve, 50));
+
+            // Dispatch a minimal set of events
+            await this.dispatchRedditEvents(element, text);
+            return { success: true, method: "reddit-direct" };
+          }
+        } catch (error) {
+          console.error("Direct insertion failed:", error);
+        }
       }
 
-      // Fall back to sandbox if direct insertion fails
-      await this.waitForSandbox();
+      // Second attempt: ContentEditable manipulation
+      try {
+        const selection = window.getSelection();
+        if (selection && selection.rangeCount > 0) {
+          const range = selection.getRangeAt(0);
+          range.deleteContents();
 
-      if (!this.sandbox) {
-        throw new Error("Sandbox not initialized");
+          // Create and insert the text node
+          const textNode = document.createTextNode(text);
+          range.insertNode(textNode);
+
+          // Update selection
+          range.setStartAfter(textNode);
+          range.setEndAfter(textNode);
+          selection.removeAllRanges();
+          selection.addRange(range);
+
+          // Dispatch minimal events
+          await this.dispatchRedditEvents(element, text);
+          return { success: true, method: "reddit-contenteditable" };
+        }
+      } catch (error) {
+        console.error("ContentEditable insertion failed:", error);
       }
 
-      // Create a unique message ID for this operation
-      const messageId = `insert-${Date.now()}-${Math.random()}`;
-
-      // Send text to sandbox for processing
-      this.sandbox.contentWindow?.postMessage(
-        {
-          type: "INSERT_TEXT",
-          data: text,
-          messageId,
-        },
-        chrome.runtime.getURL("")
-      );
-
-      // Wait for confirmation with timeout
-      const result = await Promise.race([
-        new Promise<InsertionResult>((resolve) => {
-          const handler = (event: MessageEvent) => {
-            if (!this.isTrustedSandboxMessage(event)) return;
-
-            const { type, action, error, messageId: responseId } = event.data;
-            if (responseId !== messageId) return;
-
-            window.removeEventListener("message", handler);
-            if (type === "OPERATION_SUCCESS" && action === "insert") {
-              resolve({
-                success: true,
-                method: "reddit-sandbox",
-              });
-            } else if (type === "OPERATION_ERROR") {
-              resolve({
-                success: false,
-                method: "reddit-sandbox",
-                error: new Error(error),
-              });
-            }
-          };
-
-          window.addEventListener("message", handler);
-        }),
-        new Promise<InsertionResult>((resolve) =>
-          setTimeout(
-            () =>
-              resolve({
-                success: false,
-                method: "reddit-sandbox",
-                error: new Error("Sandbox operation timed out"),
-              }),
-            5000
-          )
-        ),
-      ]);
-
-      if (result.success) {
-        await this.dispatchRedditEvents(element, text);
-      }
-
-      return result;
+      return {
+        success: false,
+        method: "reddit",
+        error: new Error("All insertion methods failed"),
+      };
     } catch (error) {
       return {
         success: false,
@@ -241,6 +199,47 @@ export class RedditHandler extends BaseHandler {
             ? error
             : new Error("Unknown error in Reddit handler"),
       };
+    }
+  }
+
+  private async dispatchRedditEvents(
+    element: HTMLElement,
+    text: string
+  ): Promise<void> {
+    // Minimal set of events that Reddit needs
+    const events = [
+      new InputEvent("beforeinput", {
+        bubbles: true,
+        cancelable: true,
+        data: text,
+        inputType: "insertText",
+      }),
+      new InputEvent("input", {
+        bubbles: true,
+        cancelable: false,
+        data: text,
+        inputType: "insertText",
+      }),
+    ];
+
+    // Dispatch events with delay
+    for (const event of events) {
+      element.dispatchEvent(event);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+
+    // Update React's internal state if possible
+    const reactInstance = this.getReactInstance(element);
+    if (reactInstance?.memoizedProps?.onChange) {
+      try {
+        reactInstance.memoizedProps.onChange({
+          target: element,
+          type: "change",
+          preventDefault: () => {},
+        });
+      } catch (error) {
+        console.error("Failed to update React state:", error);
+      }
     }
   }
 
@@ -324,14 +323,6 @@ export class RedditHandler extends BaseHandler {
             : new Error("Unknown error in direct insertion"),
       };
     }
-  }
-
-  private isTrustedSandboxMessage(event: MessageEvent): boolean {
-    return Boolean(
-      this.sandbox &&
-        event.source === this.sandbox.contentWindow &&
-        event.origin.startsWith("chrome-extension://")
-    );
   }
 
   private getRedditEditor(element: HTMLElement): RedditEditor | null {
@@ -458,39 +449,16 @@ export class RedditHandler extends BaseHandler {
     return null;
   }
 
-  private async dispatchRedditEvents(
-    element: HTMLElement,
-    text: string
-  ): Promise<void> {
-    const events = [
-      new InputEvent("beforeinput", {
-        bubbles: true,
-        cancelable: true,
-        data: text,
-        inputType: "insertText",
-      }),
-      new InputEvent("input", {
-        bubbles: true,
-        cancelable: false,
-        data: text,
-        inputType: "insertText",
-      }),
-      new Event("change", { bubbles: true }),
-    ];
+  private getReactInstance(element: HTMLElement): any {
+    const key = Object.keys(element).find(
+      (key) =>
+        key.startsWith("__reactFiber$") ||
+        key.startsWith("__reactInternalInstance$")
+    );
+    return key ? (element as any)[key] : null;
+  }
 
-    // Reddit needs a small delay between events
-    for (const event of events) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      element.dispatchEvent(event);
-    }
-
-    // Force update any nearby submit buttons
-    const submitButton = Array.from(RedditHandler.SELECTORS.SUBMIT_BUTTON)
-      .map((selector) => element.closest("form")?.querySelector(selector))
-      .find((button) => button);
-
-    if (submitButton instanceof HTMLElement) {
-      submitButton.dispatchEvent(new Event("input", { bubbles: true }));
-    }
+  destroy() {
+    // Nothing to clean up in the simplified version
   }
 }

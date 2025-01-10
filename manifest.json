@@ -4,16 +4,16 @@
   "version": "1.0",
   "description": "A Chrome extension for fast text snippet insertion",
   "permissions": [
-    "activeTab",
+    "tabs",
     "storage",
+    "scripting",
     "clipboardRead",
-    "clipboardWrite",
-    "scripting"
+    "clipboardWrite"
   ],
   "host_permissions": ["<all_urls>"],
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'self';",
-    "sandbox": "sandbox allow-scripts allow-forms allow-popups allow-modals; script-src 'self' 'unsafe-inline'; child-src 'self';"
+    "sandbox": "sandbox allow-scripts allow-forms allow-popups allow-modals allow-same-origin; script-src 'self' 'unsafe-inline'; child-src 'self';"
   },
   "web_accessible_resources": [
     {
@@ -33,6 +33,7 @@
       "run_at": "document_idle",
       "all_frames": true,
       "match_about_blank": true,
+      "match_origin_as_fallback": true,
       "world": "ISOLATED"
     }
   ],
