@@ -1,20 +1,46 @@
 {
   "manifest_version": 3,
-  "name": "LoadFast Text Expander",
-  "version": "1.0.0",
-  "description": "Expand text snippets as you type",
-  "permissions": ["storage", "activeTab", "scripting", "clipboardWrite"],
-  "host_permissions": ["https://docs.google.com/*"],
-  "background": {
-    "service_worker": "background.js"
+  "name": "LoadFast Chrome Extension",
+  "version": "1.0",
+  "description": "A Chrome extension for fast text snippet insertion",
+  "permissions": [
+    "activeTab",
+    "storage",
+    "clipboardRead",
+    "clipboardWrite",
+    "scripting"
+  ],
+  "host_permissions": ["<all_urls>"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self';",
+    "sandbox": "sandbox allow-scripts allow-forms allow-popups allow-modals; script-src 'self' 'unsafe-inline'; child-src 'self';"
   },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "src/sandbox/sandbox.html",
+        "src/js/sandbox_message_buffer.js",
+        "src/js/sandbox.js"
+      ],
+      "matches": ["<all_urls>"],
+      "use_dynamic_url": true
+    }
+  ],
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["content.js"]
+      "js": ["src/content.js"],
+      "run_at": "document_idle",
+      "all_frames": true,
+      "match_about_blank": true,
+      "world": "ISOLATED"
     }
   ],
+  "background": {
+    "service_worker": "src/background.js",
+    "type": "module"
+  },
   "action": {
-    "default_popup": "index.html"
+    "default_popup": "src/popup/popup.html"
   }
 }
