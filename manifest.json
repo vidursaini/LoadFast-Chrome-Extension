@@ -1,47 +1,21 @@
 {
   "manifest_version": 3,
-  "name": "LoadFast Chrome Extension",
+  "name": "Text Expander",
   "version": "1.0",
-  "description": "A Chrome extension for fast text snippet insertion",
-  "permissions": [
-    "tabs",
-    "storage",
-    "scripting",
-    "clipboardRead",
-    "clipboardWrite"
-  ],
+  "description": "Expand text snippets as you type",
+  "permissions": ["storage", "activeTab"],
   "host_permissions": ["<all_urls>"],
-  "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self';",
-    "sandbox": "sandbox allow-scripts allow-forms allow-popups allow-modals allow-same-origin; script-src 'self' 'unsafe-inline'; child-src 'self';"
+  "background": {
+    "service_worker": "background.js"
   },
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "src/sandbox/sandbox.html",
-        "src/js/sandbox_message_buffer.js",
-        "src/js/sandbox.js"
-      ],
-      "matches": ["<all_urls>"],
-      "use_dynamic_url": true
-    }
-  ],
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["src/content.js"],
-      "run_at": "document_idle",
-      "all_frames": true,
-      "match_about_blank": true,
-      "match_origin_as_fallback": true,
-      "world": "ISOLATED"
+      "js": ["content.js"],
+      "run_at": "document_end"
     }
   ],
-  "background": {
-    "service_worker": "src/background.js",
-    "type": "module"
-  },
   "action": {
-    "default_popup": "src/popup/popup.html"
+    "default_popup": "popup.html"
   }
 }

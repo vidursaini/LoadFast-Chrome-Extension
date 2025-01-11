@@ -27,7 +27,7 @@ import {
   TooltipTrigger,
 } from "./components/ui/tooltip";
 import { useToast } from "./components/ui/use-toast";
-import { Snippet } from "./types";
+import { Snippet as SnippetType } from "./types";
 import SearchBar from "./components/SearchBar";
 import CategoryFilter from "./components/CategoryFilter";
 import SnippetList from "./components/SnippetList";
@@ -112,7 +112,7 @@ export default function TextExpander() {
     remainingSpace: "100KB",
   });
   const [isEditingSnippet, setIsEditingSnippet] = useState(false);
-  const [editingSnippet, setEditingSnippet] = useState(null);
+  const [editingSnippet, setEditingSnippet] = useState<Snippet | null>(null);
 
   useEffect(() => {
     loadSnippets();
@@ -125,7 +125,21 @@ export default function TextExpander() {
   const loadSnippets = async () => {
     try {
       const result = await chrome.storage.sync.get(["snippets"]);
-      setSnippets(result.snippets || []);
+      const snippetsObj = result.snippets || {};
+
+      // Convert object format to array format for UI
+      const snippetsArray = Object.entries(snippetsObj).map(
+        ([trigger, content]) => ({
+          id: crypto.randomUUID(),
+          trigger,
+          content,
+          category: "templates", // Default category
+          type: "text",
+          isFavorite: false,
+        })
+      );
+
+      setSnippets(snippetsArray as SnippetType[]);
     } catch (error) {
       console.error("Error loading snippets:", error);
     }
@@ -169,24 +183,41 @@ export default function TextExpander() {
   };
 
   const handleAddSnippet = async () => {
-    const snippetToAdd = {
-      ...newSnippet,
-      id: uuidv4(),
-      content: sanitizeHtml(newSnippet.content),
-      category: newSnippet.category.toLowerCase(),
-    };
+    try {
+      const result = await chrome.storage.sync.get(["snippets"]);
+      const currentSnippets = result.snippets || {};
 
-    const updatedSnippets = [...snippets, snippetToAdd];
-    await chrome.storage.sync.set({ snippets: updatedSnippets });
-    setSnippets(updatedSnippets);
-    setIsAddingSnippet(false);
-    setNewSnippet({
-      trigger: "",
-      content: "",
-      type: "text",
-      category: "",
-      isFavorite: false,
-    });
+      // Make sure content is properly sanitized before saving
+      const sanitizedContent = DOMPurify.sanitize(newSnippet.content);
+
+      // Add new snippet to storage format
+      const updatedSnippets = {
+        ...currentSnippets,
+        [newSnippet.trigger]: sanitizedContent,
+      };
+
+      await chrome.storage.sync.set({ snippets: updatedSnippets });
+
+      // Update local state with array format
+      setSnippets((prev) => [
+        ...prev,
+        {
+          id: crypto.randomUUID(),
+          ...newSnippet,
+        },
+      ]);
+
+      setIsAddingSnippet(false);
+      setNewSnippet({
+        trigger: "",
+        content: "",
+        type: "text",
+        category: "",
+        isFavorite: false,
+      });
+    } catch (error) {
+      console.error("Error adding snippet:", error);
+    }
   };
 
   const handleToggleFavorite = async (snippetId: string) => {
@@ -232,23 +263,34 @@ export default function TextExpander() {
   });
 
   const handleUpdateSnippet = async () => {
-    const updatedSnippet = {
-      ...editingSnippet,
-      content: sanitizeHtml(editingSnippet.content),
-      category: editingSnippet.category.toLowerCase(),
-    };
+    try {
+      const result = await chrome.storage.sync.get(["snippets"]);
+      const currentSnippets = result.snippets || {};
 
-    const updatedSnippets = snippets.map((snippet) =>
-      snippet.id === editingSnippet.id ? updatedSnippet : snippet
-    );
+      // Update storage format
+      const updatedSnippets = {
+        ...currentSnippets,
+        [editingSnippet?.trigger || ""]: editingSnippet?.content || "",
+      };
 
-    await chrome.storage.sync.set({ snippets: updatedSnippets });
-    setSnippets(updatedSnippets);
-    setIsEditingSnippet(false);
-    setEditingSnippet(null);
+      await chrome.storage.sync.set({ snippets: updatedSnippets });
+
+      // Update local state
+      setSnippets((prev) =>
+        prev.map((s) =>
+          s.id === editingSnippet?.id && editingSnippet ? editingSnippet : s
+        )
+      );
+
+      setIsEditingSnippet(false);
+      setEditingSnippet(null);
+    } catch (error) {
+      console.error("Error updating snippet:", error);
+    }
   };
 
   const handleDeleteSnippet = async () => {
+    if (!editingSnippet) return;
     const updatedSnippets = snippets.filter(
       (snippet) => snippet.id !== editingSnippet.id
     );

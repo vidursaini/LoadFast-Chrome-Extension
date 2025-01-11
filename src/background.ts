@@ -1,57 +1,51 @@
-// Keep track of content script ports
-const ports = new Set<chrome.runtime.Port>();
+console.log("Background script starting...");
 
-// Handle port connections
-chrome.runtime.onConnect.addListener((port) => {
-  if (port.name === "content-script") {
-    console.log("Background: New content script connected");
-    ports.add(port);
+// Default snippets
+const DEFAULT_SNIPPETS = {
+  ".hi": "test",
+  hello: "Hello world",
+  "@thanks": "Thank you for your help!",
+};
 
-    // Clean up when port disconnects
-    port.onDisconnect.addListener(() => {
-      console.log("Background: Content script disconnected");
-      ports.delete(port);
-    });
+// Initialize storage with default snippets on installation
+chrome.runtime.onInstalled.addListener(async (details) => {
+  console.log("Extension installed/updated:", details.reason);
 
-    // Handle messages from content script
-    port.onMessage.addListener((message) => {
-      console.log("Background: Received message", message);
-      // Handle any messages here
-    });
+  try {
+    // Check existing snippets
+    const result = await chrome.storage.sync.get(["snippets"]);
+
+    if (details.reason === "install" || !result.snippets) {
+      console.log("Initializing extension storage...");
+      await chrome.storage.sync.set({
+        snippets: DEFAULT_SNIPPETS,
+      });
+      console.log("Storage initialized successfully");
+    } else {
+      // On update, merge with existing snippets
+      const updatedSnippets = {
+        ...DEFAULT_SNIPPETS,
+        ...result.snippets,
+      };
+      await chrome.storage.sync.set({ snippets: updatedSnippets });
+      console.log("Storage updated successfully");
+    }
+  } catch (error) {
+    console.error("Error managing storage:", error);
   }
 });
 
-// Listen for extension install/update
-chrome.runtime.onInstalled.addListener((details) => {
-  console.log("Background: Extension installed/updated", details.reason);
-});
-
-// Store for snippets
-interface Snippet {
-  trigger: string;
-  content: string;
-  category: string;
-  type: "text" | "code" | "template" | "message";
-  isFavorite: boolean;
-}
-
-// Listen for messages from content script
-chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-  if (request.type === "CHECK_TRIGGER") {
-    // Get snippets from storage
+// Handle messages from content script
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type === "GET_SNIPPETS") {
     chrome.storage.sync.get(["snippets"], (result) => {
-      const snippets: Snippet[] = result.snippets || [];
-      const match = snippets.find((s) => s.trigger === request.text);
-
-      if (match) {
-        // Send the expansion back to content script
-        chrome.tabs.sendMessage(sender.tab!.id!, {
-          type: "EXPAND_TEXT",
-          trigger: request.text,
-          content: match.content,
-        });
+      if (chrome.runtime.lastError) {
+        console.error("Error fetching snippets:", chrome.runtime.lastError);
+        sendResponse({ error: chrome.runtime.lastError });
+      } else {
+        sendResponse({ snippets: result.snippets || {} });
       }
     });
+    return true; // Keep message channel open for async response
   }
-  return true;
 });

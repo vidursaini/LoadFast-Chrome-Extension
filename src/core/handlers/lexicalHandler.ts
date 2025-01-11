@@ -27,30 +27,44 @@ export class LexicalHandler extends BaseHandler {
     text: string
   ): Promise<InsertionResult> {
     try {
-      const editorRoot = element.closest(
-        '[contenteditable="true"][role="textbox"]'
-      );
-      if (!editorRoot)
+      // Find editor root with multiple possible selectors
+      const editorRoot =
+        element.closest('[contenteditable="true"][role="textbox"]') ||
+        element.closest('[data-lexical-editor="true"]') ||
+        element.closest(".notion-frame") ||
+        element;
+
+      if (!editorRoot) {
         return {
           success: false,
           method: "lexical",
           error: new Error("No editor root"),
         };
+      }
+
+      // Focus the editor
+      (editorRoot as HTMLElement).focus();
 
       // Get selection and range
       const selection = window.getSelection();
       const range = selection?.getRangeAt(0);
-      if (!range)
+      if (!range) {
         return {
           success: false,
           method: "lexical",
           error: new Error("No range"),
         };
+      }
 
-      // Delete trigger character
-      const triggerPos = range.startOffset;
-      if (triggerPos > 0) {
-        range.setStart(range.startContainer, triggerPos - 1);
+      // Store cursor position and trigger info
+      const currentText = range.startContainer.textContent || "";
+      const cursorPos = range.startOffset;
+      const triggerChar = currentText[cursorPos - 1];
+
+      // Delete trigger character if present
+      if (triggerChar && [".", "/", "!", "@"].includes(triggerChar)) {
+        range.setStart(range.startContainer, cursorPos - 1);
+        range.setEnd(range.startContainer, cursorPos);
         range.deleteContents();
       }
 
@@ -64,28 +78,40 @@ export class LexicalHandler extends BaseHandler {
       selection?.removeAllRanges();
       selection?.addRange(range);
 
-      // Dispatch necessary events
-      const events = [
-        new InputEvent("beforeinput", {
-          inputType: "insertText",
-          data: text,
-          bubbles: true,
-        }),
-        new InputEvent("input", {
-          inputType: "insertText",
-          data: text,
-          bubbles: true,
-        }),
-      ];
-
-      for (const event of events) {
-        editorRoot.dispatchEvent(event);
-      }
+      // Dispatch events that Lexical editors expect
+      await this.dispatchLexicalEvents(editorRoot as HTMLElement, text);
 
       return { success: true, method: "lexical" };
     } catch (error) {
       console.error("Lexical insertion failed:", error);
       return { success: false, method: "lexical", error: error as Error };
+    }
+  }
+
+  private async dispatchLexicalEvents(element: HTMLElement, text: string) {
+    const events = [
+      new InputEvent("beforeinput", {
+        inputType: "insertText",
+        data: text,
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+      new Event("compositionstart", { bubbles: true }),
+      new Event("compositionend", { bubbles: true }),
+      new InputEvent("input", {
+        inputType: "insertText",
+        data: text,
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    ];
+
+    for (const event of events) {
+      element.dispatchEvent(event);
+      // Small delay to ensure event processing
+      await new Promise((resolve) => setTimeout(resolve, 10));
     }
   }
 }
