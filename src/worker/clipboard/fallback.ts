@@ -9,31 +9,52 @@ export class ClipboardFallback {
   }
 
   private createElements(): void {
-    // Create hidden textarea for text content
-    this.textArea = document.createElement("textarea");
-    this.textArea.style.cssText = `
-      position: fixed;
-      top: -9999px;
-      left: -9999px;
-      width: 1px;
-      height: 1px;
-      opacity: 0;
-      pointer-events: none;
-    `;
-    document.body.appendChild(this.textArea);
+    try {
+      // Only create elements if they don't exist
+      if (!this.textArea) {
+        this.textArea = document.createElement("textarea");
+        this.textArea.style.cssText = `
+          position: fixed;
+          top: -9999px;
+          left: -9999px;
+          width: 1px;
+          height: 1px;
+          opacity: 0;
+          pointer-events: none;
+        `;
+      }
 
-    // Create hidden div for HTML content
-    this.contentHolder = document.createElement("div");
-    this.contentHolder.style.cssText = `
-      position: fixed;
-      top: -9999px;
-      left: -9999px;
-      width: 1px;
-      height: 1px;
-      opacity: 0;
-      pointer-events: none;
-    `;
-    document.body.appendChild(this.contentHolder);
+      if (!this.contentHolder) {
+        this.contentHolder = document.createElement("div");
+        this.contentHolder.style.cssText = `
+          position: fixed;
+          top: -9999px;
+          left: -9999px;
+          width: 1px;
+          height: 1px;
+          opacity: 0;
+          pointer-events: none;
+        `;
+      }
+
+      // Ensure document.body exists before appending
+      if (document.body) {
+        if (!document.body.contains(this.textArea)) {
+          document.body.appendChild(this.textArea);
+        }
+        if (!document.body.contains(this.contentHolder)) {
+          document.body.appendChild(this.contentHolder);
+        }
+      } else {
+        // If body doesn't exist yet, wait for it
+        document.addEventListener("DOMContentLoaded", () => {
+          document.body.appendChild(this.textArea!);
+          document.body.appendChild(this.contentHolder!);
+        });
+      }
+    } catch (error) {
+      console.error("Failed to create clipboard fallback elements:", error);
+    }
   }
 
   async copyToClipboard(data: ClipboardData): Promise<boolean> {
@@ -146,9 +167,20 @@ export class ClipboardFallback {
   }
 
   cleanup(): void {
-    this.textArea?.remove();
-    this.contentHolder?.remove();
-    this.textArea = null;
-    this.contentHolder = null;
+    try {
+      // Safely remove elements if they exist and are in the document
+      if (this.textArea && document.body.contains(this.textArea)) {
+        this.textArea.remove();
+      }
+      if (this.contentHolder && document.body.contains(this.contentHolder)) {
+        this.contentHolder.remove();
+      }
+    } catch (error) {
+      console.error("Failed to cleanup clipboard fallback elements:", error);
+    } finally {
+      // Clear references
+      this.textArea = null;
+      this.contentHolder = null;
+    }
   }
 }
