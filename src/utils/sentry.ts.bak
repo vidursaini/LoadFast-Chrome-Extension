@@ -140,6 +140,21 @@ class SentryService {
       console.error("Failed to clear Sentry user:", e);
     }
   }
+
+  captureException(error: Error | unknown): void {
+    if (!this.initialized) {
+      console.warn(
+        "Attempted to capture exception before Sentry initialization"
+      );
+      return;
+    }
+
+    try {
+      Sentry.captureException(error);
+    } catch (e) {
+      console.error("Failed to capture exception in Sentry:", e);
+    }
+  }
 }
 
 // Export singleton instance
