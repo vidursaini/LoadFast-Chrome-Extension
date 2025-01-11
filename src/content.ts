@@ -16,50 +16,32 @@ class ContentScript {
     this.isProcessing = false;
     this.activeElement = null;
     this.isGoogleDocs = window.location.hostname.includes("docs.google.com");
-    this.setupEventListeners();
+
+    // Only setup default handlers for non-Google Docs sites
+    if (!this.isGoogleDocs) {
+      this.setupDefaultHandlers();
+    }
   }
 
-  private setupEventListeners(): void {
-    // For Google Docs, we need to listen to keydown events
-    if (this.isGoogleDocs) {
-      document.addEventListener(
-        "keydown",
-        async (e: KeyboardEvent) => {
-          if (this.isProcessing) return;
+  private setupDefaultHandlers(): void {
+    // For other sites, use input events
+    document.addEventListener(
+      "input",
+      async (e: Event) => {
+        if (this.isProcessing) return;
 
-          const target = e.target as HTMLElement;
-          if (!this.isEditableElement(target)) return;
+        const target = e.target as HTMLElement;
+        if (!this.isEditableElement(target)) return;
 
-          this.activeElement = target;
+        this.activeElement = target;
 
-          if (e.key.length === 1) {
-            console.log("[LoadFast] Key pressed in Google Docs:", e.key);
-            this.buffer.append(e.key);
-            await this.checkForTriggers();
-          }
-        },
-        true
-      );
-    } else {
-      // For other sites, use input events
-      document.addEventListener(
-        "input",
-        async (e: Event) => {
-          if (this.isProcessing) return;
-
-          const target = e.target as HTMLElement;
-          if (!this.isEditableElement(target)) return;
-
-          this.activeElement = target;
-
-          if (e instanceof InputEvent && e.data) {
-            this.buffer.append(e.data);
-            await this.checkForTriggers();
-          }
-        },
-        true
-      );
-    }
+        if (e instanceof InputEvent && e.data) {
+          this.buffer.append(e.data);
+          await this.checkForTriggers();
+        }
+      },
+      true
+    );
   }
   private isEditableElement(element: HTMLElement): boolean {
     if (this.isGoogleDocs) {
@@ -129,14 +111,11 @@ class ContentScript {
 }
 
 // Initialize appropriate handler based on site
+console.log("[LoadFast] Content script starting...");
 if (window.location.hostname.includes("docs.google.com")) {
   console.log("[LoadFast] Initializing Google Docs handler");
-  new GoogleDocsHandler();
+  GoogleDocsHandler.getInstance();
 } else {
   console.log("[LoadFast] Initializing universal handler");
   new ContentScript();
 }
-
-// Initialize content script
-console.log("[LoadFast] Content script starting...");
-new ContentScript();
