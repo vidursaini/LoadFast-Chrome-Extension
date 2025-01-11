@@ -24,6 +24,11 @@ export class InputMonitor {
   }
 
   private setupEventListeners(): void {
+    if (window.location.hostname.includes("docs.google.com")) {
+      console.log("[LoadFast] Skipping InputMonitor setup for Google Docs");
+      return;
+    }
+
     document.addEventListener(
       "keydown",
       async (event) => {
