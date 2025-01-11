@@ -33,7 +33,7 @@ export class UniversalHandler {
 
       // Check if it's Google Docs
       if (window.location.hostname.includes("docs.google.com")) {
-        const googleHandler = new GoogleDocsHandler();
+        const googleHandler = GoogleDocsHandler.getInstance();
         return await googleHandler.insertText(text, triggerLength);
       }
 

@@ -49,3 +49,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true; // Keep message channel open for async response
   }
 });
+
+chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (request.type === "LOADFAST_INSERT_TEXT") {
+    chrome.tabs.sendMessage(sender.tab?.id || 0, {
+      type: "LOADFAST_INSERT_TEXT",
+      text: request.text,
+      triggerLength: request.triggerLength,
+    });
+  }
+});
