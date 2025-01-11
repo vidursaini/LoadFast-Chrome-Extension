@@ -163,6 +163,12 @@ export class ContentScript {
   }
 
   private setupEditorDetection(): void {
+    // Skip for Google Docs
+    if (window.location.hostname.includes("docs.google.com")) {
+      console.log("[LoadFast] Skipping editor detection for Google Docs");
+      return;
+    }
+
     if (!document.body) {
       console.warn(
         "[LoadFast] Document body not available for editor detection"
@@ -229,6 +235,12 @@ export class ContentScript {
   }
 
   private setupEditorEvents(editor: HTMLElement, handler: BaseHandler): void {
+    // Skip for Google Docs
+    if (window.location.hostname.includes("docs.google.com")) {
+      console.log("[LoadFast] Skipping editor events setup for Google Docs");
+      return;
+    }
+
     if (editor.dataset.loadfastInitialized) {
       return;
     }
