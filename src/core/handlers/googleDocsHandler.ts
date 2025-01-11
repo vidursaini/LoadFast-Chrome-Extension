@@ -3,7 +3,7 @@ import { MonitoringHandler } from "./monitoringHandler";
 
 export class GoogleDocsHandler {
   private static instance: GoogleDocsHandler;
-  private buffer: TextBuffer;
+  private buffer: string = "";
   private isProcessing: boolean = false;
   private boundHandleKeydown: (event: KeyboardEvent) => void;
   private boundHandleInput: (event: InputEvent) => void;
@@ -11,7 +11,6 @@ export class GoogleDocsHandler {
   private activeFrame: HTMLIFrameElement | null = null;
 
   private constructor() {
-    this.buffer = new TextBuffer();
     this.boundHandleKeydown = this.handleKeydown.bind(this);
     this.boundHandleInput = this.handleInput.bind(this);
     this.setupListeners();
@@ -112,19 +111,12 @@ export class GoogleDocsHandler {
     console.log("[LoadFast] Keydown event received:", {
       key: event.key,
       target: event.target,
+      buffer: this.buffer,
     });
 
-    if (this.isProcessing) {
-      console.log("[LoadFast] Skipping due to processing");
-      return;
-    }
-
+    // Only handle printable characters
     if (event.key.length === 1) {
-      this.buffer.append(event.key);
-      console.log(
-        "[LoadFast] Buffer updated from keydown:",
-        this.buffer.getText()
-      );
+      this.buffer += event.key;
       void this.checkTriggers();
     }
   }
@@ -142,44 +134,174 @@ export class GoogleDocsHandler {
     }
 
     if (event.data) {
-      this.buffer.append(event.data);
-      console.log(
-        "[LoadFast] Buffer updated from input:",
-        this.buffer.getText()
-      );
+      this.buffer += event.data;
+      console.log("[LoadFast] Buffer updated from input:", this.buffer);
       void this.checkTriggers();
     }
   }
 
   private async checkTriggers(): Promise<void> {
+    if (this.isProcessing) {
+      console.log("[LoadFast] Skipping trigger check - already processing");
+      return;
+    }
+
     try {
-      this.isProcessing = true;
       const result = await chrome.storage.sync.get(["snippets"]);
       const snippets = result.snippets || {};
-      const bufferText = this.buffer.getText();
 
       console.log("[LoadFast] Checking triggers:", {
-        buffer: bufferText,
+        buffer: this.buffer,
         snippets,
       });
 
       for (const [trigger, content] of Object.entries(snippets)) {
-        if (bufferText.endsWith(trigger)) {
+        if (this.buffer.endsWith(trigger)) {
           console.log("[LoadFast] Trigger matched:", trigger);
-          const success = await this.insertText(
-            content as string,
-            trigger.length
-          );
-          if (success) {
-            this.buffer.reset();
+
+          try {
+            this.isProcessing = true;
+
+            // Get the editor iframe
+            const frame =
+              this.activeFrame ||
+              (document.querySelector(
+                ".docs-texteventtarget-iframe"
+              ) as HTMLIFrameElement);
+
+            if (!frame) {
+              console.error("[LoadFast] No active frame found");
+              continue;
+            }
+
+            // Get the editor div
+            const doc = frame.contentDocument || frame.contentWindow?.document;
+            if (!doc) {
+              console.error("[LoadFast] Cannot access frame document");
+              continue;
+            }
+
+            const editor = doc.querySelector('div[contenteditable="true"]');
+            if (!editor) {
+              console.error("[LoadFast] Cannot find editor element");
+              continue;
+            }
+
+            // Focus the editor
+            editor.focus();
+
+            // Delete trigger text
+            for (let i = 0; i < trigger.length; i++) {
+              editor.dispatchEvent(
+                new KeyboardEvent("keydown", {
+                  key: "Backspace",
+                  code: "Backspace",
+                  bubbles: true,
+                  cancelable: true,
+                  composed: true,
+                })
+              );
+              await new Promise((resolve) => setTimeout(resolve, 10));
+            }
+
+            // Try clipboard paste first
+            const text = content as string;
+            let success = await this.tryClipboardPaste(editor, text);
+
+            // Fall back to input event if paste fails
+            if (!success) {
+              success = await this.tryInputEvent(editor, text);
+            }
+
+            // Fall back to character simulation if both methods fail
+            if (!success) {
+              success = await this.tryCharacterSimulation(editor, text);
+            }
+
+            if (success) {
+              console.log("[LoadFast] Text insertion completed");
+              this.buffer = ""; // Reset buffer
+            } else {
+              console.error("[LoadFast] All insertion methods failed");
+            }
             break;
+          } finally {
+            this.isProcessing = false;
           }
         }
       }
     } catch (error) {
-      console.error("[LoadFast] Error checking triggers:", error);
-    } finally {
+      console.error("[LoadFast] Error in checkTriggers:", error);
       this.isProcessing = false;
+    }
+  }
+
+  private async tryClipboardPaste(
+    editor: Element,
+    text: string
+  ): Promise<boolean> {
+    try {
+      const pasteEvent = new ClipboardEvent("paste", {
+        bubbles: true,
+        cancelable: true,
+        clipboardData: new DataTransfer(),
+      });
+      pasteEvent.clipboardData?.setData("text/plain", text);
+      editor.dispatchEvent(pasteEvent);
+      return true;
+    } catch (error) {
+      console.log("[LoadFast] Clipboard paste failed:", error);
+      return false;
+    }
+  }
+
+  private async tryInputEvent(editor: Element, text: string): Promise<boolean> {
+    try {
+      editor.dispatchEvent(
+        new InputEvent("beforeinput", {
+          bubbles: true,
+          cancelable: true,
+          inputType: "insertText",
+          data: text,
+        })
+      );
+
+      editor.dispatchEvent(
+        new InputEvent("input", {
+          bubbles: true,
+          cancelable: true,
+          inputType: "insertText",
+          data: text,
+        })
+      );
+      return true;
+    } catch (error) {
+      console.log("[LoadFast] Input event failed:", error);
+      return false;
+    }
+  }
+
+  private async tryCharacterSimulation(
+    editor: Element,
+    text: string
+  ): Promise<boolean> {
+    try {
+      for (const char of text) {
+        editor.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: char,
+            code: `Key${char.toUpperCase()}`,
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+          })
+        );
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      return true;
+    } catch (error) {
+      console.log("[LoadFast] Character simulation failed:", error);
+      return false;
     }
   }
 

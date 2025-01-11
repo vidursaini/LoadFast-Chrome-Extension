@@ -3,7 +3,7 @@
   "name": "Text Expander",
   "version": "1.0",
   "description": "Expand text snippets as you type",
-  "permissions": ["storage", "activeTab"],
+  "permissions": ["storage", "activeTab", "clipboardRead", "clipboardWrite"],
   "host_permissions": ["<all_urls>"],
   "background": {
     "service_worker": "background.js"
