@@ -12,6 +12,7 @@ import { RedditHandler } from "../core/handlers/redditHandler";
 import { MonitoringHandler } from "../core/handlers/monitoringHandler";
 import { eventRelay } from "./eventRelay";
 import { focusManager } from "../utils/focusManager";
+import { UniversalHandler } from "../core/handlers/universalHandler";
 
 // Keep connection to background script alive
 const port = chrome.runtime.connect({ name: "content-script" });
@@ -35,83 +36,333 @@ async function getSnippets(): Promise<any[]> {
 }
 
 export class ContentScript {
-  private detector: EditorDetector;
-  private analyzer: PlatformAnalyzer;
-  private engine: ExpansionEngine;
-  private handlers: Map<EditorType, BaseHandler>;
-  private monitoringHandler: MonitoringHandler;
+  private static instance: ContentScript | null = null;
+  private detector!: EditorDetector;
+  private analyzer!: PlatformAnalyzer;
+  private engine!: ExpansionEngine;
+  private handlers!: Map<EditorType, BaseHandler>;
+  private monitoringHandler!: MonitoringHandler;
   private enabled: boolean = true;
   private isReddit: boolean = false;
   private snippets: any[] = [];
+  private lastDetectionTime: number = 0;
+  private detectionThrottle: number = 1000; // 1 second
+  private initialized: boolean = false;
 
   constructor() {
-    console.log("[ContentScript] Initializing content script");
+    if (ContentScript.instance) {
+      console.log("[LoadFast] Content script already initialized");
+      return ContentScript.instance;
+    }
+
+    // Initialize properties to avoid undefined
     this.detector = new EditorDetector();
     this.analyzer = new PlatformAnalyzer();
     this.engine = new ExpansionEngine();
     this.monitoringHandler = new MonitoringHandler();
     this.handlers = new Map();
-    this.isReddit = window.location.hostname.includes("reddit.com");
 
-    this.initializeHandlers();
-    this.setupMessageListeners();
-    this.setupContextMenu();
-    this.setupRedditSpecificHandling();
-    this.loadSnippets();
-    console.log("[ContentScript] Content script initialized");
+    console.log("[LoadFast] Starting content script initialization", {
+      url: window.location.href,
+      hostname: window.location.hostname,
+      userAgent: window.navigator.userAgent,
+    });
+
+    // Ensure document is ready before proceeding
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", () =>
+        this.initializeWhenReady()
+      );
+    } else {
+      this.initializeWhenReady();
+    }
+
+    ContentScript.instance = this;
   }
 
-  private async loadSnippets(): Promise<void> {
+  private initializeWhenReady(): void {
+    if (this.initialized) return;
+
     try {
-      this.snippets = await getSnippets();
-      console.log("[ContentScript] Loaded snippets:", this.snippets);
+      // Wait for document.body to be available
+      if (!document.body) {
+        console.warn("[LoadFast] Document body not available, waiting...");
+        setTimeout(() => this.initializeWhenReady(), 100);
+        return;
+      }
+
+      this.initializeCore();
+      this.initialized = true;
     } catch (error) {
-      console.error("[ContentScript] Error loading snippets:", error);
+      console.error("[LoadFast] Error during initialization:", {
+        error,
+        errorMessage: error instanceof Error ? error.message : String(error),
+        errorStack: error instanceof Error ? error.stack : undefined,
+      });
+    }
+  }
+
+  private initializeCore(): void {
+    try {
+      // Initialize handlers first
+      this.initializeHandlers();
+      console.log("[LoadFast] Handlers initialized");
+
+      // Set up listeners
+      this.setupMessageListeners();
+      console.log("[LoadFast] Message listeners setup complete");
+
+      this.setupContextMenu();
+      console.log("[LoadFast] Context menu setup complete");
+
+      // Load snippets
+      this.loadSnippets().catch((error) => {
+        console.error("[LoadFast] Error loading snippets:", error);
+      });
+      console.log("[LoadFast] Snippets loading initiated");
+
+      // Initialize editor detection last
+      if (this.isReddit) {
+        this.setupRedditSpecificHandling();
+      } else {
+        this.setupEditorDetection();
+      }
+      console.log("[LoadFast] Editor detection setup complete");
+
+      console.log("[LoadFast] Content script initialization complete");
+    } catch (error) {
+      console.error("[LoadFast] Error in core initialization:", {
+        error,
+        errorMessage: error instanceof Error ? error.message : String(error),
+        errorStack: error instanceof Error ? error.stack : undefined,
+      });
+      throw error;
     }
   }
 
   private initializeHandlers(): void {
-    console.log("[ContentScript] Initializing handlers");
-    this.handlers.set(EditorType.Lexical, new LexicalHandler());
-    this.handlers.set(EditorType.DraftJs, new DraftHandler());
-    this.handlers.set(EditorType.ProseMirror, new ProseMirrorHandler());
-    this.handlers.set(EditorType.Slate, new SlateHandler());
-    this.handlers.set(EditorType.TipTap, new TipTapHandler());
-    this.handlers.set(EditorType.Quill, new QuillHandler());
-    this.handlers.set(EditorType.Reddit, new RedditHandler());
-    console.log(
-      "[ContentScript] Handlers initialized:",
-      Array.from(this.handlers.keys())
-    );
+    try {
+      console.log("[LoadFast] Initializing handlers");
+      this.handlers.clear(); // Clear any existing handlers
+      this.handlers.set(EditorType.Lexical, new LexicalHandler());
+      this.handlers.set(EditorType.DraftJs, new DraftHandler());
+      this.handlers.set(EditorType.ProseMirror, new ProseMirrorHandler());
+      this.handlers.set(EditorType.Slate, new SlateHandler());
+      this.handlers.set(EditorType.TipTap, new TipTapHandler());
+      this.handlers.set(EditorType.Quill, new QuillHandler());
+      this.handlers.set(EditorType.Reddit, new RedditHandler());
+      this.handlers.set(EditorType.Universal, new UniversalHandler());
+      console.log(
+        "[LoadFast] Handlers initialized:",
+        Array.from(this.handlers.keys())
+      );
+    } catch (error) {
+      console.error("[LoadFast] Error initializing handlers:", error);
+      throw error;
+    }
+  }
+
+  private setupEditorDetection(): void {
+    if (!document.body) {
+      console.warn(
+        "[LoadFast] Document body not available for editor detection"
+      );
+      return;
+    }
+
+    console.log("[LoadFast] Starting editor detection setup");
+
+    try {
+      // Initial detection
+      this.findAndSetupRedditEditors();
+
+      // Set up mutation observer for dynamic content
+      const observer = new MutationObserver((mutations) => {
+        if (!this.enabled) return;
+
+        const now = Date.now();
+        if (now - this.lastDetectionTime >= this.detectionThrottle) {
+          console.log("[LoadFast] DOM mutation detected:", {
+            mutationCount: mutations.length,
+            types: mutations.map((m) => m.type),
+          });
+          this.findAndSetupRedditEditors();
+          this.lastDetectionTime = now;
+        }
+      });
+
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["contenteditable", "role"],
+      });
+
+      // Periodic check for editors (less frequent)
+      const intervalId = setInterval(() => {
+        if (!this.enabled) {
+          clearInterval(intervalId);
+          return;
+        }
+
+        if (document.body) {
+          const now = Date.now();
+          if (now - this.lastDetectionTime >= this.detectionThrottle) {
+            this.findAndSetupRedditEditors();
+            this.lastDetectionTime = now;
+          }
+        }
+      }, 5000);
+
+      // Cleanup on page unload
+      window.addEventListener("unload", () => {
+        observer.disconnect();
+        clearInterval(intervalId);
+      });
+    } catch (error) {
+      console.error("[LoadFast] Error setting up editor detection:", {
+        error,
+        errorMessage: error instanceof Error ? error.message : String(error),
+        errorStack: error instanceof Error ? error.stack : undefined,
+      });
+    }
+  }
+
+  private setupEditorEvents(editor: HTMLElement, handler: BaseHandler): void {
+    if (editor.dataset.loadfastInitialized) {
+      return;
+    }
+
+    console.log("[LoadFast] Setting up editor events for:", {
+      editor: {
+        tagName: editor.tagName,
+        id: editor.id,
+        className: editor.className,
+      },
+      handler: handler.constructor.name,
+    });
+
+    // Track input for trigger detection
+    let inputBuffer = "";
+    let lastInputTime = 0;
+    const inputTimeout = 2000; // Clear buffer after 2 seconds of inactivity
+    const triggerChars = ["/", "!", "@", ".", ","];
+
+    const handleInput = (event: Event) => {
+      const now = Date.now();
+
+      // Clear buffer if too much time has passed
+      if (now - lastInputTime > inputTimeout) {
+        inputBuffer = "";
+      }
+      lastInputTime = now;
+
+      if (event instanceof InputEvent && event.data) {
+        console.log("[LoadFast] Processing input:", {
+          data: event.data,
+          inputType: event.inputType,
+          isComposing: event.isComposing,
+        });
+
+        inputBuffer += event.data;
+
+        // Keep buffer size reasonable
+        if (inputBuffer.length > 50) {
+          inputBuffer = inputBuffer.slice(-50);
+        }
+
+        console.log("[LoadFast] Current input buffer:", {
+          buffer: inputBuffer,
+          length: inputBuffer.length,
+          lastChar: inputBuffer[inputBuffer.length - 1],
+        });
+
+        // Check for triggers
+        for (const trigger of triggerChars) {
+          if (inputBuffer.endsWith(trigger)) {
+            console.log("[LoadFast] Trigger detected:", {
+              trigger,
+              buffer: inputBuffer,
+            });
+            this.handleTrigger(editor, handler, trigger);
+            inputBuffer = ""; // Clear buffer after trigger
+            break;
+          }
+        }
+      }
+    };
+
+    // Set up event listeners
+    const events = ["input", "compositionend"];
+    events.forEach((eventType) => {
+      editor.addEventListener(eventType, handleInput, true);
+    });
+
+    editor.dataset.loadfastInitialized = "true";
+  }
+
+  private async handleTrigger(
+    editor: HTMLElement,
+    handler: BaseHandler,
+    trigger: string
+  ): Promise<void> {
+    try {
+      console.log("[LoadFast] Handling trigger:", {
+        trigger,
+        editor: editor,
+      });
+
+      const result = await chrome.storage.sync.get(["snippets"]);
+      const snippets = result.snippets || {};
+
+      // Check if this trigger exists in snippets
+      if (snippets[trigger]) {
+        console.log("[LoadFast] Found matching snippet for trigger:", trigger);
+
+        const universalHandler = new UniversalHandler();
+        const insertResult = await universalHandler.insertText(
+          editor,
+          snippets[trigger],
+          trigger.length
+        );
+
+        console.log("[LoadFast] Snippet insertion result:", insertResult);
+      }
+    } catch (error) {
+      console.error("[LoadFast] Error handling trigger:", error);
+    }
+  }
+
+  private async loadSnippets(): Promise<any[]> {
+    try {
+      const snippets = await getSnippets();
+      this.snippets = snippets;
+      console.log("[LoadFast] Loaded snippets:", snippets);
+      return snippets;
+    } catch (error) {
+      console.error("[LoadFast] Error loading snippets:", error);
+      return [];
+    }
   }
 
   private setupMessageListeners(): void {
-    console.log("[ContentScript] Setting up message listeners");
+    console.log("[LoadFast] Setting up message listeners");
+
     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-      console.log("[ContentScript] Received message:", message);
-      switch (message.type) {
-        case "TOGGLE_EXTENSION":
-          this.enabled = message.enabled;
-          console.log("[ContentScript] Extension toggled:", this.enabled);
-          sendResponse({ success: true });
-          break;
+      console.log("[LoadFast] Message received:", {
+        type: message.type,
+        sender: sender.id,
+      });
 
-        case "UPDATE_SETTINGS":
-          console.log("[ContentScript] Updating settings:", message.settings);
-          this.updateSettings(message.settings);
-          sendResponse({ success: true });
-          break;
-
-        case "GET_EDITOR_INFO":
-          const info = this.getEditorInfo();
-          console.log("[ContentScript] Getting editor info:", info);
-          sendResponse({ success: true, info });
-          break;
-
-        default:
-          console.log("[ContentScript] Unknown message type:", message.type);
-          sendResponse({ success: false, error: "Unknown message type" });
+      if (message.type === "TOGGLE_EXTENSION") {
+        this.enabled = message.enabled;
+        console.log("[LoadFast] Extension state toggled:", {
+          enabled: this.enabled,
+        });
       }
+
+      // Always send a response
+      sendResponse({ received: true });
     });
   }
 
@@ -150,33 +401,60 @@ export class ContentScript {
   private setupRedditSpecificHandling(): void {
     if (!this.isReddit) return;
 
-    console.log("[ContentScript] Setting up Reddit-specific handling");
+    console.log("[LoadFast] Setting up Reddit-specific handling");
 
-    // Immediately try to find and setup any existing Reddit editors
-    this.findAndSetupRedditEditors();
+    try {
+      // Initial setup
+      this.findAndSetupRedditEditors();
 
-    // Monitor for Reddit's dynamic editor loading
-    const observer = new MutationObserver((mutations) => {
-      mutations.forEach((mutation) => {
-        if (mutation.type === "childList") {
-          this.findAndSetupRedditEditors();
-        }
+      // Monitor for Reddit's dynamic editor loading
+      const observer = new MutationObserver((mutations) => {
+        if (!this.enabled) return;
+
+        mutations.forEach((mutation) => {
+          if (mutation.type === "childList") {
+            this.findAndSetupRedditEditors();
+          }
+        });
       });
-    });
 
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["contenteditable", "role"],
-    });
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["contenteditable", "role"],
+      });
 
-    // Also periodically check for editors that might have been missed
-    setInterval(() => this.findAndSetupRedditEditors(), 1000);
+      // Periodic check
+      const intervalId = setInterval(() => {
+        if (!this.enabled) {
+          clearInterval(intervalId);
+          return;
+        }
+        this.findAndSetupRedditEditors();
+      }, 1000);
+
+      // Cleanup
+      window.addEventListener("unload", () => {
+        observer.disconnect();
+        clearInterval(intervalId);
+      });
+    } catch (error) {
+      console.error("[LoadFast] Error in Reddit-specific handling:", {
+        error,
+        errorMessage: error instanceof Error ? error.message : String(error),
+        errorStack: error instanceof Error ? error.stack : undefined,
+      });
+    }
   }
 
   private findAndSetupRedditEditors(): void {
-    console.log("[ContentScript] Searching for Reddit editors...");
+    if (!document.body) {
+      console.warn("[LoadFast] Document body not available for editor search");
+      return;
+    }
+
+    console.log("[LoadFast] Starting editor search");
 
     const selectors = [
       '[role="textbox"]',
@@ -189,81 +467,53 @@ export class ContentScript {
       ".commentarea textarea",
     ];
 
+    console.log("[LoadFast] Searching with selectors:", selectors);
+
     const editors = document.querySelectorAll(selectors.join(","));
-    console.log(
-      `[ContentScript] Found ${editors.length} potential Reddit editors`
-    );
+    console.log("[LoadFast] Found potential editors:", {
+      count: editors.length,
+      elements: Array.from(editors).map((el) => ({
+        tagName: el.tagName,
+        id: (el as HTMLElement).id,
+        className: el.className,
+        isContentEditable:
+          el instanceof HTMLElement ? el.isContentEditable : false,
+      })),
+    });
 
     editors.forEach((editor) => {
       if (
         editor instanceof HTMLElement &&
-        !editor.dataset.redditHandlerAttached
+        !editor.dataset.loadfastInitialized
       ) {
-        console.log("[ContentScript] Setting up new Reddit editor:", editor);
-        this.setupRedditEditorEvents(editor);
-        editor.dataset.redditHandlerAttached = "true";
-      }
-    });
-  }
+        console.log("[LoadFast] Processing editor:", {
+          tagName: editor.tagName,
+          id: editor.id,
+          className: editor.className,
+        });
 
-  private setupRedditEditorEvents(editor: HTMLElement): void {
-    console.log("[ContentScript] Setting up Reddit editor events for:", editor);
+        const editorInfo = this.detector.detect(editor);
+        console.log("[LoadFast] Editor type detected:", {
+          type: editorInfo.type,
+          features: editorInfo.features,
+        });
 
-    // Track snippet trigger characters
-    let currentInput = "";
-    const triggerChars = ["/", "!", "@"]; // Add your trigger characters here
+        const handler =
+          this.handlers.get(editorInfo.type) ||
+          this.handlers.get(EditorType.Universal);
 
-    const handleInput = (event: Event) => {
-      try {
-        const target = event.target as HTMLElement;
-        console.log("[ContentScript] Reddit editor input event:", event.type);
-
-        if (event instanceof InputEvent) {
-          const data = event.data;
-          if (data) {
-            currentInput += data;
-            console.log("[ContentScript] Current input:", currentInput);
-
-            // Check for triggers
-            for (const trigger of triggerChars) {
-              if (currentInput.endsWith(trigger)) {
-                console.log("[ContentScript] Trigger detected:", trigger);
-                this.handleRedditSnippetTrigger(target, trigger);
-              }
-            }
-
-            // Keep input buffer from growing too large
-            if (currentInput.length > 50) {
-              currentInput = currentInput.slice(-50);
-            }
-          }
-        }
-      } catch (error) {
-        console.error("[ContentScript] Error handling Reddit input:", error);
-      }
-    };
-
-    const eventTypes = [
-      "input",
-      "keydown",
-      "keyup",
-      "keypress",
-      "paste",
-      "compositionend",
-    ];
-
-    eventTypes.forEach((eventType) => {
-      editor.addEventListener(
-        eventType,
-        (event) => {
-          console.log(
-            `[ContentScript] Reddit editor ${eventType} event:`,
-            event
+        if (handler) {
+          console.log("[LoadFast] Setting up handler for editor");
+          this.setupEditorEvents(editor, handler);
+          editor.dataset.loadfastInitialized = "true";
+          console.log("[LoadFast] Editor setup complete");
+        } else {
+          console.warn(
+            "[LoadFast] No suitable handler found for editor type:",
+            editorInfo.type
           );
-          handleInput(event);
-        },
-        true
-      );
+        }
+      }
     });
   }
 

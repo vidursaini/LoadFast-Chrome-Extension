@@ -1,241 +1,102 @@
 export enum EditorType {
+  Unknown = "unknown",
   Lexical = "lexical",
-  DraftJs = "draft-js",
+  DraftJs = "draft",
   ProseMirror = "prosemirror",
   Slate = "slate",
   TipTap = "tiptap",
   Quill = "quill",
   Reddit = "reddit",
-  ContentEditable = "contenteditable",
-  Input = "input",
-  Unknown = "unknown",
+  Universal = "universal",
 }
 
 export interface EditorInfo {
   type: EditorType;
-  version?: string;
   framework?: string;
   features?: string[];
-  element: HTMLElement;
 }
 
 export class EditorDetector {
   detect(element: HTMLElement): EditorInfo {
-    console.log("[EditorDetector] Starting detection for element:", element);
-
     // Check for Reddit editor
     if (
-      element.matches(
-        'textarea[data-test-id="comment-text-area"], textarea[data-testid="comment-text-area"], textarea.usertext-edit, textarea.commentbox, div[contenteditable="true"][data-test-id="comment-text-area"], div[contenteditable="true"][role="textbox"]'
-      ) ||
-      element.closest(
-        ".reddit-editor-container, .usertext-edit, .commentarea, .md-container, [data-test-id='comment-editor'], [data-testid='comment-editor']"
-      ) ||
-      (window as any).__reddit?.editor ||
-      (window as any).r?.editor
+      window.location.hostname.includes("reddit.com") &&
+      (element.matches('[role="textbox"]') ||
+        element.matches('[contenteditable="true"]') ||
+        element.matches("textarea") ||
+        element.matches(".RichTextJSON-root") ||
+        element.matches(".public-DraftEditor-content") ||
+        element.matches(".ProseMirror") ||
+        element.matches(".usertext-edit textarea") ||
+        element.matches(".commentarea textarea"))
     ) {
-      console.log("[EditorDetector] Detected Reddit editor", {
-        element,
-        matches: element.matches(
-          'textarea[data-test-id="comment-text-area"], textarea[data-testid="comment-text-area"], textarea.usertext-edit, textarea.commentbox, div[contenteditable="true"][data-test-id="comment-text-area"], div[contenteditable="true"][role="textbox"]'
-        ),
-        closest: element.closest(
-          ".reddit-editor-container, .usertext-edit, .commentarea, .md-container, [data-test-id='comment-editor'], [data-testid='comment-editor']"
-        ),
-        redditEditor: !!(window as any).__reddit?.editor,
-        rEditor: !!(window as any).r?.editor,
-      });
-
-      return {
-        type: EditorType.Reddit,
-        framework: "reddit",
-        features: ["markdown", "basic-formatting"],
-        element,
-      };
+      return { type: EditorType.Reddit };
     }
-
-    // Log element properties
-    console.log("[EditorDetector] Element properties:", {
-      tagName: element.tagName,
-      id: element.id,
-      className: element.className,
-      attributes: Array.from(element.attributes).map(
-        (attr) => `${attr.name}="${attr.value}"`
-      ),
-      contentEditable: element.isContentEditable,
-      parentElement: element.parentElement?.tagName,
-      parentId: element.parentElement?.id,
-      parentClass: element.parentElement?.className,
-    });
 
     // Check for Lexical editor
     if (
-      element.getAttribute("data-lexical-editor") === "true" ||
-      element.classList.contains("lexical-editor")
+      element.matches('[data-lexical-editor="true"]') ||
+      element.closest('[data-lexical-editor="true"]')
     ) {
-      return {
-        type: EditorType.Lexical,
-        framework: "lexical",
-        features: ["rich-text", "collaboration", "history"],
-        element,
-      };
+      return { type: EditorType.Lexical };
     }
 
     // Check for Draft.js editor
     if (
-      element.classList.contains("public-DraftEditor-content") ||
-      element.closest(".DraftEditor-root")
+      element.matches(".DraftEditor-root") ||
+      element.closest(".DraftEditor-root") ||
+      element.matches(".public-DraftEditor-content") ||
+      element.closest(".public-DraftEditor-content")
     ) {
-      return {
-        type: EditorType.DraftJs,
-        framework: "draft-js",
-        features: ["rich-text", "entities", "decorators"],
-        element,
-      };
+      return { type: EditorType.DraftJs };
     }
 
     // Check for ProseMirror editor
     if (
-      element.classList.contains("ProseMirror") ||
-      element.getAttribute("data-prosemirror") === "true"
+      element.matches(".ProseMirror") ||
+      element.closest(".ProseMirror") ||
+      element.getAttribute("data-pm-slice")
     ) {
-      return {
-        type: EditorType.ProseMirror,
-        framework: "prosemirror",
-        features: ["rich-text", "schema", "collaboration"],
-        element,
-      };
+      return { type: EditorType.ProseMirror };
     }
 
     // Check for Slate editor
     if (
-      element.classList.contains("slate-editor") ||
-      element.getAttribute("data-slate-editor") === "true"
+      element.getAttribute("data-slate-editor") ||
+      element.closest("[data-slate-editor]")
     ) {
-      return {
-        type: EditorType.Slate,
-        framework: "slate",
-        features: ["rich-text", "custom-nodes", "history"],
-        element,
-      };
+      return { type: EditorType.Slate };
     }
 
     // Check for TipTap editor
     if (
-      element.classList.contains("tiptap") ||
-      element.classList.contains("tiptap-editor") ||
-      element.getAttribute("data-tiptap-editor") === "true"
+      element.matches(".tiptap") ||
+      element.closest(".tiptap") ||
+      element.getAttribute("data-tiptap-root")
     ) {
-      return {
-        type: EditorType.TipTap,
-        framework: "tiptap",
-        features: ["rich-text", "extensions", "collaboration"],
-        element,
-      };
+      return { type: EditorType.TipTap };
     }
 
     // Check for Quill editor
     if (
-      element.classList.contains("ql-editor") ||
-      element.closest(".ql-container")
+      element.matches(".ql-editor") ||
+      element.closest(".ql-editor") ||
+      element.getAttribute("data-quill")
     ) {
-      return {
-        type: EditorType.Quill,
-        framework: "quill",
-        features: ["rich-text", "formats", "modules"],
-        element,
-      };
+      return { type: EditorType.Quill };
     }
 
-    // Check for standard contenteditable
-    if (
-      element.isContentEditable ||
-      element.getAttribute("contenteditable") === "true"
-    ) {
-      return {
-        type: EditorType.ContentEditable,
-        features: ["basic-formatting"],
-        element,
-      };
-    }
-
-    // Check for input/textarea elements
+    // Check for basic editable elements (Universal handler)
     if (
       element instanceof HTMLInputElement ||
-      element instanceof HTMLTextAreaElement
+      element instanceof HTMLTextAreaElement ||
+      element.isContentEditable ||
+      element.getAttribute("role") === "textbox" ||
+      element.getAttribute("contenteditable") === "true"
     ) {
-      return {
-        type: EditorType.Input,
-        features: ["plain-text"],
-        element,
-      };
+      return { type: EditorType.Universal };
     }
 
-    // Unknown editor type
-    return {
-      type: EditorType.Unknown,
-      element,
-    };
-  }
-
-  private getEditorVersion(element: HTMLElement): string | undefined {
-    // Try to get version from data attribute
-    const version = element.getAttribute("data-editor-version");
-    if (version) {
-      return version;
-    }
-
-    // Try to get version from global variables
-    const win = window as any;
-    if (win.EDITOR_VERSION) {
-      return win.EDITOR_VERSION;
-    }
-
-    return undefined;
-  }
-
-  private detectFramework(element: HTMLElement): string | undefined {
-    // Check for React
-    if (element.hasAttribute("data-reactroot") || element._reactRootContainer) {
-      return "react";
-    }
-
-    // Check for Vue
-    if (element.__vue__ || element.hasAttribute("data-v-")) {
-      return "vue";
-    }
-
-    // Check for Angular
-    if (element.hasAttribute("ng-version")) {
-      return "angular";
-    }
-
-    return undefined;
-  }
-
-  private getFeatures(element: HTMLElement): string[] {
-    const features: string[] = [];
-
-    // Check for rich text support
-    if (element.querySelector('[style*="font-weight"]')) {
-      features.push("rich-text");
-    }
-
-    // Check for image support
-    if (element.querySelector("img")) {
-      features.push("images");
-    }
-
-    // Check for table support
-    if (element.querySelector("table")) {
-      features.push("tables");
-    }
-
-    // Check for list support
-    if (element.querySelector("ul, ol")) {
-      features.push("lists");
-    }
-
-    return features;
+    return { type: EditorType.Unknown };
   }
 }
