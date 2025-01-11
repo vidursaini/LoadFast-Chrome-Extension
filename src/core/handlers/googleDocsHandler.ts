@@ -1,22 +1,32 @@
 import { MonitoringHandler } from "./monitoringHandler";
 
 export class GoogleDocsHandler {
+  private static instance: GoogleDocsHandler;
   private monitoringHandler: MonitoringHandler;
   private buffer: string = "";
   private isProcessing: boolean = false;
 
-  constructor() {
+  private constructor() {
     this.monitoringHandler = new MonitoringHandler();
     this.setupListeners();
     console.log("[LoadFast] Google Docs handler initialized");
   }
 
+  public static getInstance(): GoogleDocsHandler {
+    if (!GoogleDocsHandler.instance) {
+      GoogleDocsHandler.instance = new GoogleDocsHandler();
+    }
+    return GoogleDocsHandler.instance;
+  }
+
   private setupListeners(): void {
-    // Listen to both composition and keydown events
     document.addEventListener(
       "keydown",
       async (event: KeyboardEvent) => {
         if (this.isProcessing) return;
+
+        const target = event.target as HTMLElement;
+        if (!this.isEditableElement(target)) return;
 
         if (event.key.length === 1) {
           this.buffer += event.key;
@@ -25,6 +35,14 @@ export class GoogleDocsHandler {
         }
       },
       true
+    );
+  }
+
+  private isEditableElement(element: HTMLElement): boolean {
+    return (
+      element.classList.contains("kix-appview-editor") ||
+      element.classList.contains("docs-texteventtarget-iframe") ||
+      element.contentEditable === "true"
     );
   }
 
