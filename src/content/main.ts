@@ -13,7 +13,7 @@ import { MonitoringHandler } from "../core/handlers/monitoringHandler";
 import { eventRelay } from "./eventRelay";
 import { focusManager } from "../utils/focusManager";
 import { UniversalHandler } from "../core/handlers/universalHandler";
-
+import { GoogleDocsHandler } from "../core/handlers/googleDocsHandler";
 // Keep connection to background script alive
 const port = chrome.runtime.connect({ name: "content-script" });
 
@@ -54,6 +54,8 @@ export class ContentScript {
       console.log("[LoadFast] Content script already initialized");
       return ContentScript.instance;
     }
+
+    this.isReddit = window.location.hostname.includes("reddit.com");
 
     // Initialize properties to avoid undefined
     this.detector = new EditorDetector();
@@ -144,14 +146,32 @@ export class ContentScript {
     try {
       console.log("[LoadFast] Initializing handlers");
       this.handlers.clear(); // Clear any existing handlers
+
+      // Check for specific sites first
+      if (window.location.hostname.includes("reddit.com")) {
+        console.log("[LoadFast] Initializing Reddit handler");
+        this.handlers.set(EditorType.Reddit, new RedditHandler());
+        return; // Exit early for Reddit
+      }
+
+      if (window.location.hostname.includes("docs.google.com")) {
+        console.log("[LoadFast] Initializing Google Docs handler");
+        this.handlers.set(
+          EditorType.GoogleDocs,
+          GoogleDocsHandler.getInstance()
+        );
+        return; // Exit early for Google Docs
+      }
+
+      // Otherwise initialize all handlers
       this.handlers.set(EditorType.Lexical, new LexicalHandler());
       this.handlers.set(EditorType.DraftJs, new DraftHandler());
       this.handlers.set(EditorType.ProseMirror, new ProseMirrorHandler());
       this.handlers.set(EditorType.Slate, new SlateHandler());
       this.handlers.set(EditorType.TipTap, new TipTapHandler());
       this.handlers.set(EditorType.Quill, new QuillHandler());
-      this.handlers.set(EditorType.Reddit, new RedditHandler());
       this.handlers.set(EditorType.Universal, new UniversalHandler());
+
       console.log(
         "[LoadFast] Handlers initialized:",
         Array.from(this.handlers.keys())
@@ -331,8 +351,7 @@ export class ContentScript {
       if (snippets[trigger]) {
         console.log("[LoadFast] Found matching snippet for trigger:", trigger);
 
-        const universalHandler = new UniversalHandler();
-        const insertResult = await universalHandler.insertText(
+        const insertResult = await handler.insertText(
           editor,
           snippets[trigger],
           trigger.length
@@ -468,62 +487,28 @@ export class ContentScript {
 
     console.log("[LoadFast] Starting editor search");
 
-    const selectors = [
-      '[role="textbox"]',
-      '[contenteditable="true"]',
-      "textarea",
-      ".RichTextJSON-root",
-      ".public-DraftEditor-content",
-      ".ProseMirror",
-      ".usertext-edit textarea",
-      ".commentarea textarea",
-    ];
-
-    console.log("[LoadFast] Searching with selectors:", selectors);
+    const selectors = RedditHandler.SELECTORS.COMMENT_TEXTAREA;
+    console.log("[LoadFast] Searching with Reddit selectors:", selectors);
 
     const editors = document.querySelectorAll(selectors.join(","));
-    console.log("[LoadFast] Found potential editors:", {
-      count: editors.length,
-      elements: Array.from(editors).map((el) => ({
-        tagName: el.tagName,
-        id: (el as HTMLElement).id,
-        className: el.className,
-        isContentEditable:
-          el instanceof HTMLElement ? el.isContentEditable : false,
-      })),
-    });
+    console.log("[LoadFast] Found potential Reddit editors:", editors.length);
 
     editors.forEach((editor) => {
       if (
         editor instanceof HTMLElement &&
         !editor.dataset.loadfastInitialized
       ) {
-        console.log("[LoadFast] Processing editor:", {
-          tagName: editor.tagName,
-          id: editor.id,
-          className: editor.className,
-        });
+        console.log("[LoadFast] Setting up Reddit editor");
 
-        const editorInfo = this.detector.detect(editor);
-        console.log("[LoadFast] Editor type detected:", {
-          type: editorInfo.type,
-          features: editorInfo.features,
-        });
-
-        const handler =
-          this.handlers.get(editorInfo.type) ||
-          this.handlers.get(EditorType.Universal);
+        // Always use Reddit handler on Reddit pages
+        const handler = this.handlers.get(EditorType.Reddit);
 
         if (handler) {
-          console.log("[LoadFast] Setting up handler for editor");
           this.setupEditorEvents(editor, handler);
           editor.dataset.loadfastInitialized = "true";
-          console.log("[LoadFast] Editor setup complete");
+          console.log("[LoadFast] Reddit editor setup complete");
         } else {
-          console.warn(
-            "[LoadFast] No suitable handler found for editor type:",
-            editorInfo.type
-          );
+          console.error("[LoadFast] Reddit handler not found");
         }
       }
     });
