@@ -154,7 +154,6 @@ export class GoogleDocsHandler {
       this.buffer = "";
     }
   }
-
   private handleInput(event: InputEvent): void {
     console.log("[LoadFast] Input event received:", {
       data: event.data,

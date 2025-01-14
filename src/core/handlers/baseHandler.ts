@@ -9,12 +9,21 @@ export interface InsertionResult {
   success: boolean;
   method: string;
   error?: Error;
+  details?: {
+    // Added for better error tracking
+    stage?: string;
+    timestamp?: number;
+    attemptedMethods?: string[];
+  };
 }
 
 export abstract class BaseHandler {
   protected capabilities: Required<EditorCapabilities>;
   protected clipboardManager: ClipboardManager;
   protected clipboardFallback: ClipboardFallback;
+  private readonly DEFAULT_FOCUS_DELAY = 10;
+  private readonly DEFAULT_OPERATION_DELAY = 100;
+  private readonly KEYBOARD_EVENT_DELAY = 5;
 
   constructor(capabilities: Partial<EditorCapabilities> = {}) {
     this.capabilities = {
@@ -36,13 +45,29 @@ export abstract class BaseHandler {
       throw new Error("Element is not connected to the DOM");
     }
 
-    if (this.capabilities.requiresFocus) {
-      element.focus();
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
+    try {
+      if (this.capabilities.requiresFocus) {
+        const activeElement = document.activeElement;
+        element.focus();
 
-    if (this.capabilities.requiresDelay) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
+        // Verify focus was actually received
+        await new Promise<void>((resolve, reject) => {
+          setTimeout(() => {
+            if (document.activeElement !== element) {
+              reject(new Error("Failed to focus element"));
+            }
+            resolve();
+          }, this.DEFAULT_FOCUS_DELAY);
+        });
+      }
+
+      if (this.capabilities.requiresDelay) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, this.DEFAULT_OPERATION_DELAY)
+        );
+      }
+    } catch (error) {
+      throw new Error(`Element preparation failed: ${error.message}`);
     }
   }
 
@@ -55,47 +80,71 @@ export abstract class BaseHandler {
         success: false,
         method: "clipboard",
         error: new Error("Clipboard strategy not supported"),
+        details: {
+          stage: "capability-check",
+          timestamp: Date.now(),
+        },
       };
     }
 
+    const attemptedMethods: string[] = [];
+
     try {
-      // Try native clipboard API first
+      // Save original clipboard content
+      const originalClipboard =
+        await this.clipboardManager.getClipboardContent();
+
+      // Try native clipboard API
       const clipboardSuccess = await this.clipboardManager.setClipboardContent({
         text,
       });
+      attemptedMethods.push("native-clipboard");
 
       if (clipboardSuccess) {
-        // Try to paste using execCommand
+        // Try execCommand paste
         try {
           const execSuccess = document.execCommand("paste");
+          attemptedMethods.push("execCommand");
+
           if (execSuccess) {
             return {
               success: true,
               method: "clipboard-exec",
+              details: { attemptedMethods },
             };
           }
         } catch (e) {
-          console.log("execCommand paste failed, trying fallback");
+          console.warn("execCommand paste failed:", e);
         }
 
         // Try clipboard event
-        const clipboardEvent = new ClipboardEvent("paste", {
-          bubbles: true,
-          cancelable: true,
-          clipboardData: new DataTransfer(),
-        });
-        clipboardEvent.clipboardData?.setData("text/plain", text);
+        try {
+          const clipboardEvent = new ClipboardEvent("paste", {
+            bubbles: true,
+            cancelable: true,
+            clipboardData: new DataTransfer(),
+          });
 
-        const eventSuccess = element.dispatchEvent(clipboardEvent);
-        if (eventSuccess) {
-          return {
-            success: true,
-            method: "clipboard-event",
-          };
+          if (clipboardEvent.clipboardData) {
+            clipboardEvent.clipboardData.setData("text/plain", text);
+            attemptedMethods.push("clipboard-event");
+
+            const eventSuccess = element.dispatchEvent(clipboardEvent);
+            if (eventSuccess) {
+              return {
+                success: true,
+                method: "clipboard-event",
+                details: { attemptedMethods },
+              };
+            }
+          }
+        } catch (e) {
+          console.warn("Clipboard event failed:", e);
         }
       }
 
       // Try fallback mechanism
+      attemptedMethods.push("clipboard-fallback");
       const fallbackSuccess = await this.clipboardFallback.copyToClipboard({
         text,
       });
@@ -104,6 +153,7 @@ export abstract class BaseHandler {
         return {
           success: true,
           method: "clipboard-fallback",
+          details: { attemptedMethods },
         };
       }
 
@@ -111,16 +161,28 @@ export abstract class BaseHandler {
         success: false,
         method: "clipboard",
         error: new Error("All clipboard methods failed"),
+        details: {
+          stage: "all-methods-failed",
+          attemptedMethods,
+          timestamp: Date.now(),
+        },
       };
     } catch (error) {
       return {
         success: false,
         method: "clipboard",
         error: error instanceof Error ? error : new Error("Unknown error"),
+        details: {
+          stage: "unexpected-error",
+          attemptedMethods,
+          timestamp: Date.now(),
+        },
       };
     } finally {
       // Restore original clipboard content
-      await this.clipboardManager.restoreClipboard().catch(console.error);
+      await this.clipboardManager.restoreClipboard().catch((error) => {
+        console.error("Failed to restore clipboard:", error);
+      });
     }
   }
 
@@ -133,6 +195,7 @@ export abstract class BaseHandler {
         success: false,
         method: "direct",
         error: new Error("Direct insertion not supported"),
+        details: { stage: "capability-check" },
       };
     }
 
@@ -141,13 +204,26 @@ export abstract class BaseHandler {
         element instanceof HTMLInputElement ||
         element instanceof HTMLTextAreaElement
       ) {
-        const start = element.selectionStart || 0;
-        const end = element.selectionEnd || 0;
+        const start = element.selectionStart ?? 0;
+        const end = element.selectionEnd ?? 0;
+
+        // Save current scroll position
+        const scrollTop = element.scrollTop;
+
         element.setRangeText(text, start, end, "end");
 
-        // Dispatch input event
-        element.dispatchEvent(new Event("input", { bubbles: true }));
-        element.dispatchEvent(new Event("change", { bubbles: true }));
+        // Restore scroll position to prevent jumping
+        element.scrollTop = scrollTop;
+
+        // Dispatch events
+        const events = [
+          new Event("input", { bubbles: true }),
+          new Event("change", { bubbles: true }),
+        ];
+
+        for (const event of events) {
+          element.dispatchEvent(event);
+        }
 
         return {
           success: true,
@@ -157,43 +233,60 @@ export abstract class BaseHandler {
 
       if (element.isContentEditable) {
         const selection = window.getSelection();
-        if (selection && selection.rangeCount > 0) {
-          const range = selection.getRangeAt(0);
-          const textNode = document.createTextNode(text);
-          range.deleteContents();
-          range.insertNode(textNode);
-          range.setStartAfter(textNode);
-          range.setEndAfter(textNode);
-          selection.removeAllRanges();
-          selection.addRange(range);
-
-          // Dispatch input event
-          element.dispatchEvent(
-            new InputEvent("input", {
-              bubbles: true,
-              data: text,
-              inputType: "insertText",
-            })
-          );
-          element.dispatchEvent(new Event("change", { bubbles: true }));
-
-          return {
-            success: true,
-            method: "direct-contenteditable",
-          };
+        if (!selection) {
+          throw new Error("No selection available");
         }
+
+        if (selection.rangeCount === 0) {
+          throw new Error("No range available");
+        }
+
+        const range = selection.getRangeAt(0);
+        const textNode = document.createTextNode(text);
+
+        // Execute all operations in a single transaction
+        range.deleteContents();
+        range.insertNode(textNode);
+        range.setStartAfter(textNode);
+        range.setEndAfter(textNode);
+        selection.removeAllRanges();
+        selection.addRange(range);
+
+        // Dispatch events
+        const events = [
+          new InputEvent("input", {
+            bubbles: true,
+            data: text,
+            inputType: "insertText",
+          }),
+          new Event("change", { bubbles: true }),
+        ];
+
+        for (const event of events) {
+          element.dispatchEvent(event);
+        }
+
+        return {
+          success: true,
+          method: "direct-contenteditable",
+        };
       }
 
       return {
         success: false,
         method: "direct",
         error: new Error("Unsupported element type for direct insertion"),
+        details: { stage: "element-type-check" },
       };
     } catch (error) {
       return {
         success: false,
         method: "direct",
         error: error instanceof Error ? error : new Error("Unknown error"),
+        details: {
+          stage: "insertion-attempt",
+          timestamp: Date.now(),
+        },
       };
     }
   }
@@ -207,19 +300,26 @@ export abstract class BaseHandler {
         success: false,
         method: "keyboard",
         error: new Error("Keyboard events not supported"),
+        details: { stage: "capability-check" },
       };
     }
 
+    const attemptedChars: string[] = [];
+
     try {
       for (const char of text) {
+        attemptedChars.push(char);
+
         const events = [
           new KeyboardEvent("keydown", {
             key: char,
+            code: `Key${char.toUpperCase()}`,
             bubbles: true,
             cancelable: true,
           }),
           new KeyboardEvent("keypress", {
             key: char,
+            code: `Key${char.toUpperCase()}`,
             bubbles: true,
             cancelable: true,
           }),
@@ -236,6 +336,7 @@ export abstract class BaseHandler {
           }),
           new KeyboardEvent("keyup", {
             key: char,
+            code: `Key${char.toUpperCase()}`,
             bubbles: true,
             cancelable: true,
           }),
@@ -247,22 +348,40 @@ export abstract class BaseHandler {
             return {
               success: false,
               method: "keyboard",
-              error: new Error("Event was cancelled by the application"),
+              error: new Error(
+                `Event '${event.type}' was cancelled by the application`
+              ),
+              details: {
+                stage: "event-dispatch",
+                attemptedChars: attemptedChars.join(""),
+                timestamp: Date.now(),
+              },
             };
           }
-          await new Promise((resolve) => setTimeout(resolve, 5));
+          await new Promise((resolve) =>
+            setTimeout(resolve, this.KEYBOARD_EVENT_DELAY)
+          );
         }
       }
 
       return {
         success: true,
         method: "keyboard",
+        details: {
+          stage: "complete",
+          attemptedChars: attemptedChars.join(""),
+        },
       };
     } catch (error) {
       return {
         success: false,
         method: "keyboard",
         error: error instanceof Error ? error : new Error("Unknown error"),
+        details: {
+          stage: "keyboard-simulation",
+          attemptedChars: attemptedChars.join(""),
+          timestamp: Date.now(),
+        },
       };
     }
   }
