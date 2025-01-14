@@ -1,6 +1,3 @@
-import { TextBuffer } from "../expansion/textBuffer";
-import { MonitoringHandler } from "./monitoringHandler";
-
 export class GoogleDocsHandler {
   private static instance: GoogleDocsHandler;
   private buffer: string = "";
@@ -16,7 +13,6 @@ export class GoogleDocsHandler {
     this.setupListeners();
     console.log("[LoadFast] Google Docs handler initialized");
 
-    // Add message listener
     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (message.type === "LOADFAST_INSERT_TEXT") {
         void this.insertText(message.text, message.triggerLength).then(
@@ -25,7 +21,7 @@ export class GoogleDocsHandler {
             sendResponse({ success });
           }
         );
-        return true; // Keep the message channel open for async response
+        return true;
       }
     });
   }
@@ -37,13 +33,50 @@ export class GoogleDocsHandler {
     return GoogleDocsHandler.instance;
   }
 
+  private getActiveEditor(): Element | null {
+    try {
+      const frames = Array.from(document.querySelectorAll("iframe"));
+      for (const frame of frames) {
+        try {
+          const doc = frame.contentDocument || frame.contentWindow?.document;
+          if (doc) {
+            const editor = doc.querySelector('div[contenteditable="true"]');
+            if (editor && doc.activeElement === editor) {
+              return editor;
+            }
+          }
+        } catch (e) {
+          continue;
+        }
+      }
+      const mainFrame = document.querySelector(
+        ".docs-texteventtarget-iframe"
+      ) as HTMLIFrameElement;
+      if (mainFrame) {
+        const doc =
+          mainFrame.contentDocument || mainFrame.contentWindow?.document;
+        return doc?.querySelector('div[contenteditable="true"]') || null;
+      }
+      return null;
+    } catch (e) {
+      console.error("[LoadFast] Error getting active editor:", e);
+      return null;
+    }
+  }
+
+  private async ensureEditorReady(editor: Element): Promise<void> {
+    return new Promise((resolve) => {
+      (editor as HTMLElement).focus();
+      setTimeout(resolve, 50);
+    });
+  }
+
   private setupListeners(): void {
     if (this.isInitialized) {
       console.log("[LoadFast] Listeners already initialized, skipping");
       return;
     }
 
-    // Track focus across frames
     window.addEventListener(
       "blur",
       (e) => {
@@ -55,9 +88,9 @@ export class GoogleDocsHandler {
       true
     );
 
-    // Setup iframe detection
     this.detectAndSetupFrames();
     this.observeFrameAddition();
+    this.isInitialized = true;
   }
 
   private detectAndSetupFrames(): void {
@@ -84,14 +117,12 @@ export class GoogleDocsHandler {
 
   private setupFrame(frame: HTMLIFrameElement): void {
     try {
-      // Try to access frame content
       const frameDoc = frame.contentDocument || frame.contentWindow?.document;
       if (frameDoc) {
         frameDoc.addEventListener("keydown", this.boundHandleKeydown, true);
         frameDoc.addEventListener("input", this.boundHandleInput, true);
         console.log("[LoadFast] Added listeners to frame:", frame);
       } else {
-        // Fall back to message passing for cross-origin frames
         frame.addEventListener("load", () => {
           frame.contentWindow?.postMessage(
             {
@@ -108,16 +139,19 @@ export class GoogleDocsHandler {
   }
 
   private handleKeydown(event: KeyboardEvent): void {
-    console.log("[LoadFast] Keydown event received:", {
-      key: event.key,
-      target: event.target,
-      buffer: this.buffer,
-    });
-
-    // Only handle printable characters
-    if (event.key.length === 1) {
-      this.buffer += event.key;
-      void this.checkTriggers();
+    try {
+      if (event.key.length === 1) {
+        this.buffer += event.key;
+        console.log("[LoadFast] Keydown event received:", {
+          key: event.key,
+          target: event.target,
+          buffer: this.buffer,
+        });
+        void this.checkTriggers();
+      }
+    } catch (error) {
+      console.error("[LoadFast] Error in handleKeydown:", error);
+      this.buffer = "";
     }
   }
 
@@ -142,11 +176,11 @@ export class GoogleDocsHandler {
 
   private async checkTriggers(): Promise<void> {
     if (this.isProcessing) {
-      console.log("[LoadFast] Skipping trigger check - already processing");
       return;
     }
 
     try {
+      this.isProcessing = true;
       const result = await chrome.storage.sync.get(["snippets"]);
       const snippets = result.snippets || {};
 
@@ -159,79 +193,84 @@ export class GoogleDocsHandler {
         if (this.buffer.endsWith(trigger)) {
           console.log("[LoadFast] Trigger matched:", trigger);
 
-          try {
-            this.isProcessing = true;
+          const editor = this.getActiveEditor();
+          if (!editor) {
+            console.error("[LoadFast] No active editor found");
+            continue;
+          }
 
-            // Get the editor iframe
-            const frame =
-              this.activeFrame ||
-              (document.querySelector(
-                ".docs-texteventtarget-iframe"
-              ) as HTMLIFrameElement);
+          await this.ensureEditorReady(editor);
 
-            if (!frame) {
-              console.error("[LoadFast] No active frame found");
-              continue;
-            }
+          // First, explicitly delete the trigger text
+          console.log("[LoadFast] Deleting trigger text:", trigger);
 
-            // Get the editor div
-            const doc = frame.contentDocument || frame.contentWindow?.document;
-            if (!doc) {
-              console.error("[LoadFast] Cannot access frame document");
-              continue;
-            }
+          // Simulate Backspace key presses for each character in the trigger
+          for (let i = 0; i < trigger.length; i++) {
+            // Dispatch keydown event
+            editor.dispatchEvent(
+              new KeyboardEvent("keydown", {
+                key: "Backspace",
+                code: "Backspace",
+                keyCode: 8,
+                which: 8,
+                bubbles: true,
+                cancelable: true,
+                composed: true,
+              })
+            );
 
-            const editor = doc.querySelector('div[contenteditable="true"]');
-            if (!editor) {
-              console.error("[LoadFast] Cannot find editor element");
-              continue;
-            }
+            // Dispatch beforeinput event
+            editor.dispatchEvent(
+              new InputEvent("beforeinput", {
+                inputType: "deleteContentBackward",
+                bubbles: true,
+                cancelable: true,
+              })
+            );
 
-            // Focus the editor
-            editor.focus();
+            // Dispatch input event
+            editor.dispatchEvent(
+              new InputEvent("input", {
+                inputType: "deleteContentBackward",
+                bubbles: true,
+                cancelable: true,
+              })
+            );
 
-            // Delete trigger text
-            for (let i = 0; i < trigger.length; i++) {
-              editor.dispatchEvent(
-                new KeyboardEvent("keydown", {
-                  key: "Backspace",
-                  code: "Backspace",
-                  bubbles: true,
-                  cancelable: true,
-                  composed: true,
-                })
-              );
-              await new Promise((resolve) => setTimeout(resolve, 10));
-            }
+            // Short delay between deletions
+            await new Promise((resolve) => setTimeout(resolve, 5));
+          }
 
-            // Try clipboard paste first
-            const text = content as string;
-            let success = await this.tryClipboardPaste(editor, text);
+          // Then proceed with insertion
+          let success = await this.tryClipboardPaste(editor, content as string);
+          if (!success) {
+            success = await this.tryInputEvent(editor, content as string);
+          }
+          if (!success) {
+            success = await this.tryCharacterSimulation(
+              editor,
+              content as string
+            );
+          }
 
-            // Fall back to input event if paste fails
-            if (!success) {
-              success = await this.tryInputEvent(editor, text);
-            }
-
-            // Fall back to character simulation if both methods fail
-            if (!success) {
-              success = await this.tryCharacterSimulation(editor, text);
-            }
-
-            if (success) {
-              console.log("[LoadFast] Text insertion completed");
-              this.buffer = ""; // Reset buffer
-            } else {
-              console.error("[LoadFast] All insertion methods failed");
-            }
+          if (success) {
+            console.log("[LoadFast] Text insertion completed");
+            this.buffer = "";
             break;
-          } finally {
-            this.isProcessing = false;
           }
         }
       }
     } catch (error) {
-      console.error("[LoadFast] Error in checkTriggers:", error);
+      if (
+        error instanceof Error &&
+        error.message.includes("Extension context invalidated")
+      ) {
+        this.setupListeners();
+        console.log("[LoadFast] Reinitialized after context invalidation");
+      } else {
+        console.error("[LoadFast] Error in checkTriggers:", error);
+      }
+    } finally {
       this.isProcessing = false;
     }
   }
@@ -241,13 +280,31 @@ export class GoogleDocsHandler {
     text: string
   ): Promise<boolean> {
     try {
+      // Ensure editor is focused
+      (editor as HTMLElement).focus();
+
+      // Create clipboard data with multiple formats
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", text);
+      clipboardData.setData("text/html", text);
+
       const pasteEvent = new ClipboardEvent("paste", {
         bubbles: true,
         cancelable: true,
-        clipboardData: new DataTransfer(),
+        clipboardData: clipboardData,
       });
-      pasteEvent.clipboardData?.setData("text/plain", text);
-      editor.dispatchEvent(pasteEvent);
+
+      // Delete the trigger text first
+      await this.deleteText(editor, this.buffer.length);
+
+      // Try clipboard paste
+      const success = editor.dispatchEvent(pasteEvent);
+
+      // Fallback to execCommand if event dispatch fails
+      if (!success) {
+        document.execCommand("insertText", false, text);
+      }
+
       return true;
     } catch (error) {
       console.log("[LoadFast] Clipboard paste failed:", error);
@@ -257,6 +314,8 @@ export class GoogleDocsHandler {
 
   private async tryInputEvent(editor: Element, text: string): Promise<boolean> {
     try {
+      await this.deleteText(editor, this.buffer.length);
+
       editor.dispatchEvent(
         new InputEvent("beforeinput", {
           bubbles: true,
@@ -274,6 +333,7 @@ export class GoogleDocsHandler {
           data: text,
         })
       );
+
       return true;
     } catch (error) {
       console.log("[LoadFast] Input event failed:", error);
@@ -286,6 +346,8 @@ export class GoogleDocsHandler {
     text: string
   ): Promise<boolean> {
     try {
+      await this.deleteText(editor, this.buffer.length);
+
       for (const char of text) {
         editor.dispatchEvent(
           new KeyboardEvent("keydown", {
@@ -305,25 +367,74 @@ export class GoogleDocsHandler {
     }
   }
 
+  private async deleteText(editor: Element, length: number): Promise<boolean> {
+    try {
+      (editor as HTMLElement).focus();
+
+      // Select the text to delete (last 'length' characters)
+      const selection = window.getSelection();
+      const range = document.createRange();
+
+      // Move cursor to the end
+      const textNodes = Array.from(editor.childNodes).filter(
+        (node) => node.nodeType === Node.TEXT_NODE
+      );
+      if (textNodes.length > 0) {
+        const lastTextNode = textNodes[textNodes.length - 1];
+        range.setStart(
+          lastTextNode,
+          Math.max(0, lastTextNode.textContent?.length || 0 - length)
+        );
+        range.setEnd(lastTextNode, lastTextNode.textContent?.length || 0);
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+      }
+
+      // Delete the selected text
+      for (let i = 0; i < length; i++) {
+        editor.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Backspace",
+            code: "Backspace",
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+          })
+        );
+
+        document.execCommand("delete", false);
+
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+
+      return true;
+    } catch (error) {
+      console.error("[LoadFast] Delete text failed:", error);
+      return false;
+    }
+  }
+
   async insertText(text: string, triggerLength: number): Promise<boolean> {
     try {
-      console.log("[LoadFast] Attempting to insert text via chrome.tabs");
+      console.log("[LoadFast] Attempting to insert text");
+      const editor = this.getActiveEditor();
 
-      const frame =
-        this.activeFrame ||
-        (document.querySelector(
-          ".docs-texteventtarget-iframe"
-        ) as HTMLIFrameElement);
-
-      if (!frame) {
-        console.error("[LoadFast] Could not find active editor frame");
+      if (!editor) {
+        console.error("[LoadFast] Could not find active editor");
         return false;
       }
 
-      // Try direct insertion first
-      const success = await this.directInsertText(frame, text, triggerLength);
+      await this.ensureEditorReady(editor);
 
-      // Notify background script of result
+      // Try all insertion methods
+      let success = await this.tryClipboardPaste(editor, text);
+      if (!success) {
+        success = await this.tryInputEvent(editor, text);
+      }
+      if (!success) {
+        success = await this.tryCharacterSimulation(editor, text);
+      }
+
       chrome.runtime.sendMessage({
         type: "LOADFAST_INSERT_COMPLETE",
         success,
@@ -343,68 +454,6 @@ export class GoogleDocsHandler {
       return false;
     }
   }
-
-  private async directInsertText(
-    frame: HTMLIFrameElement,
-    text: string,
-    triggerLength: number
-  ): Promise<boolean> {
-    const doc = frame.contentDocument || frame.contentWindow?.document;
-    if (!doc) return false;
-
-    // Focus the frame
-    frame.focus();
-    frame.contentWindow?.focus();
-
-    // Delete trigger if needed
-    if (triggerLength > 0) {
-      for (let i = 0; i < triggerLength; i++) {
-        doc.execCommand("delete", false);
-      }
-    }
-
-    // Insert new text
-    const success = doc.execCommand("insertText", false, text);
-
-    // Ensure proper event dispatch
-    frame.contentWindow?.dispatchEvent(
-      new InputEvent("input", {
-        bubbles: true,
-        cancelable: true,
-        inputType: "insertText",
-        data: text,
-      })
-    );
-
-    return success;
-  }
-
-  private async messageInsertText(
-    frame: HTMLIFrameElement,
-    text: string,
-    triggerLength: number
-  ): Promise<boolean> {
-    return new Promise((resolve) => {
-      const timeout = setTimeout(() => resolve(false), 1000);
-
-      const handler = (event: MessageEvent) => {
-        if (event.data?.type === "LOADFAST_INSERT_COMPLETE") {
-          window.removeEventListener("message", handler);
-          clearTimeout(timeout);
-          resolve(event.data.success);
-        }
-      };
-
-      window.addEventListener("message", handler);
-
-      frame.contentWindow?.postMessage(
-        {
-          type: "LOADFAST_INSERT",
-          text,
-          triggerLength,
-        },
-        "*"
-      );
-    });
-  }
 }
+
+export default GoogleDocsHandler;
