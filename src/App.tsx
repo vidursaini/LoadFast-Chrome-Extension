@@ -92,6 +92,17 @@ const stripHtmlAndTruncate = (html: string) => {
   return text.substring(0, 50) + (text.length > 50 ? "..." : "");
 };
 
+// Add this helper function at the top level
+const isDuplicateTrigger = (
+  trigger: string,
+  snippets: SnippetType[],
+  currentId?: string
+): boolean => {
+  return snippets.some(
+    (snippet) => snippet.trigger === trigger && snippet.id !== currentId // Exclude current snippet when editing
+  );
+};
+
 export default function TextExpander() {
   const [snippets, setSnippets] = useState<Snippet[]>([]);
   const [filter, setFilter] = useState("all");
@@ -113,6 +124,8 @@ export default function TextExpander() {
   });
   const [isEditingSnippet, setIsEditingSnippet] = useState(false);
   const [editingSnippet, setEditingSnippet] = useState<Snippet | null>(null);
+  const [triggerError, setTriggerError] = useState<string>("");
+  const [isValidTrigger, setIsValidTrigger] = useState<boolean>(true);
 
   useEffect(() => {
     loadSnippets();
@@ -184,6 +197,14 @@ export default function TextExpander() {
 
   const handleAddSnippet = async () => {
     try {
+      // Check for duplicate trigger
+      if (isDuplicateTrigger(newSnippet.trigger, snippets)) {
+        setTriggerError(
+          "This trigger word already exists. Please use a different trigger."
+        );
+        return;
+      }
+
       const result = await chrome.storage.sync.get(["snippets"]);
       const currentSnippets = result.snippets || {};
 
@@ -208,6 +229,7 @@ export default function TextExpander() {
       ]);
 
       setIsAddingSnippet(false);
+      setTriggerError(""); // Clear any error
       setNewSnippet({
         trigger: "",
         content: "",
@@ -264,25 +286,36 @@ export default function TextExpander() {
 
   const handleUpdateSnippet = async () => {
     try {
+      if (!editingSnippet) return;
+
+      // Check for duplicate trigger
+      if (
+        isDuplicateTrigger(editingSnippet.trigger, snippets, editingSnippet.id)
+      ) {
+        setTriggerError(
+          "This trigger word already exists. Please use a different trigger."
+        );
+        return;
+      }
+
       const result = await chrome.storage.sync.get(["snippets"]);
       const currentSnippets = result.snippets || {};
 
       // Update storage format
       const updatedSnippets = {
         ...currentSnippets,
-        [editingSnippet?.trigger || ""]: editingSnippet?.content || "",
+        [editingSnippet.trigger]: editingSnippet.content,
       };
 
       await chrome.storage.sync.set({ snippets: updatedSnippets });
 
       // Update local state
       setSnippets((prev) =>
-        prev.map((s) =>
-          s.id === editingSnippet?.id && editingSnippet ? editingSnippet : s
-        )
+        prev.map((s) => (s.id === editingSnippet.id ? editingSnippet : s))
       );
 
       setIsEditingSnippet(false);
+      setTriggerError(""); // Clear any error
       setEditingSnippet(null);
     } catch (error) {
       console.error("Error updating snippet:", error);
@@ -304,6 +337,57 @@ export default function TextExpander() {
   const checkSnippets = async () => {
     const { snippets } = await chrome.storage.sync.get("snippets");
     console.log("Stored Snippets:", snippets);
+  };
+
+  const handleTriggerChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const newTrigger = e.target.value;
+    setNewSnippet({ ...newSnippet, trigger: newTrigger });
+
+    // Real-time validation
+    if (isDuplicateTrigger(newTrigger, snippets)) {
+      setTriggerError(
+        "This trigger word already exists. Please use a different trigger."
+      );
+      setIsValidTrigger(false);
+    } else {
+      setTriggerError("");
+      setIsValidTrigger(true);
+    }
+  };
+
+  const handleEditTriggerChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const newTrigger = e.target.value;
+    setEditingSnippet({
+      ...editingSnippet!,
+      trigger: newTrigger,
+    });
+
+    // Real-time validation
+    if (isDuplicateTrigger(newTrigger, snippets, editingSnippet?.id)) {
+      setTriggerError(
+        "This trigger word already exists. Please use a different trigger."
+      );
+      setIsValidTrigger(false);
+    } else {
+      setTriggerError("");
+      setIsValidTrigger(true);
+    }
+  };
+
+  const validateTrigger = (trigger: string, currentId?: string) => {
+    const isDuplicate = snippets.some(
+      (snippet) => snippet.trigger === trigger && snippet.id !== currentId
+    );
+
+    if (isDuplicate) {
+      setTriggerError(
+        "This trigger word already exists. Please use a different trigger."
+      );
+      setIsValidTrigger(false);
+    } else {
+      setTriggerError("");
+      setIsValidTrigger(true);
+    }
   };
 
   {
@@ -368,12 +452,22 @@ export default function TextExpander() {
                 </label>
                 <input
                   value={newSnippet.trigger}
-                  onChange={(e) =>
-                    setNewSnippet({ ...newSnippet, trigger: e.target.value })
-                  }
-                  className="w-full px-3 py-2 border rounded-lg"
+                  onChange={(e) => {
+                    const newTrigger = e.target.value;
+                    setNewSnippet({ ...newSnippet, trigger: newTrigger });
+                    validateTrigger(newTrigger);
+                  }}
+                  className={cn(
+                    "w-full px-3 py-2 border rounded-lg transition-colors",
+                    !isValidTrigger
+                      ? "border-red-500 bg-red-50"
+                      : "border-gray-200"
+                  )}
                   placeholder=".example"
                 />
+                {triggerError && (
+                  <p className="text-red-500 text-sm mt-1">{triggerError}</p>
+                )}
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1">
@@ -415,6 +509,8 @@ export default function TextExpander() {
                       category: "",
                       isFavorite: false,
                     });
+                    setTriggerError("");
+                    setIsValidTrigger(true);
                   }}
                   className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg"
                 >
@@ -422,7 +518,17 @@ export default function TextExpander() {
                 </button>
                 <button
                   onClick={handleAddSnippet}
-                  className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600"
+                  disabled={
+                    !isValidTrigger ||
+                    !newSnippet.trigger ||
+                    !newSnippet.content
+                  }
+                  className={cn(
+                    "px-4 py-2 rounded-lg transition-colors",
+                    isValidTrigger && newSnippet.trigger && newSnippet.content
+                      ? "bg-blue-500 text-white hover:bg-blue-600"
+                      : "bg-gray-300 text-gray-500 cursor-not-allowed"
+                  )}
                 >
                   Add Snippet
                 </button>
@@ -636,14 +742,24 @@ export default function TextExpander() {
                 </label>
                 <input
                   value={editingSnippet.trigger}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const newTrigger = e.target.value;
                     setEditingSnippet({
                       ...editingSnippet,
-                      trigger: e.target.value,
-                    })
-                  }
-                  className="w-full px-3 py-2 border rounded-lg"
+                      trigger: newTrigger,
+                    });
+                    validateTrigger(newTrigger, editingSnippet.id);
+                  }}
+                  className={cn(
+                    "w-full px-3 py-2 border rounded-lg transition-colors",
+                    !isValidTrigger
+                      ? "border-red-500 bg-red-50"
+                      : "border-gray-200"
+                  )}
                 />
+                {triggerError && (
+                  <p className="text-red-500 text-sm mt-1">{triggerError}</p>
+                )}
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1">
@@ -688,14 +804,30 @@ export default function TextExpander() {
                 </button>
                 <div className="flex gap-2">
                   <button
-                    onClick={() => setIsEditingSnippet(false)}
+                    onClick={() => {
+                      setIsEditingSnippet(false);
+                      setTriggerError("");
+                      setIsValidTrigger(true);
+                    }}
                     className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg"
                   >
                     Cancel
                   </button>
                   <button
                     onClick={handleUpdateSnippet}
-                    className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600"
+                    disabled={
+                      !isValidTrigger ||
+                      !editingSnippet.trigger ||
+                      !editingSnippet.content
+                    }
+                    className={cn(
+                      "px-4 py-2 rounded-lg transition-colors",
+                      isValidTrigger &&
+                        editingSnippet.trigger &&
+                        editingSnippet.content
+                        ? "bg-blue-500 text-white hover:bg-blue-600"
+                        : "bg-gray-300 text-gray-500 cursor-not-allowed"
+                    )}
                   >
                     Save Changes
                   </button>
