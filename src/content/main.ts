@@ -14,8 +14,14 @@ import { eventRelay } from "./eventRelay";
 import { focusManager } from "../utils/focusManager";
 import { UniversalHandler } from "../core/handlers/universalHandler";
 import { GoogleDocsHandler } from "../core/handlers/googleDocsHandler";
-// Keep connection to background script alive
-const port = chrome.runtime.connect({ name: "content-script" });
+
+// Add global type declarations at the top
+declare global {
+  interface Window {
+    loadFastInitialized?: boolean;
+    contentScriptInstance?: ContentScript;
+  }
+}
 
 async function getSnippets(): Promise<any[]> {
   try {
@@ -46,31 +52,45 @@ export class ContentScript {
   private isReddit: boolean = false;
   private snippets: any[] = [];
   private lastDetectionTime: number = 0;
-  private detectionThrottle: number = 1000; // 1 second
+  private detectionThrottle: number = 1000;
   private initialized: boolean = false;
+  private isGoogleDocs: boolean = false;
 
   constructor() {
-    if (ContentScript.instance) {
-      console.log("[LoadFast] Content script already initialized");
-      return ContentScript.instance;
+    // Strong singleton check
+    if (window.contentScriptInstance || ContentScript.instance) {
+      console.log("[LoadFast] Returning existing ContentScript instance");
+      return window.contentScriptInstance || ContentScript.instance;
     }
 
-    this.isReddit = window.location.hostname.includes("reddit.com");
+    // Prevent multiple initializations
+    if (window.loadFastInitialized) {
+      console.log("[LoadFast] Window already initialized");
+      return this;
+    }
 
-    // Initialize properties to avoid undefined
+    // Set initialization flags immediately
+    window.loadFastInitialized = true;
+    window.contentScriptInstance = this;
+    ContentScript.instance = this;
+
+    // Initialize properties
     this.detector = new EditorDetector();
     this.analyzer = new PlatformAnalyzer();
     this.engine = new ExpansionEngine();
     this.monitoringHandler = new MonitoringHandler();
     this.handlers = new Map();
 
+    // Set site flags early
+    this.isReddit = window.location.hostname.includes("reddit.com");
+    this.isGoogleDocs = window.location.hostname.includes("docs.google.com");
+
     console.log("[LoadFast] Starting content script initialization", {
       url: window.location.href,
       hostname: window.location.hostname,
-      userAgent: window.navigator.userAgent,
+      isReddit: this.isReddit,
     });
 
-    // Ensure document is ready before proceeding
     if (document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", () =>
         this.initializeWhenReady()
@@ -78,8 +98,6 @@ export class ContentScript {
     } else {
       this.initializeWhenReady();
     }
-
-    ContentScript.instance = this;
   }
 
   private initializeWhenReady(): void {
@@ -106,409 +124,102 @@ export class ContentScript {
 
   private initializeCore(): void {
     try {
-      // Initialize handlers first
-      this.initializeHandlers();
-      console.log("[LoadFast] Handlers initialized");
+      // Clear existing handlers and force cleanup
+      this.handlers.clear();
+      RedditHandler.destroyInstance();
 
-      // Set up listeners
-      this.setupMessageListeners();
-      console.log("[LoadFast] Message listeners setup complete");
-
-      this.setupContextMenu();
-      console.log("[LoadFast] Context menu setup complete");
-
-      // Load snippets
-      this.loadSnippets().catch((error) => {
-        console.error("[LoadFast] Error loading snippets:", error);
-      });
-      console.log("[LoadFast] Snippets loading initiated");
-
-      // Initialize editor detection last
       if (this.isReddit) {
-        this.setupRedditSpecificHandling();
-      } else {
-        this.setupEditorDetection();
-      }
-      console.log("[LoadFast] Editor detection setup complete");
+        // Exit early if we're already initialized
+        if (this.initialized) {
+          console.log("[LoadFast] Already initialized for Reddit");
+          return;
+        }
 
-      console.log("[LoadFast] Content script initialization complete");
+        console.log("[LoadFast] Initializing Reddit-specific handler");
+        const redditHandler = new RedditHandler();
+
+        // Only proceed if handler is properly initialized
+        if (redditHandler.isInitialized) {
+          this.handlers.set(EditorType.Reddit, redditHandler);
+          this.setupRedditSpecificHandling();
+
+          // Block further initialization
+          this.initialized = true;
+          console.log("[LoadFast] Reddit handler initialized exclusively");
+          return;
+        }
+      }
+
+      // Only reach here if not Reddit or Reddit init failed
+      if (!this.isReddit) {
+        this.initializeDefaultHandlers();
+      }
     } catch (error) {
-      console.error("[LoadFast] Error in core initialization:", {
-        error,
-        errorMessage: error instanceof Error ? error.message : String(error),
-        errorStack: error instanceof Error ? error.stack : undefined,
-      });
-      throw error;
+      console.error("[LoadFast] Error in core initialization:", error);
     }
   }
 
-  private initializeHandlers(): void {
-    try {
-      console.log("[LoadFast] Initializing handlers");
-      this.handlers.clear(); // Clear any existing handlers
-
-      // Check for specific sites first
-      if (window.location.hostname.includes("reddit.com")) {
-        console.log("[LoadFast] Initializing Reddit handler");
-        this.handlers.set(EditorType.Reddit, new RedditHandler());
-        return; // Exit early for Reddit
-      }
-
-      if (window.location.hostname.includes("docs.google.com")) {
-        console.log("[LoadFast] Initializing Google Docs handler");
-        this.handlers.set(
-          EditorType.GoogleDocs,
-          GoogleDocsHandler.getInstance()
-        );
-        return; // Exit early for Google Docs
-      }
-
-      // Otherwise initialize all handlers
+  private initializeDefaultHandlers(): void {
+    // Only initialize handlers if we're not on a special site
+    if (!this.isReddit && !this.isGoogleDocs) {
+      console.log("[LoadFast] Setting up default handlers");
       this.handlers.set(EditorType.Lexical, new LexicalHandler());
       this.handlers.set(EditorType.DraftJs, new DraftHandler());
       this.handlers.set(EditorType.ProseMirror, new ProseMirrorHandler());
       this.handlers.set(EditorType.Slate, new SlateHandler());
       this.handlers.set(EditorType.TipTap, new TipTapHandler());
       this.handlers.set(EditorType.Quill, new QuillHandler());
-      this.handlers.set(EditorType.Universal, new UniversalHandler());
 
-      console.log(
-        "[LoadFast] Handlers initialized:",
-        Array.from(this.handlers.keys())
-      );
-    } catch (error) {
-      console.error("[LoadFast] Error initializing handlers:", error);
-      throw error;
-    }
-  }
-
-  private setupEditorDetection(): void {
-    // Skip for Google Docs
-    if (window.location.hostname.includes("docs.google.com")) {
-      console.log("[LoadFast] Skipping editor detection for Google Docs");
-      return;
-    }
-
-    if (!document.body) {
-      console.warn(
-        "[LoadFast] Document body not available for editor detection"
-      );
-      return;
-    }
-
-    console.log("[LoadFast] Starting editor detection setup");
-
-    try {
-      // Initial detection
-      this.findAndSetupRedditEditors();
-
-      // Set up mutation observer for dynamic content
-      const observer = new MutationObserver((mutations) => {
-        if (!this.enabled) return;
-
-        const now = Date.now();
-        if (now - this.lastDetectionTime >= this.detectionThrottle) {
-          console.log("[LoadFast] DOM mutation detected:", {
-            mutationCount: mutations.length,
-            types: mutations.map((m) => m.type),
-          });
-          this.findAndSetupRedditEditors();
-          this.lastDetectionTime = now;
-        }
-      });
-
-      observer.observe(document.body, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ["contenteditable", "role"],
-      });
-
-      // Periodic check for editors (less frequent)
-      const intervalId = setInterval(() => {
-        if (!this.enabled) {
-          clearInterval(intervalId);
-          return;
-        }
-
-        if (document.body) {
-          const now = Date.now();
-          if (now - this.lastDetectionTime >= this.detectionThrottle) {
-            this.findAndSetupRedditEditors();
-            this.lastDetectionTime = now;
-          }
-        }
-      }, 5000);
-
-      // Cleanup on page unload
-      window.addEventListener("unload", () => {
-        observer.disconnect();
-        clearInterval(intervalId);
-      });
-    } catch (error) {
-      console.error("[LoadFast] Error setting up editor detection:", {
-        error,
-        errorMessage: error instanceof Error ? error.message : String(error),
-        errorStack: error instanceof Error ? error.stack : undefined,
-      });
-    }
-  }
-
-  private setupEditorEvents(editor: HTMLElement, handler: BaseHandler): void {
-    // Skip for Google Docs
-    if (window.location.hostname.includes("docs.google.com")) {
-      console.log("[LoadFast] Skipping editor events setup for Google Docs");
-      return;
-    }
-
-    if (editor.dataset.loadfastInitialized) {
-      return;
-    }
-
-    console.log("[LoadFast] Setting up editor events for:", {
-      editor: {
-        tagName: editor.tagName,
-        id: editor.id,
-        className: editor.className,
-      },
-      handler: handler.constructor.name,
-    });
-
-    // Track input for trigger detection
-    let inputBuffer = "";
-    let lastInputTime = 0;
-    const inputTimeout = 2000; // Clear buffer after 2 seconds of inactivity
-    const triggerChars = ["/", "!", "@", ".", ","];
-
-    const handleInput = (event: Event) => {
-      const now = Date.now();
-
-      // Clear buffer if too much time has passed
-      if (now - lastInputTime > inputTimeout) {
-        inputBuffer = "";
+      // Use getInstance instead of direct instantiation
+      const universalHandler = UniversalHandler.getInstance();
+      if (universalHandler.isInitialized) {
+        this.handlers.set(EditorType.Universal, universalHandler);
       }
-      lastInputTime = now;
-
-      if (event instanceof InputEvent && event.data) {
-        console.log("[LoadFast] Processing input:", {
-          data: event.data,
-          inputType: event.inputType,
-          isComposing: event.isComposing,
-        });
-
-        inputBuffer += event.data;
-
-        // Keep buffer size reasonable
-        if (inputBuffer.length > 50) {
-          inputBuffer = inputBuffer.slice(-50);
-        }
-
-        console.log("[LoadFast] Current input buffer:", {
-          buffer: inputBuffer,
-          length: inputBuffer.length,
-          lastChar: inputBuffer[inputBuffer.length - 1],
-        });
-
-        // Check for triggers
-        for (const trigger of triggerChars) {
-          if (inputBuffer.endsWith(trigger)) {
-            console.log("[LoadFast] Trigger detected:", {
-              trigger,
-              buffer: inputBuffer,
-            });
-            this.handleTrigger(editor, handler, trigger);
-            inputBuffer = ""; // Clear buffer after trigger
-            break;
-          }
-        }
-      }
-    };
-
-    // Set up event listeners
-    const events = ["input", "compositionend"];
-    events.forEach((eventType) => {
-      editor.addEventListener(eventType, handleInput, true);
-    });
-
-    editor.dataset.loadfastInitialized = "true";
-  }
-
-  private async handleTrigger(
-    editor: HTMLElement,
-    handler: BaseHandler,
-    trigger: string
-  ): Promise<void> {
-    try {
-      console.log("[LoadFast] Handling trigger:", {
-        trigger,
-        editor: editor,
-      });
-
-      const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || {};
-
-      // Check if this trigger exists in snippets
-      if (snippets[trigger]) {
-        console.log("[LoadFast] Found matching snippet for trigger:", trigger);
-
-        const insertResult = await handler.insertText(
-          editor,
-          snippets[trigger],
-          trigger.length
-        );
-
-        console.log("[LoadFast] Snippet insertion result:", insertResult);
-      }
-    } catch (error) {
-      console.error("[LoadFast] Error handling trigger:", error);
     }
-  }
-
-  private async loadSnippets(): Promise<any[]> {
-    try {
-      const snippets = await getSnippets();
-      this.snippets = snippets;
-      console.log("[LoadFast] Loaded snippets:", snippets);
-      return snippets;
-    } catch (error) {
-      console.error("[LoadFast] Error loading snippets:", error);
-      return [];
-    }
-  }
-
-  private setupMessageListeners(): void {
-    console.log("[LoadFast] Setting up message listeners");
-
-    chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-      console.log("[LoadFast] Message received:", {
-        type: message.type,
-        sender: sender.id,
-      });
-
-      if (message.type === "TOGGLE_EXTENSION") {
-        this.enabled = message.enabled;
-        console.log("[LoadFast] Extension state toggled:", {
-          enabled: this.enabled,
-        });
-      }
-
-      // Always send a response
-      sendResponse({ received: true });
-    });
-  }
-
-  private setupContextMenu(): void {
-    console.log("[ContentScript] Setting up context menu handler");
-    document.addEventListener("contextmenu", (event) => {
-      console.log("[ContentScript] Context menu event triggered");
-      if (!this.enabled) {
-        console.log(
-          "[ContentScript] Extension disabled, ignoring context menu"
-        );
-        return;
-      }
-
-      const target = event.target as HTMLElement;
-      console.log("[ContentScript] Context menu target:", target);
-      const editorInfo = this.detector.detect(target);
-      console.log("[ContentScript] Detected editor info:", editorInfo);
-
-      if (editorInfo.type !== EditorType.Unknown) {
-        console.log("[ContentScript] Sending show context menu message");
-        chrome.runtime.sendMessage({
-          type: "SHOW_CONTEXT_MENU",
-          data: {
-            editorType: editorInfo.type,
-            editorInfo: {
-              framework: editorInfo.framework,
-              features: editorInfo.features,
-            },
-          },
-        });
-      }
-    });
   }
 
   private setupRedditSpecificHandling(): void {
-    if (!this.isReddit) return;
+    if (!document.body) return;
 
-    console.log("[LoadFast] Setting up Reddit-specific handling");
+    const observer = new MutationObserver(() => {
+      if (!this.enabled) return;
+      const redditHandler = this.handlers.get(
+        EditorType.Reddit
+      ) as RedditHandler;
+      if (redditHandler) {
+        this.findAndSetupRedditEditors(redditHandler);
+      }
+    });
 
-    try {
-      // Initial setup
-      this.findAndSetupRedditEditors();
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+    });
 
-      // Monitor for Reddit's dynamic editor loading
-      const observer = new MutationObserver((mutations) => {
-        if (!this.enabled) return;
-
-        mutations.forEach((mutation) => {
-          if (mutation.type === "childList") {
-            this.findAndSetupRedditEditors();
-          }
-        });
-      });
-
-      observer.observe(document.body, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ["contenteditable", "role"],
-      });
-
-      // Periodic check
-      const intervalId = setInterval(() => {
-        if (!this.enabled) {
-          clearInterval(intervalId);
-          return;
-        }
-        this.findAndSetupRedditEditors();
-      }, 1000);
-
-      // Cleanup
-      window.addEventListener("unload", () => {
-        observer.disconnect();
-        clearInterval(intervalId);
-      });
-    } catch (error) {
-      console.error("[LoadFast] Error in Reddit-specific handling:", {
-        error,
-        errorMessage: error instanceof Error ? error.message : String(error),
-        errorStack: error instanceof Error ? error.stack : undefined,
-      });
+    // Initial check for editors
+    const redditHandler = this.handlers.get(EditorType.Reddit) as RedditHandler;
+    if (redditHandler) {
+      this.findAndSetupRedditEditors(redditHandler);
     }
   }
 
-  private findAndSetupRedditEditors(): void {
-    if (!document.body) {
-      console.warn("[LoadFast] Document body not available for editor search");
-      return;
-    }
+  private findAndSetupRedditEditors(redditHandler: RedditHandler): void {
+    if (!document.body) return;
 
-    console.log("[LoadFast] Starting editor search");
-
-    const selectors = RedditHandler.SELECTORS.COMMENT_TEXTAREA;
-    console.log("[LoadFast] Searching with Reddit selectors:", selectors);
-
-    const editors = document.querySelectorAll(selectors.join(","));
-    console.log("[LoadFast] Found potential Reddit editors:", editors.length);
+    const editors = document.querySelectorAll(
+      RedditHandler.SELECTORS.COMMENT_TEXTAREA.join(",")
+    );
 
     editors.forEach((editor) => {
       if (
         editor instanceof HTMLElement &&
         !editor.dataset.loadfastInitialized
       ) {
-        console.log("[LoadFast] Setting up Reddit editor");
-
-        // Always use Reddit handler on Reddit pages
+        // Only use Reddit handler, no fallback to Universal
         const handler = this.handlers.get(EditorType.Reddit);
-
         if (handler) {
           this.setupEditorEvents(editor, handler);
           editor.dataset.loadfastInitialized = "true";
-          console.log("[LoadFast] Reddit editor setup complete");
-        } else {
-          console.error("[LoadFast] Reddit handler not found");
         }
       }
     });
@@ -552,42 +263,22 @@ export class ContentScript {
     element: HTMLElement,
     snippet: string
   ): Promise<void> {
-    console.log("[ContentScript] Attempting to expand snippet", {
-      element,
-      snippet,
-    });
-    if (!this.enabled) {
-      console.log("[ContentScript] Extension disabled, not expanding snippet");
-      return;
-    }
-
-    const editorInfo = this.detector.detect(element);
-    console.log("[ContentScript] Detected editor for expansion:", editorInfo);
-    const handler =
-      this.handlers.get(editorInfo.type) || this.monitoringHandler;
-    console.log("[ContentScript] Using handler:", handler.constructor.name);
+    if (!this.enabled || !this.initialized) return;
 
     try {
-      const result = await this.engine.expand(element, snippet, handler);
-      console.log("[ContentScript] Expansion result:", result);
+      const handler = this.isReddit
+        ? this.handlers.get(EditorType.Reddit)
+        : this.handlers.get(this.detector.detect(element).type);
 
-      if (result.success) {
-        eventRelay.notifyExpansionComplete(result);
-      } else {
-        console.error("[ContentScript] Expansion failed:", result.error);
-        eventRelay.notifyExpansionError(result.error!);
+      if (!handler) {
+        console.error("[LoadFast] No valid handler found");
+        return;
       }
 
-      // Update monitoring state
-      const state = this.monitoringHandler.getState();
-      const metrics = this.monitoringHandler.getMetrics();
-      console.log("[ContentScript] Monitoring update:", { state, metrics });
-      eventRelay.notifyMonitoringUpdate(state, metrics);
+      console.log("[LoadFast] Using handler:", handler.constructor.name);
+      await this.engine.expand(element, snippet, handler);
     } catch (error) {
-      console.error("[ContentScript] Error during expansion:", error);
-      eventRelay.notifyExpansionError(
-        error instanceof Error ? error : new Error("Unknown error")
-      );
+      console.error("[LoadFast] Expansion error:", error);
     }
   }
 
@@ -617,16 +308,23 @@ export class ContentScript {
   }
 
   cleanup(): void {
-    console.log("[ContentScript] Cleaning up content script");
-    this.handlers.forEach((handler) => handler.cleanup());
-    this.monitoringHandler.cleanup();
-    this.engine.cleanup();
-    eventRelay.cleanup();
-    focusManager.cleanup();
+    this.handlers.forEach((handler) => {
+      if ("destroy" in handler) {
+        (handler as any).destroy();
+      }
+    });
+    this.handlers.clear();
+    this.initialized = false;
+    window.loadFastInitialized = false;
+    window.contentScriptInstance = undefined;
+    ContentScript.instance = null;
   }
 }
 
-// Initialize content script
-console.log("[ContentScript] Starting content script initialization");
-const contentScript = new ContentScript();
-console.log("[ContentScript] Content script ready");
+// Single instance creation
+console.log("[LoadFast] Starting content script initialization");
+const contentScript = window.contentScriptInstance || new ContentScript();
+console.log(
+  "[LoadFast] Content script initialized with handler types:",
+  Array.from(contentScript.handlers?.keys() || [])
+);
