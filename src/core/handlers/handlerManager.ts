@@ -87,22 +87,35 @@ export class HandlerManager {
     );
   }
 
-  public getHandler(
-    url: string
-  ): new (capabilities: Partial<EditorCapabilities>) => BaseHandler {
+  public getHandler(url: string): BaseHandler {
+    const HandlerClass = this.findBestMatchingHandler(url);
     const hostname = this.extractHostname(url);
-    let bestMatch: HandlerRegistration | null = null;
 
-    for (const registration of this.handlers.values()) {
-      if (
-        registration.pattern.test(hostname) &&
-        (!bestMatch || registration.priority > bestMatch.priority)
-      ) {
-        bestMatch = registration;
-      }
+    console.log("[LoadFast] Getting handler for:", hostname); // Debug log
+
+    // Special handling for Google Docs
+    if (hostname.includes("docs.google.com")) {
+      console.log("[LoadFast] Initializing Google Docs handler");
+      return GoogleDocsHandler.getInstance();
     }
 
-    return bestMatch?.handler || this.universalHandler;
+    // For UniversalHandler
+    if (HandlerClass === this.universalHandler) {
+      console.log("[LoadFast] Initializing UniversalHandler");
+      const handler = UniversalHandler.getInstance();
+      handler.initialize(); // Make sure we call initialize
+      return handler;
+    }
+
+    // For other handlers
+    return new HandlerClass({
+      supportsClipboard: true,
+      supportsDirectInsertion: true,
+      supportsKeyboardEvents: true,
+      supportsComposition: true,
+      requiresFocus: true,
+      requiresDelay: HandlerClass.name === "GoogleDocsHandler",
+    });
   }
 
   private extractHostname(url: string): string {
@@ -111,5 +124,37 @@ export class HandlerManager {
     } catch {
       return url.toLowerCase();
     }
+  }
+
+  private findBestMatchingHandler(url: string): typeof BaseHandler {
+    const hostname = this.extractHostname(url);
+    console.log("[LoadFast] Finding handler for hostname:", hostname);
+
+    let bestMatch: HandlerRegistration | null = null;
+    let bestPriority = -1;
+
+    // First check for exact domain matches
+    for (const registration of this.handlers.values()) {
+      if (
+        registration.pattern.test(hostname) &&
+        registration.priority > bestPriority &&
+        !registration.pattern.toString().includes(".*")
+      ) {
+        // Don't match wildcard patterns first
+        bestMatch = registration;
+        bestPriority = registration.priority;
+      }
+    }
+
+    // If no exact match, then use UniversalHandler
+    if (!bestMatch) {
+      console.log(
+        "[LoadFast] No specific handler found, using UniversalHandler"
+      );
+      return this.universalHandler;
+    }
+
+    console.log("[LoadFast] Selected handler:", bestMatch.handler.name);
+    return bestMatch.handler;
   }
 }
