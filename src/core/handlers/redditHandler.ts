@@ -39,8 +39,12 @@ export class RedditHandler extends BaseHandler {
   private static readonly MIN_INSERT_INTERVAL = 500; // ms
   private triggerBuffer: string = "";
   private lastKeyTime: number = 0;
-  private isInitialized: boolean = false;
+  private _isInitialized: boolean = false;
   private readonly TRIGGER_TIMEOUT = 1500; // ms
+
+  public get isInitialized(): boolean {
+    return this._isInitialized;
+  }
 
   public static readonly SELECTORS = {
     COMMENT_TEXTAREA: [
@@ -62,12 +66,15 @@ export class RedditHandler extends BaseHandler {
     ],
   };
 
-  constructor() {
+  public static destroyInstance(): void {
     if (RedditHandler.instance) {
-      console.log("[LoadFast] Returning existing RedditHandler instance");
-      return RedditHandler.instance;
+      RedditHandler.instance.destroy();
+      RedditHandler.instance = null;
     }
+  }
 
+  constructor() {
+    // Super must be called before any other initialization
     const redditCapabilities = {
       supportsClipboard: true,
       supportsDirectInsertion: true,
@@ -82,29 +89,71 @@ export class RedditHandler extends BaseHandler {
 
     super(redditCapabilities);
 
-    // Debug logging for initialization
+    // Return existing instance if available
+    if (RedditHandler.instance) {
+      console.log("[LoadFast] Returning existing RedditHandler instance");
+      return RedditHandler.instance;
+    }
+
+    // Ensure we're on Reddit before initializing
+    if (!window.location.hostname.includes("reddit.com")) {
+      console.warn(
+        "[LoadFast] Not on Reddit, skipping RedditHandler initialization"
+      );
+      return this;
+    }
+
     console.log("[LoadFast] Creating new RedditHandler instance");
 
+    // Set instance first
     RedditHandler.instance = this;
-    this.rateLimiter = new RateLimiter(5, 5000);
-    this.setupQueueProcessor();
-    this.setupKeyboardListener();
-    this.isInitialized = true;
 
-    // Verify initialization
-    window.addEventListener("load", () => {
-      console.log("[LoadFast] Window loaded, RedditHandler status:", {
-        isInitialized: this.isInitialized,
-        hasInstance: !!RedditHandler.instance,
-        triggerBuffer: this.triggerBuffer,
+    try {
+      this.rateLimiter = new RateLimiter(5, 5000);
+      this.setupQueueProcessor();
+      this.setupKeyboardListener();
+      this._isInitialized = true;
+
+      console.log("[LoadFast] RedditHandler initialized successfully");
+
+      // Verify initialization
+      window.addEventListener("load", () => {
+        console.log("[LoadFast] Window loaded, RedditHandler status:", {
+          isInitialized: this._isInitialized,
+          hasInstance: !!RedditHandler.instance,
+          triggerBuffer: this.triggerBuffer,
+        });
       });
-    });
+    } catch (error) {
+      console.error("[LoadFast] Error initializing RedditHandler:", error);
+      this._isInitialized = false;
+      RedditHandler.instance = null;
+    }
+  }
+
+  destroy() {
+    console.log("[LoadFast] Destroying RedditHandler instance");
+    this.insertionQueue = [];
+    this.isProcessing = false;
+    this._isInitialized = false;
+    // Remove event listeners if they exist
+    document.removeEventListener("keydown", this.handleKeyDown);
+    RedditHandler.instance = null;
   }
 
   private setupKeyboardListener() {
-    document.addEventListener("keydown", (event) => {
+    console.log("[LoadFast] Setting up Reddit keyboard listener");
+
+    this.handleKeyDown = (event: KeyboardEvent) => {
       const now = Date.now();
       const activeElement = document.activeElement;
+
+      // Debug log for key events
+      console.log("[LoadFast] Keydown event:", {
+        key: event.key,
+        activeElement: activeElement?.tagName,
+        isRedditEditor: this.isRedditEditor(activeElement as HTMLElement),
+      });
 
       // Only process if we're in a Reddit editor
       if (!this.isRedditEditor(activeElement as HTMLElement)) {
@@ -113,32 +162,25 @@ export class RedditHandler extends BaseHandler {
 
       // Handle special characters and regular keys
       if (event.key === "." || event.key.length === 1) {
-        // Prevent double-adding the dot
-        if (event.key === "." && this.triggerBuffer.endsWith(".")) {
-          return;
-        }
-
         this.triggerBuffer += event.key;
-        console.log("[LoadFast] Buffer updated:", {
+        console.log("[LoadFast] Reddit buffer updated:", {
           newChar: event.key,
           currentBuffer: this.triggerBuffer,
-          bufferLength: this.triggerBuffer.length,
-          isSpecialChar: event.key === ".",
         });
       }
 
       // Reset conditions
-      if (
-        event.key === " " ||
-        event.key === "Enter" ||
-        now - this.lastKeyTime > this.TRIGGER_TIMEOUT
-      ) {
+      if (event.key === " " || event.key === "Enter") {
         this.triggerBuffer = "";
       }
 
       this.lastKeyTime = now;
-    });
+    };
+
+    document.addEventListener("keydown", this.handleKeyDown, true); // Use capture phase
   }
+
+  private handleKeyDown: (event: KeyboardEvent) => void;
 
   private async processNextInQueue() {
     if (this.isProcessing || this.insertionQueue.length === 0) return;
@@ -539,14 +581,6 @@ export class RedditHandler extends BaseHandler {
         key.startsWith("__reactInternalInstance$")
     );
     return key ? (element as any)[key] : null;
-  }
-
-  destroy() {
-    console.log("[LoadFast] Destroying RedditHandler instance");
-    this.insertionQueue = [];
-    this.isProcessing = false;
-    this.isInitialized = false;
-    RedditHandler.instance = null;
   }
 
   private isRedditEditor(element: HTMLElement | null): boolean {
