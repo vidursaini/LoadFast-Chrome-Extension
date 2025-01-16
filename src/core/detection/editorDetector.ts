@@ -8,6 +8,8 @@ export enum EditorType {
   Quill = "quill",
   Reddit = "reddit",
   Universal = "universal",
+  GoogleDocs = "googleDocs",
+  UniversalHandler = "universalHandler",
 }
 
 export interface EditorInfo {

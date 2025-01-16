@@ -4,7 +4,10 @@ import { EditorType } from "../detection/editorDetector";
 export class ChatGPTHandler extends BaseHandler {
   type = EditorType.ChatGPT;
 
-  async insertText(element: HTMLElement, text: string): Promise<boolean> {
+  async insertText(
+    element: HTMLElement,
+    text: string
+  ): Promise<InsertionResult> {
     try {
       if (!(element instanceof HTMLTextAreaElement)) return false;
 
@@ -18,10 +21,16 @@ export class ChatGPTHandler extends BaseHandler {
 
       // Trigger input event
       element.dispatchEvent(new Event("input", { bubbles: true }));
-      return true;
+      return {
+        success: true,
+        method: "chatgpt",
+      };
     } catch (error) {
       console.error("ChatGPT handler error:", error);
-      return false;
+      return {
+        success: false,
+        method: "chatgpt",
+      };
     }
   }
 }

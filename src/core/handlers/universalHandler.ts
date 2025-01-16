@@ -1,5 +1,18 @@
-export class UniversalHandler {
-  private static instance: UniversalHandler | null = null;
+import { BaseHandler } from "./baseHandler";
+import { GoogleDocsHandler } from "./googleDocsHandler";
+
+export class UniversalHandler extends BaseHandler {
+  constructor() {
+    super({
+      supportsClipboard: true,
+      supportsDirectInsertion: true,
+      supportsKeyboardEvents: true,
+      supportsComposition: true,
+      requiresFocus: true,
+      requiresDelay: false,
+    });
+  }
+
   private static isProcessing = false;
   private static lastTriggerTime = 0;
   private static readonly TRIGGER_COOLDOWN = 500; // ms
@@ -55,34 +68,29 @@ export class UniversalHandler {
 
   async insertText(
     element: HTMLElement,
-    text: string,
-    triggerLength: number
-  ): Promise<boolean> {
-    // Don't process if not initialized or on special sites
-    if (!this.isInitialized || this.isSpecialSite()) {
-      console.log("[LoadFast] UniversalHandler not available on this site");
-      return false;
-    }
-
+    text: string
+  ): Promise<InsertionResult> {
     const now = Date.now();
-
     if (
       now - UniversalHandler.lastTriggerTime <
       UniversalHandler.TRIGGER_COOLDOWN
     ) {
-      console.log("[LoadFast] Skipping trigger due to cooldown");
-      return false;
+      return { success: false, method: "universal" };
     }
-
     if (UniversalHandler.isProcessing) {
-      console.log("[LoadFast] Already processing an insertion, skipping");
-      return false;
+      return { success: false, method: "universal" };
     }
 
     try {
       UniversalHandler.isProcessing = true;
       UniversalHandler.lastTriggerTime = now;
 
+      if (window.location.hostname.includes("docs.google.com")) {
+        const googleHandler = GoogleDocsHandler.getInstance();
+        return await googleHandler.insertText(element, text);
+      }
+
+      // Handle regular inputs
       if (
         element instanceof HTMLInputElement ||
         element instanceof HTMLTextAreaElement
@@ -95,20 +103,21 @@ export class UniversalHandler {
         element.setRangeText(text, startPos, end);
         element.selectionStart = element.selectionEnd = startPos + text.length;
 
-        element.dispatchEvent(
-          new InputEvent("input", {
-            bubbles: true,
-            cancelable: true,
-            inputType: "insertText",
-            data: text,
-          })
-        );
-        return true;
+        const inputEvent = new InputEvent("input", {
+          bubbles: true,
+          cancelable: true,
+          inputType: "insertText",
+          data: text,
+        });
+
+        element.dispatchEvent(inputEvent);
+        return { success: true, method: "universal" };
       }
 
       if (element.isContentEditable) {
         const selection = window.getSelection();
-        if (!selection?.rangeCount) return false;
+        if (!selection?.rangeCount)
+          return { success: false, method: "universal" };
 
         const range = selection.getRangeAt(0);
         if (range.collapsed) {
@@ -136,21 +145,20 @@ export class UniversalHandler {
         selection.removeAllRanges();
         selection.addRange(range);
 
-        element.dispatchEvent(
-          new InputEvent("input", {
-            bubbles: true,
-            cancelable: true,
-            inputType: "insertText",
-            data: text,
-          })
-        );
-        return true;
+        const inputEvent = new InputEvent("input", {
+          bubbles: true,
+          cancelable: true,
+          inputType: "insertText",
+          data: text,
+        });
+
+        element.dispatchEvent(inputEvent);
+        return { success: true, method: "universal" };
       }
 
-      return false;
+      return { success: false, method: "universal" };
     } catch (error) {
-      console.error("[LoadFast] Error in universal handler:", error);
-      return false;
+      return { success: false, method: "universal", error: error as Error };
     } finally {
       UniversalHandler.isProcessing = false;
     }
