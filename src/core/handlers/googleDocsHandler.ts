@@ -1,4 +1,6 @@
-export class GoogleDocsHandler {
+import { BaseHandler } from "./baseHandler";
+
+export class GoogleDocsHandler extends BaseHandler {
   private static instance: GoogleDocsHandler;
   private buffer: string = "";
   private isProcessing: boolean = false;
@@ -7,7 +9,15 @@ export class GoogleDocsHandler {
   private isInitialized: boolean = false;
   private activeFrame: HTMLIFrameElement | null = null;
 
-  private constructor() {
+  public constructor() {
+    super({
+      supportsClipboard: true,
+      supportsDirectInsertion: true,
+      supportsKeyboardEvents: true,
+      supportsComposition: true,
+      requiresFocus: true,
+      requiresDelay: true,
+    });
     this.boundHandleKeydown = this.handleKeydown.bind(this);
     this.boundHandleInput = this.handleInput.bind(this);
     this.setupListeners();
@@ -413,14 +423,17 @@ export class GoogleDocsHandler {
     }
   }
 
-  async insertText(text: string, triggerLength: number): Promise<boolean> {
+  async insertText(
+    element: HTMLElement,
+    text: string
+  ): Promise<InsertionResult> {
     try {
       console.log("[LoadFast] Attempting to insert text");
       const editor = this.getActiveEditor();
 
       if (!editor) {
         console.error("[LoadFast] Could not find active editor");
-        return false;
+        return { success: false, method: "google-docs" };
       }
 
       await this.ensureEditorReady(editor);
@@ -434,15 +447,10 @@ export class GoogleDocsHandler {
         success = await this.tryCharacterSimulation(editor, text);
       }
 
-      chrome.runtime.sendMessage({
-        type: "LOADFAST_INSERT_COMPLETE",
-        success,
-      });
-
-      return success;
+      return { success, method: "google-docs" };
     } catch (error) {
       console.error("[LoadFast] Error inserting text:", error);
-      return false;
+      return { success: false, method: "google-docs", error: error as Error };
     }
   }
 

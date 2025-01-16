@@ -1,40 +1,44 @@
+import { BaseHandler } from "./baseHandler";
 import { GoogleDocsHandler } from "./googleDocsHandler";
 
-export class UniversalHandler {
+export class UniversalHandler extends BaseHandler {
+  constructor() {
+    super({
+      supportsClipboard: true,
+      supportsDirectInsertion: true,
+      supportsKeyboardEvents: true,
+      supportsComposition: true,
+      requiresFocus: true,
+      requiresDelay: false,
+    });
+  }
+
   private static isProcessing = false;
   private static lastTriggerTime = 0;
   private static readonly TRIGGER_COOLDOWN = 500; // ms
 
   async insertText(
     element: HTMLElement,
-    text: string,
-    triggerLength: number
-  ): Promise<boolean> {
+    text: string
+  ): Promise<InsertionResult> {
     const now = Date.now();
-
-    // Prevent multiple triggers within cooldown period
     if (
       now - UniversalHandler.lastTriggerTime <
       UniversalHandler.TRIGGER_COOLDOWN
     ) {
-      console.log("[LoadFast] Skipping trigger due to cooldown");
-      return false;
+      return { success: false, method: "universal" };
     }
-
-    // Prevent multiple simultaneous insertions
     if (UniversalHandler.isProcessing) {
-      console.log("[LoadFast] Already processing an insertion, skipping");
-      return false;
+      return { success: false, method: "universal" };
     }
 
     try {
       UniversalHandler.isProcessing = true;
       UniversalHandler.lastTriggerTime = now;
 
-      // Check if it's Google Docs
       if (window.location.hostname.includes("docs.google.com")) {
         const googleHandler = GoogleDocsHandler.getInstance();
-        return await googleHandler.insertText(text, triggerLength);
+        return await googleHandler.insertText(element, text);
       }
 
       // Handle regular inputs
@@ -59,13 +63,14 @@ export class UniversalHandler {
         });
 
         element.dispatchEvent(inputEvent);
-        return true;
+        return { success: true, method: "universal" };
       }
 
       // Handle contentEditable
       if (element.isContentEditable) {
         const selection = window.getSelection();
-        if (!selection?.rangeCount) return false;
+        if (!selection?.rangeCount)
+          return { success: false, method: "universal" };
 
         const range = selection.getRangeAt(0);
 
@@ -104,13 +109,12 @@ export class UniversalHandler {
         });
 
         element.dispatchEvent(inputEvent);
-        return true;
+        return { success: true, method: "universal" };
       }
 
-      return false;
+      return { success: false, method: "universal" };
     } catch (error) {
-      console.error("[LoadFast] Error in universal handler:", error);
-      return false;
+      return { success: false, method: "universal", error: error as Error };
     } finally {
       UniversalHandler.isProcessing = false;
     }
