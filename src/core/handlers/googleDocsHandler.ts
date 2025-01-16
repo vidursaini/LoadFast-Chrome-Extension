@@ -1,7 +1,7 @@
 import { BaseHandler } from "./baseHandler";
 
 export class GoogleDocsHandler extends BaseHandler {
-  private static instance: GoogleDocsHandler;
+  private static instance: GoogleDocsHandler | null = null;
   private buffer: string = "";
   private isProcessing: boolean = false;
   private boundHandleKeydown: (event: KeyboardEvent) => void;
@@ -9,7 +9,7 @@ export class GoogleDocsHandler extends BaseHandler {
   private isInitialized: boolean = false;
   private activeFrame: HTMLIFrameElement | null = null;
 
-  public constructor() {
+  protected constructor() {
     super({
       supportsClipboard: true,
       supportsDirectInsertion: true,
@@ -18,11 +18,19 @@ export class GoogleDocsHandler extends BaseHandler {
       requiresFocus: true,
       requiresDelay: true,
     });
+
+    // Initialize properties
+    this.buffer = "";
+    this.isProcessing = false;
     this.boundHandleKeydown = this.handleKeydown.bind(this);
     this.boundHandleInput = this.handleInput.bind(this);
+    this.isInitialized = false;
+    this.activeFrame = null;
+
     this.setupListeners();
     console.log("[LoadFast] Google Docs handler initialized");
 
+    // Set up message listener
     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (message.type === "LOADFAST_INSERT_TEXT") {
         void this.insertText(message.text, message.triggerLength).then(
@@ -87,33 +95,39 @@ export class GoogleDocsHandler extends BaseHandler {
       return;
     }
 
+    console.log("[LoadFast] Setting up Google Docs listeners");
+
+    // Ensure we're running after DOM is ready
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", () =>
+        this.setupListeners()
+      );
+      return;
+    }
+
+    // Initial frame detection
+    this.detectAndSetupFrames();
+
+    // Handle frame focus events
     window.addEventListener(
-      "blur",
+      "focus",
       (e) => {
         if (e.target instanceof HTMLIFrameElement) {
+          console.log("[LoadFast] Frame focus detected");
           this.activeFrame = e.target;
-          console.log("[LoadFast] Active frame updated:", this.activeFrame);
+          this.setupFrame(e.target);
         }
       },
       true
     );
 
-    this.detectAndSetupFrames();
-    this.observeFrameAddition();
-    this.isInitialized = true;
-  }
-
-  private detectAndSetupFrames(): void {
-    const frames = document.querySelectorAll("iframe");
-    frames.forEach((frame) => this.setupFrame(frame as HTMLIFrameElement));
-  }
-
-  private observeFrameAddition(): void {
+    // Watch for new frames
     const observer = new MutationObserver((mutations) => {
       for (const mutation of mutations) {
         mutation.addedNodes.forEach((node) => {
           if (node instanceof HTMLIFrameElement) {
-            this.setupFrame(node);
+            console.log("[LoadFast] New iframe detected");
+            this.setupFrame(node as HTMLIFrameElement);
           }
         });
       }
@@ -122,35 +136,56 @@ export class GoogleDocsHandler extends BaseHandler {
     observer.observe(document.body, {
       childList: true,
       subtree: true,
+      attributes: false,
     });
+
+    this.isInitialized = true;
+    console.log("[LoadFast] Google Docs listeners initialized");
+  }
+
+  private detectAndSetupFrames(): void {
+    const frames = document.querySelectorAll("iframe");
+    frames.forEach((frame) => this.setupFrame(frame as HTMLIFrameElement));
   }
 
   private setupFrame(frame: HTMLIFrameElement): void {
     try {
+      // Try immediate setup
       const frameDoc = frame.contentDocument || frame.contentWindow?.document;
       if (frameDoc) {
+        console.log("[LoadFast] Setting up frame listeners directly");
         frameDoc.addEventListener("keydown", this.boundHandleKeydown, true);
         frameDoc.addEventListener("input", this.boundHandleInput, true);
-        console.log("[LoadFast] Added listeners to frame:", frame);
-      } else {
-        frame.addEventListener("load", () => {
-          frame.contentWindow?.postMessage(
-            {
-              type: "LOADFAST_INIT",
-              source: "google-docs-handler",
-            },
-            "*"
-          );
-        });
+        return;
       }
+
+      // If immediate setup fails, wait for load
+      console.log("[LoadFast] Frame not ready, waiting for load");
+      frame.addEventListener("load", () => {
+        try {
+          const loadedDoc =
+            frame.contentDocument || frame.contentWindow?.document;
+          if (loadedDoc) {
+            loadedDoc.addEventListener(
+              "keydown",
+              this.boundHandleKeydown,
+              true
+            );
+            loadedDoc.addEventListener("input", this.boundHandleInput, true);
+            console.log("[LoadFast] Frame listeners added after load");
+          }
+        } catch (e) {
+          console.warn("[LoadFast] Could not access frame after load:", e);
+        }
+      });
     } catch (e) {
-      console.warn("[LoadFast] Cross-origin frame access restricted:", e);
+      console.warn("[LoadFast] Frame setup failed:", e);
     }
   }
 
   private handleKeydown(event: KeyboardEvent): void {
     try {
-      if (event.key.length === 1) {
+      if (event.key.length === 1 && !event.ctrlKey && !event.metaKey) {
         this.buffer += event.key;
         console.log("[LoadFast] Keydown event received:", {
           key: event.key,
@@ -459,6 +494,33 @@ export class GoogleDocsHandler extends BaseHandler {
       return !!frame.contentDocument || !!frame.contentWindow?.document;
     } catch {
       return false;
+    }
+  }
+
+  public cleanup(): void {
+    if (this.isInitialized) {
+      document.querySelectorAll("iframe").forEach((frame) => {
+        try {
+          const frameDoc =
+            frame.contentDocument || frame.contentWindow?.document;
+          if (frameDoc) {
+            frameDoc.removeEventListener(
+              "keydown",
+              this.boundHandleKeydown,
+              true
+            );
+            frameDoc.removeEventListener("input", this.boundHandleInput, true);
+          }
+        } catch (e) {
+          // Ignore cross-origin errors
+        }
+      });
+
+      this.isInitialized = false;
+      this.buffer = "";
+      this.isProcessing = false;
+      this.activeFrame = null;
+      GoogleDocsHandler.instance = null;
     }
   }
 }

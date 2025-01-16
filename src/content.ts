@@ -1,12 +1,9 @@
-declare global {
-  interface Window {
-    loadFastInitialized?: boolean;
-  }
-}
-
 import { ExpansionEngine } from "./content/expansionEngine";
 import { TextBuffer } from "./content/textBuffer";
 import { HandlerManager } from "./core/handlers/handlerManager";
+import { BaseHandler } from "./core/handlers/baseHandler";
+import { GoogleDocsHandler } from "./core/handlers/googleDocsHandler";
+import { UniversalHandler } from "./core/handlers/universalHandler";
 
 // Only export the necessary utilities, remove handler initialization
 export class ContentScript {
@@ -15,6 +12,7 @@ export class ContentScript {
   private isProcessing: boolean;
   private activeElement: HTMLElement | null;
   private handlerManager: HandlerManager;
+  private activeHandler: BaseHandler;
 
   constructor() {
     console.log("[LoadFast] Content script starting...");
@@ -25,21 +23,31 @@ export class ContentScript {
     this.activeElement = null;
     this.handlerManager = HandlerManager.getInstance();
 
-    // Get concrete handler class
-    const HandlerClass = this.handlerManager.getHandler(window.location.href);
-    // Create instance with default capabilities
-    new HandlerClass({
-      supportsClipboard: true,
-      supportsDirectInsertion: true,
-      supportsKeyboardEvents: true,
-      supportsComposition: true,
-      requiresFocus: true,
-      requiresDelay: false,
-    });
+    // Initialize handler based on current URL
+    this.initializeHandler();
+  }
+
+  private initializeHandler(): void {
+    const url = window.location.href;
+    const hostname = window.location.hostname;
+
+    console.log("[LoadFast] Initializing handler for:", hostname);
+
+    try {
+      this.activeHandler = this.handlerManager.getHandler(url);
+      console.log(
+        "[LoadFast] Handler initialized:",
+        this.activeHandler.constructor.name
+      );
+    } catch (error) {
+      console.error("[LoadFast] Error initializing handler:", error);
+    }
   }
 
   public cleanup(): void {
-    // Cleanup will be handled by individual handlers
+    if (this.activeHandler && "cleanup" in this.activeHandler) {
+      (this.activeHandler as any).cleanup();
+    }
   }
 }
 
