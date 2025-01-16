@@ -1,8 +1,15 @@
+declare global {
+  interface Window {
+    loadFastInitialized?: boolean;
+  }
+}
+
 import { ExpansionEngine } from "./content/expansionEngine";
 import { TextBuffer } from "./content/textBuffer";
 import { HandlerManager } from "./core/handlers/handlerManager";
 
-class ContentScript {
+// Only export the necessary utilities, remove handler initialization
+export class ContentScript {
   private engine: ExpansionEngine;
   private buffer: TextBuffer;
   private isProcessing: boolean;
