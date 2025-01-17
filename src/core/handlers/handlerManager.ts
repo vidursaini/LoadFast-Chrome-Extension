@@ -13,7 +13,6 @@ import { TipTapHandler } from "./tiptapHandler";
 import { MonitoringHandler } from "./monitoringHandler";
 import { EditorCapabilities } from "../types/editorCapabilities";
 
-// this is for test
 interface HandlerRegistration {
   handler: new (capabilities: Partial<EditorCapabilities>) => BaseHandler;
   priority: number;
