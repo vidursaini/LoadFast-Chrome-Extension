@@ -1,19 +1,29 @@
 import { BaseHandler, InsertionResult } from "./baseHandler";
 import { EditorCapabilities } from "../detection/capabilities";
+import { getSiteConfig } from "../utils/siteConfig";
 
 export class TipTapHandler extends BaseHandler {
+  protected config: SiteConfig;
+  protected selectors: Record<string, string>;
+  private static instance: TipTapHandler | null = null;
+  private _isInitialized: boolean = false;
+
   constructor() {
     const tiptapCapabilities: Partial<EditorCapabilities> = {
       supportsClipboard: true,
       supportsDirectInsertion: true,
       supportsKeyboardEvents: true,
-      supportsComposition: false,
+      supportsComposition: true,
       requiresFocus: true,
-      requiresDelay: false,
+      requiresDelay: true,
       customEvents: ["input", "change", "tiptap:update"],
+      preventDefaultEvents: ["keydown", "paste"],
+      hasCustomPaste: true,
     };
 
     super(tiptapCapabilities);
+    this.config = getSiteConfig(window.location.hostname);
+    this.selectors = this.config.selectors;
   }
 
   async insertText(
@@ -21,13 +31,27 @@ export class TipTapHandler extends BaseHandler {
     text: string
   ): Promise<InsertionResult> {
     try {
+      const insertDelay = this.config.insertionDelay;
+      const eventDelay = this.config.eventDelay;
+
+      // Find editor root with configured selectors
+      const editorRoot = element.closest(this.selectors.editor) || element;
+
+      if (!editorRoot) {
+        return {
+          success: false,
+          method: "tiptap",
+          error: new Error("No editor root found"),
+        };
+      }
+
       // Wait for the element to be properly mounted
-      await this.waitForElement(element);
+      await this.waitForElement(editorRoot);
 
       // Try clipboard strategy first
-      const clipboardResult = await this.useClipboardStrategy(element, text);
+      const clipboardResult = await this.useClipboardStrategy(editorRoot, text);
       if (clipboardResult.success) {
-        await this.dispatchTipTapEvents(element, text);
+        await this.dispatchTipTapEvents(editorRoot, text, eventDelay);
         return {
           success: true,
           method: "tiptap-clipboard",
@@ -35,9 +59,9 @@ export class TipTapHandler extends BaseHandler {
       }
 
       // If clipboard fails, try direct insertion
-      const directResult = await this.useDirectInsertion(element, text);
+      const directResult = await this.useDirectInsertion(editorRoot, text);
       if (directResult.success) {
-        await this.dispatchTipTapEvents(element, text);
+        await this.dispatchTipTapEvents(editorRoot, text, eventDelay);
         return {
           success: true,
           method: "tiptap-direct",
@@ -45,9 +69,12 @@ export class TipTapHandler extends BaseHandler {
       }
 
       // If both fail, try keyboard simulation
-      const keyboardResult = await this.simulateKeyboardEvents(element, text);
+      const keyboardResult = await this.simulateKeyboardEvents(
+        editorRoot,
+        text
+      );
       if (keyboardResult.success) {
-        await this.dispatchTipTapEvents(element, text);
+        await this.dispatchTipTapEvents(editorRoot, text, eventDelay);
         return {
           success: true,
           method: "tiptap-keyboard",
@@ -59,7 +86,7 @@ export class TipTapHandler extends BaseHandler {
         const editor = (window as any).tiptapEditor;
         if (editor && typeof editor.commands?.insertContent === "function") {
           editor.commands.insertContent(text);
-          await this.dispatchTipTapEvents(element, text);
+          await this.dispatchTipTapEvents(editorRoot, text, eventDelay);
           return {
             success: true,
             method: "tiptap-internal",
@@ -75,37 +102,32 @@ export class TipTapHandler extends BaseHandler {
         error: new Error("All TipTap insertion methods failed"),
       };
     } catch (error) {
-      return {
-        success: false,
-        method: "tiptap",
-        error:
-          error instanceof Error
-            ? error
-            : new Error("Unknown error in TipTap handler"),
-      };
+      console.error("[LoadFast] TipTap insertion failed:", error);
+      return { success: false, method: "tiptap", error: error as Error };
     }
   }
 
   private async dispatchTipTapEvents(
     element: HTMLElement,
-    text: string
-  ): Promise<void> {
+    text: string,
+    delay: number
+  ) {
     const events = [
-      new InputEvent("input", {
-        bubbles: true,
-        data: text,
+      new InputEvent("beforeinput", {
         inputType: "insertText",
+        data: text,
+        bubbles: true,
+        cancelable: true,
       }),
-      new Event("change", { bubbles: true }),
       new CustomEvent("tiptap:update", {
         bubbles: true,
-        detail: { type: "insert", content: text },
+        detail: { type: "insert", text },
       }),
     ];
 
     for (const event of events) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
       element.dispatchEvent(event);
+      await new Promise((resolve) => setTimeout(resolve, delay));
     }
   }
 }

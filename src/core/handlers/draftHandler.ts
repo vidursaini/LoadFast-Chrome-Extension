@@ -1,11 +1,15 @@
 import { BaseHandler, InsertionResult } from "./baseHandler";
 import { EditorCapabilities } from "../detection/capabilities";
+import { getSiteConfig } from "../utils/siteConfig";
 
 interface DraftElement extends HTMLElement {
   __draftEditor?: any;
 }
 
 export class DraftHandler extends BaseHandler {
+  protected config: SiteConfig;
+  protected selectors: Record<string, string>;
+
   constructor() {
     const draftCapabilities: Partial<EditorCapabilities> = {
       supportsClipboard: true,
@@ -20,6 +24,8 @@ export class DraftHandler extends BaseHandler {
     };
 
     super(draftCapabilities);
+    this.config = getSiteConfig(window.location.hostname);
+    this.selectors = this.config.selectors;
   }
 
   async insertText(
@@ -27,15 +33,27 @@ export class DraftHandler extends BaseHandler {
     text: string
   ): Promise<InsertionResult> {
     try {
-      // Wait for the element to be properly mounted
+      const insertDelay = this.config.insertionDelay;
+      const eventDelay = this.config.eventDelay;
+
       await this.waitForElement(element);
+
+      // Try clipboard strategy with configured delay
+      const clipboardResult = await this.useClipboardStrategy(element, text);
+      if (clipboardResult.success) {
+        await this.dispatchDraftEvents(element, text, eventDelay);
+        return {
+          success: true,
+          method: "draft-clipboard",
+        };
+      }
 
       // Try to get Draft.js editor instance
       const draftEditor = this.getDraftEditor(element);
       if (draftEditor) {
         try {
           await this.insertWithDraftAPI(draftEditor, text);
-          await this.dispatchDraftEvents(element, text);
+          await this.dispatchDraftEvents(element, text, eventDelay);
           return {
             success: true,
             method: "draft-api",
@@ -45,22 +63,12 @@ export class DraftHandler extends BaseHandler {
         }
       }
 
-      // Try clipboard strategy first
-      const clipboardResult = await this.useClipboardStrategy(element, text);
-      if (clipboardResult.success) {
-        await this.dispatchDraftEvents(element, text);
-        return {
-          success: true,
-          method: "draft-clipboard",
-        };
-      }
-
       // Draft.js doesn't support direct insertion, so skip that
 
       // Try keyboard simulation as last resort
       const keyboardResult = await this.simulateKeyboardEvents(element, text);
       if (keyboardResult.success) {
-        await this.dispatchDraftEvents(element, text);
+        await this.dispatchDraftEvents(element, text, eventDelay);
         return {
           success: true,
           method: "draft-keyboard",
@@ -148,7 +156,8 @@ export class DraftHandler extends BaseHandler {
 
   private async dispatchDraftEvents(
     element: HTMLElement,
-    text: string
+    text: string,
+    delay: number
   ): Promise<void> {
     const events = [
       new InputEvent("input", {
@@ -165,8 +174,8 @@ export class DraftHandler extends BaseHandler {
 
     // Draft.js requires delays between events
     for (const event of events) {
-      await new Promise((resolve) => setTimeout(resolve, 50));
       element.dispatchEvent(event);
+      await new Promise((resolve) => setTimeout(resolve, delay));
     }
   }
 }

@@ -1,19 +1,29 @@
 import { BaseHandler, InsertionResult } from "./baseHandler";
 import { EditorCapabilities } from "../detection/capabilities";
+import { getSiteConfig } from "../utils/siteConfig";
 
 export class SlateHandler extends BaseHandler {
+  protected config: SiteConfig;
+  protected selectors: Record<string, string>;
+  private static instance: SlateHandler | null = null;
+  private _isInitialized: boolean = false;
+
   constructor() {
     const slateCapabilities: Partial<EditorCapabilities> = {
       supportsClipboard: true,
       supportsDirectInsertion: true,
       supportsKeyboardEvents: true,
-      supportsComposition: false,
+      supportsComposition: true,
       requiresFocus: true,
-      requiresDelay: false,
+      requiresDelay: true,
       customEvents: ["input", "change", "slate-change"],
+      preventDefaultEvents: ["keydown", "paste"],
+      hasCustomPaste: true,
     };
 
     super(slateCapabilities);
+    this.config = getSiteConfig(window.location.hostname);
+    this.selectors = this.config.selectors;
   }
 
   async insertText(
@@ -21,37 +31,45 @@ export class SlateHandler extends BaseHandler {
     text: string
   ): Promise<InsertionResult> {
     try {
+      const insertDelay = this.config.insertionDelay;
+      const eventDelay = this.config.eventDelay;
+
+      // Find editor root with configured selectors
+      const editorRoot = element.closest(this.selectors.editor) || element;
+
+      if (!editorRoot) {
+        return {
+          success: false,
+          method: "slate",
+          error: new Error("No editor root found"),
+        };
+      }
+
       // Wait for the element to be properly mounted
-      await this.waitForElement(element);
+      await this.waitForElement(editorRoot);
 
       // Try clipboard strategy first
-      const clipboardResult = await this.useClipboardStrategy(element, text);
+      const clipboardResult = await this.useClipboardStrategy(editorRoot, text);
       if (clipboardResult.success) {
-        await this.dispatchSlateEvents(element, text);
-        return {
-          success: true,
-          method: "slate-clipboard",
-        };
+        await this.dispatchSlateEvents(editorRoot, text, eventDelay);
+        return { success: true, method: "slate-clipboard" };
       }
 
       // If clipboard fails, try direct insertion
-      const directResult = await this.useDirectInsertion(element, text);
+      const directResult = await this.useDirectInsertion(editorRoot, text);
       if (directResult.success) {
-        await this.dispatchSlateEvents(element, text);
-        return {
-          success: true,
-          method: "slate-direct",
-        };
+        await this.dispatchSlateEvents(editorRoot, text, eventDelay);
+        return { success: true, method: "slate-direct" };
       }
 
       // If both fail, try keyboard simulation
-      const keyboardResult = await this.simulateKeyboardEvents(element, text);
+      const keyboardResult = await this.simulateKeyboardEvents(
+        editorRoot,
+        text
+      );
       if (keyboardResult.success) {
-        await this.dispatchSlateEvents(element, text);
-        return {
-          success: true,
-          method: "slate-keyboard",
-        };
+        await this.dispatchSlateEvents(editorRoot, text, eventDelay);
+        return { success: true, method: "slate-keyboard" };
       }
 
       // As a last resort, try to update Slate's internal state
@@ -59,11 +77,8 @@ export class SlateHandler extends BaseHandler {
         const slateEditor = (window as any).__SLATE_EDITOR__;
         if (slateEditor && typeof slateEditor.insertText === "function") {
           slateEditor.insertText(text);
-          await this.dispatchSlateEvents(element, text);
-          return {
-            success: true,
-            method: "slate-internal",
-          };
+          await this.dispatchSlateEvents(editorRoot, text, eventDelay);
+          return { success: true, method: "slate-internal" };
         }
       } catch (error) {
         console.error("Failed to update Slate internal state:", error);
@@ -75,37 +90,32 @@ export class SlateHandler extends BaseHandler {
         error: new Error("All Slate insertion methods failed"),
       };
     } catch (error) {
-      return {
-        success: false,
-        method: "slate",
-        error:
-          error instanceof Error
-            ? error
-            : new Error("Unknown error in Slate handler"),
-      };
+      console.error("[LoadFast] Slate insertion failed:", error);
+      return { success: false, method: "slate", error: error as Error };
     }
   }
 
   private async dispatchSlateEvents(
     element: HTMLElement,
-    text: string
-  ): Promise<void> {
+    text: string,
+    delay: number
+  ) {
     const events = [
-      new InputEvent("input", {
-        bubbles: true,
-        data: text,
+      new InputEvent("beforeinput", {
         inputType: "insertText",
+        data: text,
+        bubbles: true,
+        cancelable: true,
       }),
-      new Event("change", { bubbles: true }),
       new CustomEvent("slate-change", {
         bubbles: true,
-        detail: { type: "insert", content: text },
+        detail: { type: "insert-text", text },
       }),
     ];
 
     for (const event of events) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
       element.dispatchEvent(event);
+      await new Promise((resolve) => setTimeout(resolve, delay));
     }
   }
 }

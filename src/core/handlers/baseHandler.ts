@@ -4,6 +4,7 @@ import {
 } from "../detection/capabilities";
 import { ClipboardManager } from "../../worker/clipboard/manager";
 import { ClipboardFallback } from "../../worker/clipboard/fallback";
+import { getSiteConfig, SiteConfig } from "../config/siteConfig";
 
 export interface InsertionResult {
   success: boolean;
@@ -18,6 +19,8 @@ export interface InsertionResult {
 }
 
 export abstract class BaseHandler {
+  protected config: SiteConfig;
+  protected selectors: Record<string, string>;
   protected capabilities: Required<EditorCapabilities>;
   protected clipboardManager: ClipboardManager;
   protected clipboardFallback: ClipboardFallback;
@@ -30,6 +33,8 @@ export abstract class BaseHandler {
       ...DEFAULT_CAPABILITIES,
       ...capabilities,
     };
+    this.config = getSiteConfig(window.location.hostname);
+    this.selectors = this.config.selectors;
 
     this.clipboardManager = new ClipboardManager();
     this.clipboardFallback = new ClipboardFallback();

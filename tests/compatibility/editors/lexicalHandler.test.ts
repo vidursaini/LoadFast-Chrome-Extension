@@ -173,4 +173,108 @@ describe("LexicalHandler", () => {
       });
     });
   });
+
+  describe("Facebook Integration", () => {
+    beforeEach(() => {
+      // Clean up previous element
+      element.remove();
+
+      // Mock Facebook environment
+      document.body.innerHTML = `
+        <div class="x1ypdohk" role="textbox" contenteditable="true">
+          <div data-lexical-editor="true"></div>
+        </div>
+      `;
+
+      // Mock Facebook's window location
+      Object.defineProperty(window, "location", {
+        value: {
+          hostname: "facebook.com",
+        },
+        writable: true,
+      });
+    });
+
+    afterEach(() => {
+      document.body.innerHTML = "";
+    });
+
+    it("detects Facebook comment box", () => {
+      const fbElement = document.querySelector(".x1ypdohk");
+      expect(handler.isLexicalEditor(fbElement as HTMLElement)).toBe(true);
+    });
+
+    it("detects Facebook post composer", () => {
+      document.body.innerHTML = `
+        <div class="x1a2a7pz" role="textbox" contenteditable="true">
+          <div data-lexical-editor="true"></div>
+        </div>
+      `;
+      const fbElement = document.querySelector(".x1a2a7pz");
+      expect(handler.isLexicalEditor(fbElement as HTMLElement)).toBe(true);
+    });
+
+    it("handles Facebook-specific insertion in comment box", async () => {
+      const fbElement = document.querySelector(".x1ypdohk");
+      const result = await handler.insertText(
+        fbElement as HTMLElement,
+        "Test text"
+      );
+      expect(result.success).toBe(true);
+      expect(result.method).toBe("lexical");
+    });
+
+    it("handles Facebook-specific events", async () => {
+      const fbElement = document.querySelector(".x1ypdohk");
+      const events: string[] = [];
+
+      ["beforeinput", "compositionstart", "compositionend", "input"].forEach(
+        (eventType) => {
+          fbElement?.addEventListener(eventType, () => events.push(eventType));
+        }
+      );
+
+      await handler.insertText(fbElement as HTMLElement, "Test text");
+
+      expect(events).toContain("beforeinput");
+      expect(events).toContain("compositionstart");
+      expect(events).toContain("compositionend");
+      expect(events).toContain("input");
+    });
+
+    it("handles trigger character deletion in Facebook editor", async () => {
+      const fbElement = document.querySelector(".x1ypdohk");
+      const textNode = document.createTextNode(".test");
+      fbElement?.appendChild(textNode);
+
+      // Set up selection at the end of the text
+      const range = document.createRange();
+      range.setStart(textNode, 5);
+      range.setEnd(textNode, 5);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+
+      const result = await handler.insertText(
+        fbElement as HTMLElement,
+        "expanded text"
+      );
+
+      expect(result.success).toBe(true);
+      expect(fbElement?.textContent).not.toContain("."); // Trigger character should be removed
+      expect(fbElement?.textContent).toContain("expanded text");
+    });
+
+    it("maintains focus after insertion in Facebook editor", async () => {
+      const fbElement = document.querySelector(".x1ypdohk");
+
+      // Set initial focus
+      fbElement?.focus();
+      expect(document.activeElement).toBe(fbElement);
+
+      await handler.insertText(fbElement as HTMLElement, "Test text");
+
+      expect(document.activeElement).toBe(fbElement);
+    });
+  });
 });

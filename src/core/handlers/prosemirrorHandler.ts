@@ -1,7 +1,12 @@
 import { BaseHandler, InsertionResult } from "./baseHandler";
 import { EditorCapabilities } from "../detection/capabilities";
+import { getSiteConfig } from "../utils/siteConfig";
+import { SiteConfig } from "../types/siteConfig";
 
 export class ProseMirrorHandler extends BaseHandler {
+  protected config: SiteConfig;
+  protected selectors: Record<string, string>;
+
   constructor() {
     const prosemirrorCapabilities: Partial<EditorCapabilities> = {
       supportsClipboard: true,
@@ -14,6 +19,8 @@ export class ProseMirrorHandler extends BaseHandler {
     };
 
     super(prosemirrorCapabilities);
+    this.config = getSiteConfig(window.location.hostname);
+    this.selectors = this.config.selectors;
   }
 
   async insertText(
@@ -21,13 +28,15 @@ export class ProseMirrorHandler extends BaseHandler {
     text: string
   ): Promise<InsertionResult> {
     try {
-      // Wait for the element to be properly mounted
+      const insertDelay = this.config.insertionDelay;
+      const eventDelay = this.config.eventDelay;
+
       await this.waitForElement(element);
 
-      // Try clipboard strategy first
+      // Try clipboard strategy with configured delay
       const clipboardResult = await this.useClipboardStrategy(element, text);
       if (clipboardResult.success) {
-        await this.dispatchProseMirrorEvents(element, text);
+        await this.dispatchProseMirrorEvents(element, text, eventDelay);
         return {
           success: true,
           method: "prosemirror-clipboard",
@@ -37,7 +46,7 @@ export class ProseMirrorHandler extends BaseHandler {
       // If clipboard fails, try direct insertion
       const directResult = await this.useDirectInsertion(element, text);
       if (directResult.success) {
-        await this.dispatchProseMirrorEvents(element, text);
+        await this.dispatchProseMirrorEvents(element, text, eventDelay);
         return {
           success: true,
           method: "prosemirror-direct",
@@ -47,7 +56,7 @@ export class ProseMirrorHandler extends BaseHandler {
       // If both fail, try keyboard simulation
       const keyboardResult = await this.simulateKeyboardEvents(element, text);
       if (keyboardResult.success) {
-        await this.dispatchProseMirrorEvents(element, text);
+        await this.dispatchProseMirrorEvents(element, text, eventDelay);
         return {
           success: true,
           method: "prosemirror-keyboard",
@@ -73,7 +82,8 @@ export class ProseMirrorHandler extends BaseHandler {
 
   private async dispatchProseMirrorEvents(
     element: HTMLElement,
-    text: string
+    text: string,
+    delay: number
   ): Promise<void> {
     const events = [
       new InputEvent("input", {
@@ -89,8 +99,8 @@ export class ProseMirrorHandler extends BaseHandler {
     ];
 
     for (const event of events) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
       element.dispatchEvent(event);
+      await new Promise((resolve) => setTimeout(resolve, delay));
     }
   }
 }

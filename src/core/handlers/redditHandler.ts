@@ -1,4 +1,7 @@
 import { BaseHandler, InsertionResult } from "./baseHandler";
+import { EditorCapabilities } from "../types/editorCapabilities";
+import { getSiteConfig } from "../utils/siteConfig";
+import { SiteConfig } from "../types/siteConfig";
 
 interface RedditEditor {
   _input?: HTMLTextAreaElement;
@@ -42,6 +45,8 @@ export class RedditHandler extends BaseHandler {
   private lastKeyTime: number = 0;
   private _isInitialized: boolean = false;
   private readonly TRIGGER_TIMEOUT = 1500; // ms
+  protected config: SiteConfig;
+  protected selectors: Record<string, string>;
 
   public get isInitialized(): boolean {
     return this._isInitialized;
@@ -75,7 +80,7 @@ export class RedditHandler extends BaseHandler {
   }
 
   constructor() {
-    const redditCapabilities = {
+    const redditCapabilities: Partial<EditorCapabilities> = {
       supportsClipboard: true,
       supportsDirectInsertion: true,
       supportsKeyboardEvents: true,
@@ -89,7 +94,11 @@ export class RedditHandler extends BaseHandler {
 
     super(redditCapabilities);
 
-    // Move hostname check to the top
+    // Initialize config after super() call
+    this.config = getSiteConfig(window.location.hostname);
+    this.selectors = this.config.selectors;
+
+    // Existing hostname check
     if (!window.location.hostname.includes("reddit.com")) {
       console.warn(
         "[LoadFast] Not on Reddit, skipping RedditHandler initialization"
@@ -295,6 +304,8 @@ export class RedditHandler extends BaseHandler {
     element: HTMLElement,
     text: string
   ): Promise<void> {
+    const eventDelay = this.config.eventDelay || 10; // Use config delay or fallback
+
     console.log("[LoadFast] Dispatching enhanced events");
 
     // First, dispatch the delete events
@@ -345,7 +356,7 @@ export class RedditHandler extends BaseHandler {
     for (const event of allEvents) {
       console.log("[LoadFast] Dispatching event:", event.type);
       element.dispatchEvent(event);
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await new Promise((resolve) => setTimeout(resolve, eventDelay));
     }
 
     // Update React state if possible
@@ -375,6 +386,8 @@ export class RedditHandler extends BaseHandler {
     text: string
   ): Promise<InsertionResult> {
     try {
+      const insertDelay = this.config.insertionDelay || 10;
+
       console.log("[LoadFast] Attempting direct insertion");
       const oldBuffer = this.triggerBuffer;
 
@@ -633,28 +646,11 @@ export class RedditHandler extends BaseHandler {
 
   private isRedditEditor(element: HTMLElement | null): boolean {
     if (!element) return false;
-
-    // Debug the element we're checking
-    console.log("[LoadFast] Checking editor element:", {
-      tagName: element.tagName,
-      className: element.className,
-      role: element.getAttribute("role"),
-      contentEditable: element.contentEditable,
-      matches: RedditHandler.SELECTORS.COMMENT_TEXTAREA.map((selector) => ({
-        selector,
-        matches: element.matches(selector),
-      })),
-    });
-
-    const isEditor = RedditHandler.SELECTORS.COMMENT_TEXTAREA.some((selector) =>
-      element.matches(selector)
+    // Use configured selectors instead of static SELECTORS
+    return Object.values(this.selectors).some(
+      (selector) =>
+        element.matches(selector) || element.closest(selector) !== null
     );
-
-    if (isEditor) {
-      console.log("[LoadFast] Found Reddit editor:", element);
-    }
-
-    return isEditor;
   }
 
   public static getInstance(): RedditHandler {

@@ -1,11 +1,16 @@
 import { BaseHandler, InsertionResult } from "./baseHandler";
-import { EditorCapabilities } from "../detection/capabilities";
-
-interface LexicalElement extends HTMLElement {
-  __lexicalEditor?: any;
-}
+import { EditorCapabilities } from "../types/editorCapabilities";
+import { getSiteConfig } from "../utils/siteConfig";
+import { SiteConfig } from "../types/siteConfig";
 
 export class LexicalHandler extends BaseHandler {
+  protected config: SiteConfig;
+  protected selectors: Record<string, string>;
+  private static instance: LexicalHandler | null = null;
+  private _isInitialized: boolean = false;
+  private triggerBuffer: string = "";
+  private isProcessing: boolean = false;
+
   constructor() {
     const lexicalCapabilities: Partial<EditorCapabilities> = {
       supportsClipboard: true,
@@ -20,6 +25,97 @@ export class LexicalHandler extends BaseHandler {
     };
 
     super(lexicalCapabilities);
+    this.config = getSiteConfig(window.location.hostname);
+    this.selectors = this.config.selectors;
+  }
+
+  public static getInstance(): LexicalHandler {
+    if (!LexicalHandler.instance) {
+      LexicalHandler.instance = new LexicalHandler();
+    }
+    return LexicalHandler.instance;
+  }
+
+  public initialize(): void {
+    if (this._isInitialized) {
+      console.log("[LoadFast] LexicalHandler already initialized");
+      return;
+    }
+
+    try {
+      console.log("[LoadFast] Initializing LexicalHandler...");
+      this.setupKeyboardListener();
+      this._isInitialized = true;
+      console.log("[LoadFast] LexicalHandler initialized successfully");
+    } catch (error) {
+      console.error("[LoadFast] Error initializing LexicalHandler:", error);
+      this._isInitialized = false;
+      throw error;
+    }
+  }
+
+  private setupKeyboardListener() {
+    console.log("[LoadFast] Setting up Lexical keyboard listener");
+
+    this.handleKeyDown = async (event: KeyboardEvent) => {
+      const activeElement = document.activeElement;
+
+      if (!this.isLexicalEditor(activeElement as HTMLElement)) {
+        return;
+      }
+
+      if (event.key.length === 1 || event.key === ".") {
+        this.triggerBuffer += event.key;
+        await this.checkTriggers(activeElement as HTMLElement);
+      }
+
+      if (
+        event.key === " " ||
+        event.key === "Enter" ||
+        this.triggerBuffer.length > 30
+      ) {
+        this.triggerBuffer = "";
+      }
+    };
+
+    document.addEventListener("keydown", this.handleKeyDown, true);
+  }
+
+  private isLexicalEditor(element: HTMLElement | null): boolean {
+    if (!element) return false;
+    return LexicalHandler.SELECTORS.EDITOR.some(
+      (selector) =>
+        element.matches(selector) || element.closest(selector) !== null
+    );
+  }
+
+  private async checkTriggers(element: HTMLElement): Promise<void> {
+    if (this.isProcessing) return;
+
+    try {
+      this.isProcessing = true;
+      const result = await chrome.storage.sync.get(["snippets"]);
+      const snippets = result.snippets || {};
+
+      if (!this.triggerBuffer || Object.keys(snippets).length === 0) return;
+
+      for (const [trigger, content] of Object.entries(snippets)) {
+        if (this.triggerBuffer.endsWith(trigger)) {
+          const insertResult = await this.insertText(
+            element,
+            content as string
+          );
+          if (insertResult.success) {
+            this.triggerBuffer = "";
+            return;
+          }
+        }
+      }
+    } catch (error) {
+      console.error("[LoadFast] Error in checkTriggers:", error);
+    } finally {
+      this.isProcessing = false;
+    }
   }
 
   async insertText(
@@ -27,18 +123,18 @@ export class LexicalHandler extends BaseHandler {
     text: string
   ): Promise<InsertionResult> {
     try {
-      // Find editor root with multiple possible selectors
-      const editorRoot =
-        element.closest('[contenteditable="true"][role="textbox"]') ||
-        element.closest('[data-lexical-editor="true"]') ||
-        element.closest(".notion-frame") ||
-        element;
+      // Use config delay values
+      const insertDelay = this.config.insertionDelay;
+      const eventDelay = this.config.eventDelay;
+
+      // Find editor root with configured selectors
+      const editorRoot = element.closest(this.selectors.editor) || element;
 
       if (!editorRoot) {
         return {
           success: false,
           method: "lexical",
-          error: new Error("No editor root"),
+          error: new Error("No editor root found"),
         };
       }
 
@@ -79,7 +175,11 @@ export class LexicalHandler extends BaseHandler {
       selection?.addRange(range);
 
       // Dispatch events that Lexical editors expect
-      await this.dispatchLexicalEvents(editorRoot as HTMLElement, text);
+      await this.dispatchLexicalEvents(
+        editorRoot as HTMLElement,
+        text,
+        eventDelay
+      );
 
       return { success: true, method: "lexical" };
     } catch (error) {
@@ -88,7 +188,11 @@ export class LexicalHandler extends BaseHandler {
     }
   }
 
-  private async dispatchLexicalEvents(element: HTMLElement, text: string) {
+  private async dispatchLexicalEvents(
+    element: HTMLElement,
+    text: string,
+    delay: number
+  ) {
     const events = [
       new InputEvent("beforeinput", {
         inputType: "insertText",
@@ -110,8 +214,8 @@ export class LexicalHandler extends BaseHandler {
 
     for (const event of events) {
       element.dispatchEvent(event);
-      // Small delay to ensure event processing
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      // Use configured delay
+      await new Promise((resolve) => setTimeout(resolve, delay));
     }
   }
 }

@@ -31,6 +31,7 @@ export class HandlerManager {
     // Register site-specific handlers with priorities
     this.registerHandler("reddit.com", RedditHandler, 3);
     this.registerHandler("docs.google.com", GoogleDocsHandler, 3);
+    this.registerHandler("facebook.com", LexicalHandler, 3);
 
     // Register editor-specific handlers with lower priority
     this.registerHandler("*", DraftHandler, 1);
@@ -133,6 +134,19 @@ export class HandlerManager {
           "[LoadFast] Failed to initialize GoogleDocsHandler:",
           error
         );
+        // Fall through to UniversalHandler
+      }
+    }
+
+    // Check if we're on Facebook
+    if (hostname.includes("facebook.com")) {
+      try {
+        console.log("[LoadFast] Initializing LexicalHandler for Facebook");
+        const handler = LexicalHandler.getInstance();
+        handler.initialize();
+        return handler;
+      } catch (error) {
+        console.error("[LoadFast] Failed to initialize LexicalHandler:", error);
         // Fall through to UniversalHandler
       }
     }
