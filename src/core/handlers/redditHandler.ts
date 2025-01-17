@@ -97,19 +97,7 @@ export class RedditHandler extends BaseHandler {
       return;
     }
 
-    try {
-      this.rateLimiter = new RateLimiter(5, 5000);
-      // Remove setupQueueProcessor call for now as it's causing issues
-      this.setupKeyboardListener();
-      this._isInitialized = true;
-      RedditHandler.instance = this;
-
-      console.log("[LoadFast] RedditHandler initialized successfully");
-    } catch (error) {
-      console.error("[LoadFast] Error initializing RedditHandler:", error);
-      this._isInitialized = false;
-      RedditHandler.instance = null;
-    }
+    this.initialize();
   }
 
   destroy() {
@@ -125,15 +113,16 @@ export class RedditHandler extends BaseHandler {
   private setupKeyboardListener() {
     console.log("[LoadFast] Setting up Reddit keyboard listener");
 
-    this.handleKeyDown = (event: KeyboardEvent) => {
+    this.handleKeyDown = async (event: KeyboardEvent) => {
       const now = Date.now();
       const activeElement = document.activeElement;
 
-      // Debug log for key events
+      // Enhanced debug logging
       console.log("[LoadFast] Keydown event:", {
         key: event.key,
         activeElement: activeElement?.tagName,
         isRedditEditor: this.isRedditEditor(activeElement as HTMLElement),
+        currentBuffer: this.triggerBuffer,
       });
 
       // Only process if we're in a Reddit editor
@@ -142,26 +131,35 @@ export class RedditHandler extends BaseHandler {
       }
 
       // Handle special characters and regular keys
-      if (event.key === "." || event.key.length === 1) {
+      if (event.key.length === 1 || event.key === ".") {
         this.triggerBuffer += event.key;
-        console.log("[LoadFast] Reddit buffer updated:", {
-          newChar: event.key,
-          currentBuffer: this.triggerBuffer,
-        });
+
+        // Add delay to allow for proper trigger checking
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        await this.checkTriggers(activeElement as HTMLElement);
       }
 
-      // Reset conditions
-      if (event.key === " " || event.key === "Enter") {
+      // Reset buffer on space, enter, or if buffer gets too long
+      if (
+        event.key === " " ||
+        event.key === "Enter" ||
+        this.triggerBuffer.length > 30
+      ) {
+        console.log("[LoadFast] Resetting buffer:", this.triggerBuffer);
         this.triggerBuffer = "";
       }
 
       this.lastKeyTime = now;
     };
 
-    document.addEventListener("keydown", this.handleKeyDown, true); // Use capture phase
+    // Add debug log to verify listener attachment
+    try {
+      document.addEventListener("keydown", this.handleKeyDown, true);
+      console.log("[LoadFast] Successfully attached keyboard listener");
+    } catch (error) {
+      console.error("[LoadFast] Failed to attach keyboard listener:", error);
+    }
   }
-
-  private handleKeyDown: (event: KeyboardEvent) => void;
 
   private async processNextInQueue() {
     if (this.isProcessing || this.insertionQueue.length === 0) return;
@@ -180,97 +178,117 @@ export class RedditHandler extends BaseHandler {
     element: HTMLElement,
     text: string
   ): Promise<InsertionResult> {
-    console.log("[LoadFast] Insert text called:", {
-      elementType: element.tagName,
-      text,
-      buffer: this.triggerBuffer,
-      initialized: this.isInitialized,
-    });
-
-    if (!this.isInitialized) {
-      console.error("[LoadFast] Handler not properly initialized!");
-      return {
-        success: false,
-        method: "reddit",
-        error: new Error("Handler not initialized"),
-      };
-    }
-
     try {
-      const win = window as any;
-      const lexicalEditor = win.__lexicalEditor || win.lexicalEditor;
-
-      console.log("[LoadFast] Editor detection:", {
-        hasLexicalEditor: !!lexicalEditor,
-        editorType: lexicalEditor ? "lexical" : "unknown",
-        elementIsEditable: element.isContentEditable,
+      console.log("[LoadFast] Insert text called:", {
+        elementType: element.tagName,
+        text,
+        buffer: this.triggerBuffer,
       });
 
-      if (lexicalEditor && typeof lexicalEditor.update === "function") {
-        return await this.insertWithLexical(lexicalEditor, element, text);
+      // Get the Lexical editor
+      const lexicalEditor = await this.findLexicalEditor(element);
+
+      if (lexicalEditor) {
+        return new Promise((resolve) => {
+          const oldBuffer = this.triggerBuffer;
+
+          lexicalEditor.update(() => {
+            try {
+              // Get root and selection
+              const root = lexicalEditor.getRootElement();
+              const selection = lexicalEditor.getSelection();
+
+              if (!selection) {
+                console.warn("[LoadFast] No selection in Lexical editor");
+                this.triggerBuffer = oldBuffer;
+                resolve({ success: false, method: "reddit-lexical" });
+                return;
+              }
+
+              // Create DOM parser for HTML content
+              const parser = new DOMParser();
+              const doc = parser.parseFromString(text, "text/html");
+
+              // Delete trigger text
+              if (this.triggerBuffer) {
+                const triggerLength = this.triggerBuffer.length;
+                selection.anchor.offset = Math.max(
+                  0,
+                  selection.anchor.offset - triggerLength
+                );
+                selection.focus.offset = selection.anchor.offset;
+                selection.insertText("");
+              }
+
+              // Insert the parsed HTML content
+              doc.body.childNodes.forEach((node) => {
+                if (node.nodeType === Node.ELEMENT_NODE) {
+                  const el = node as Element;
+                  if (el.tagName === "P") {
+                    const textNode = lexicalEditor.createTextNode(
+                      el.textContent || ""
+                    );
+                    selection.insertNodes([textNode]);
+                  }
+                }
+              });
+
+              this.triggerBuffer = "";
+              resolve({ success: true, method: "reddit-lexical" });
+            } catch (error) {
+              console.error("[LoadFast] Lexical insertion error:", error);
+              this.triggerBuffer = oldBuffer;
+              resolve({
+                success: false,
+                method: "reddit-lexical",
+                error: error as Error,
+              });
+            }
+          });
+        });
       }
 
-      return await this.tryDirectInsertion(element, text);
+      // Fallback to direct insertion
+      return this.tryDirectInsertion(element, text);
     } catch (error) {
       console.error("[LoadFast] Insertion failed:", error);
       return { success: false, method: "reddit", error: error as Error };
     }
   }
 
-  private async insertWithLexical(
-    lexicalEditor: any,
-    element: HTMLElement,
-    text: string
-  ): Promise<InsertionResult> {
-    return new Promise((resolve) => {
-      console.log("[LoadFast] Starting Lexical insertion");
+  // Helper method to find Lexical editor
+  private async findLexicalEditor(element: HTMLElement): Promise<any> {
+    try {
+      // Try to get editor directly from element
+      if (element.hasAttribute("data-lexical-editor")) {
+        return (element as any)._lexicalEditor;
+      }
 
-      // Add a small delay before starting the operation
-      setTimeout(() => {
-        lexicalEditor.update(() => {
-          const selection = lexicalEditor.getSelection();
-          if (!selection) {
-            console.warn("[LoadFast] No selection in Lexical editor");
-            resolve({ success: false, method: "reddit-lexical" });
-            return;
+      // Try to get from React fiber
+      const fiberKey = Object.keys(element).find(
+        (key) =>
+          key.startsWith("__reactFiber$") ||
+          key.startsWith("__reactInternalInstance$")
+      );
+
+      if (fiberKey) {
+        let fiber = (element as any)[fiberKey];
+        while (fiber) {
+          if (fiber.stateNode?._lexicalEditor) {
+            return fiber.stateNode._lexicalEditor;
           }
-
-          try {
-            // Calculate positions
-            const triggerLength = this.triggerBuffer.length;
-            const currentOffset = selection.anchor.offset;
-
-            // First, just delete the trigger text
-            selection.anchor.offset = Math.max(
-              0,
-              currentOffset - triggerLength
-            );
-            selection.focus.offset = currentOffset;
-            selection.insertText("");
-
-            // Force a small delay between delete and insert
-            setTimeout(() => {
-              lexicalEditor.update(() => {
-                // Now insert the new text
-                selection.insertText(text);
-                selection.anchor.offset = selection.anchor.offset + text.length;
-                selection.focus.offset = selection.anchor.offset;
-
-                this.triggerBuffer = "";
-                resolve({ success: true, method: "reddit-lexical" });
-              });
-            }, 50);
-          } catch (error) {
-            console.error("[LoadFast] Lexical insertion error:", error);
-            resolve({
-              success: false,
-              method: "reddit-lexical",
-              error: error as Error,
-            });
+          if (fiber.memoizedProps?.editor?._lexicalEditor) {
+            return fiber.memoizedProps.editor._lexicalEditor;
           }
-        });
-      }, 50);
-    });
+          fiber = fiber.return;
+        }
+      }
+
+      return null;
+    } catch (error) {
+      console.error("[LoadFast] Error finding Lexical editor:", error);
+      return null;
+    }
   }
 
   private async dispatchEnhancedRedditEvents(
@@ -357,57 +375,106 @@ export class RedditHandler extends BaseHandler {
     text: string
   ): Promise<InsertionResult> {
     try {
-      const editor = this.getRedditEditor(element);
-      if (!editor) {
-        console.log("[LoadFast] No Reddit editor found");
-        return { success: false, method: "reddit-direct" };
-      }
+      console.log("[LoadFast] Attempting direct insertion");
+      const oldBuffer = this.triggerBuffer;
 
-      if (editor.setCommentText) {
-        const currentText = editor.getCommentText?.() || "";
-        const selection = window.getSelection();
-        const range = selection?.getRangeAt(0);
-
-        if (range) {
-          const start = this.getTextOffset(
-            editor._input || range.startContainer,
-            range.startOffset
-          );
-          const end = this.getTextOffset(
-            editor._input || range.endContainer,
-            range.endOffset
-          );
-
-          // Delete trigger text and insert new text
-          const triggerLength = this.triggerBuffer.length;
-          const newText =
-            currentText.slice(0, start - triggerLength) +
-            text +
-            currentText.slice(end);
-          await editor.setCommentText(newText);
-          this.triggerBuffer = ""; // Clear the buffer
-
-          // Dispatch events
-          await this.dispatchEnhancedRedditEvents(element, text);
-          return { success: true, method: "reddit-direct" };
+      if (this.triggerBuffer) {
+        const selection = document.getSelection();
+        if (!selection) {
+          throw new Error("No valid selection");
         }
+
+        // Get the current cursor position
+        const range = selection.getRangeAt(0);
+        const textNode = range.startContainer;
+        const endOffset = range.startOffset;
+        const startOffset = endOffset - this.triggerBuffer.length;
+
+        // Set the selection to cover exactly the trigger text
+        selection.setBaseAndExtent(textNode, startOffset, textNode, endOffset);
+
+        // Force a small delay to ensure selection is set
+        await new Promise((resolve) => setTimeout(resolve, 10));
+
+        // Delete the selected text
+        document.execCommand("delete", false);
+
+        // Force a small delay after deletion
+        await new Promise((resolve) => setTimeout(resolve, 10));
+
+        // Collapse selection to insertion point
+        selection.collapseToEnd();
       }
 
-      if (editor.insertText) {
-        await editor.insertText(text);
-        await this.dispatchEnhancedRedditEvents(element, text);
-        return { success: true, method: "reddit-direct" };
-      }
-
-      return { success: false, method: "reddit-direct" };
+      // Insert the new text
+      document.execCommand("insertText", false, text);
+      this.triggerBuffer = "";
+      return { success: true, method: "reddit-direct-execCommand" };
     } catch (error) {
       console.error("[LoadFast] Direct insertion failed:", error);
-      return {
-        success: false,
-        method: "reddit-direct",
-        error: error instanceof Error ? error : new Error("Unknown error"),
-      };
+      this.triggerBuffer = oldBuffer;
+      return { success: false, method: "reddit-direct", error: error as Error };
     }
+  }
+
+  private async getRedditNativeEditor(element: HTMLElement): Promise<any> {
+    // Try different ways to get the editor instance
+    const win = window as any;
+
+    // Method 1: Check window.__reddit
+    if (win.__reddit?.editor) {
+      return win.__reddit.editor;
+    }
+
+    // Method 2: Check for React fiber
+    const fiberKey = Object.keys(element).find(
+      (key) =>
+        key.startsWith("__reactFiber$") ||
+        key.startsWith("__reactInternalInstance$")
+    );
+
+    if (fiberKey) {
+      let fiber = (element as any)[fiberKey];
+      while (fiber) {
+        // Check for editor in component props or state
+        if (fiber.memoizedProps?.editor) {
+          return fiber.memoizedProps.editor;
+        }
+        if (fiber.stateNode?._lexicalEditor) {
+          return fiber.stateNode._lexicalEditor;
+        }
+        if (fiber.return) {
+          fiber = fiber.return;
+        } else {
+          break;
+        }
+      }
+    }
+
+    // Method 3: Look for editor in parent components
+    let current = element;
+    while (current && current !== document.body) {
+      const editorInstance =
+        (current as any)._lexicalEditor ||
+        (current as any).editor ||
+        (current as any).__lexicalEditor;
+      if (editorInstance) {
+        return editorInstance;
+      }
+      current = current.parentElement!;
+    }
+
+    // Method 4: Create basic editor interface
+    return {
+      getContent: () => element.textContent || "",
+      setContent: (content: string) => {
+        if (element instanceof HTMLTextAreaElement) {
+          element.value = content;
+        } else {
+          element.textContent = content;
+        }
+      },
+    };
   }
 
   private getTextOffset(element: HTMLElement | Text, offset: number): number {
@@ -566,9 +633,28 @@ export class RedditHandler extends BaseHandler {
 
   private isRedditEditor(element: HTMLElement | null): boolean {
     if (!element) return false;
-    return RedditHandler.SELECTORS.COMMENT_TEXTAREA.some((selector) =>
+
+    // Debug the element we're checking
+    console.log("[LoadFast] Checking editor element:", {
+      tagName: element.tagName,
+      className: element.className,
+      role: element.getAttribute("role"),
+      contentEditable: element.contentEditable,
+      matches: RedditHandler.SELECTORS.COMMENT_TEXTAREA.map((selector) => ({
+        selector,
+        matches: element.matches(selector),
+      })),
+    });
+
+    const isEditor = RedditHandler.SELECTORS.COMMENT_TEXTAREA.some((selector) =>
       element.matches(selector)
     );
+
+    if (isEditor) {
+      console.log("[LoadFast] Found Reddit editor:", element);
+    }
+
+    return isEditor;
   }
 
   public static getInstance(): RedditHandler {
@@ -576,5 +662,110 @@ export class RedditHandler extends BaseHandler {
       RedditHandler.instance = new RedditHandler();
     }
     return RedditHandler.instance;
+  }
+
+  private async checkTriggers(element: HTMLElement): Promise<void> {
+    if (this.isProcessing) {
+      console.log("[LoadFast] Skipping trigger check - already processing");
+      return;
+    }
+
+    try {
+      this.isProcessing = true;
+      console.log("[LoadFast] Starting trigger check");
+
+      const result = await chrome.storage.sync.get(["snippets"]);
+      const snippets = result.snippets || {};
+
+      console.log("[LoadFast] Current state:", {
+        buffer: this.triggerBuffer,
+        availableTriggers: Object.keys(snippets),
+        element: {
+          tagName: element.tagName,
+          className: element.className,
+          isEditor: this.isRedditEditor(element),
+        },
+      });
+
+      if (!this.triggerBuffer) {
+        console.log("[LoadFast] No trigger buffer");
+        return;
+      }
+
+      if (Object.keys(snippets).length === 0) {
+        console.log("[LoadFast] No snippets available");
+        return;
+      }
+
+      for (const [trigger, content] of Object.entries(snippets)) {
+        if (this.triggerBuffer.endsWith(trigger)) {
+          console.log("[LoadFast] Found matching trigger:", {
+            trigger,
+            content,
+            currentBuffer: this.triggerBuffer,
+          });
+
+          const insertResult = await this.insertText(
+            element,
+            content as string
+          );
+          console.log("[LoadFast] Insertion result:", insertResult);
+
+          if (insertResult.success) {
+            this.triggerBuffer = "";
+            return;
+          }
+        }
+      }
+    } catch (error) {
+      console.error("[LoadFast] Error in checkTriggers:", error);
+    } finally {
+      this.isProcessing = false;
+    }
+  }
+
+  public initialize(): void {
+    if (this._isInitialized) {
+      console.log("[LoadFast] RedditHandler already initialized");
+      return;
+    }
+
+    try {
+      console.log("[LoadFast] Initializing RedditHandler...");
+
+      // Test storage access first
+      if (!chrome?.storage?.sync) {
+        throw new Error("Chrome storage API not available");
+      }
+
+      // Verify snippets exist
+      chrome.storage.sync.get(["snippets"]).then((result) => {
+        const snippets = result.snippets || {};
+        const snippetCount = Object.keys(snippets).length;
+        console.log("[LoadFast] Available snippets:", {
+          count: snippetCount,
+          triggers: Object.keys(snippets),
+        });
+        if (snippetCount === 0) {
+          console.warn("[LoadFast] No snippets found in storage");
+        }
+      });
+
+      // Initialize rate limiter
+      this.rateLimiter = new RateLimiter(5, 5000);
+
+      // Setup keyboard listener
+      this.setupKeyboardListener();
+
+      this._isInitialized = true;
+      RedditHandler.instance = this;
+
+      console.log("[LoadFast] RedditHandler initialized successfully");
+    } catch (error) {
+      console.error("[LoadFast] Error initializing RedditHandler:", error);
+      this._isInitialized = false;
+      RedditHandler.instance = null;
+      throw error;
+    }
   }
 }

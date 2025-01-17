@@ -98,7 +98,25 @@ export class HandlerManager {
     if (hostname.includes("reddit.com")) {
       try {
         console.log("[LoadFast] Initializing RedditHandler");
-        return RedditHandler.getInstance();
+        const handler = RedditHandler.getInstance();
+
+        // Ensure the handler is properly initialized
+        if (!handler.isInitialized) {
+          console.warn(
+            "[LoadFast] RedditHandler not initialized, initializing now..."
+          );
+          // Add any necessary initialization logic here
+          handler.initialize(); // Make sure this method exists in RedditHandler
+        }
+
+        // Verify the handler is working
+        console.log("[LoadFast] RedditHandler status:", {
+          initialized: handler.isInitialized,
+          hasKeyboardListener: !!handler.handleKeyDown,
+          triggerBuffer: handler.triggerBuffer,
+        });
+
+        return handler;
       } catch (error) {
         console.error("[LoadFast] Failed to initialize RedditHandler:", error);
         // Fall through to UniversalHandler
