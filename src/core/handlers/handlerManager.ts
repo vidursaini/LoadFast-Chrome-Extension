@@ -2,8 +2,6 @@ import { BaseHandler } from "./baseHandler";
 import { RedditHandler } from "./redditHandler";
 import { GoogleDocsHandler } from "./googleDocsHandler";
 import { UniversalHandler } from "./universalHandler";
-import { ChatGPTHandler } from "./chatGPTHandler";
-import { ClaudeHandler } from "./claudeHandler";
 import { DraftHandler } from "./draftHandler";
 import { LexicalHandler } from "./lexicalHandler";
 import { ProseMirrorHandler } from "./prosemirrorHandler";
@@ -33,8 +31,6 @@ export class HandlerManager {
     // Register site-specific handlers with priorities
     this.registerHandler("reddit.com", RedditHandler, 3);
     this.registerHandler("docs.google.com", GoogleDocsHandler, 3);
-    this.registerHandler("chat.openai.com", ChatGPTHandler, 2);
-    this.registerHandler("claude.ai", ClaudeHandler, 2);
 
     // Register editor-specific handlers with lower priority
     this.registerHandler("*", DraftHandler, 1);
@@ -91,7 +87,7 @@ export class HandlerManager {
     const HandlerClass = this.findBestMatchingHandler(url);
     const hostname = this.extractHostname(url);
 
-    console.log("[LoadFast] Getting handler for:", hostname); // Debug log
+    console.log("[LoadFast] Getting handler for:", hostname);
 
     // Special handling for Google Docs
     if (hostname.includes("docs.google.com")) {
@@ -103,7 +99,7 @@ export class HandlerManager {
     if (HandlerClass === this.universalHandler) {
       console.log("[LoadFast] Initializing UniversalHandler");
       const handler = UniversalHandler.getInstance();
-      handler.initialize(); // Make sure we call initialize
+      handler.initialize();
       return handler;
     }
 
