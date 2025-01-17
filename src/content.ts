@@ -25,6 +25,9 @@ export class ContentScript {
 
     // Initialize handler based on current URL
     this.initializeHandler();
+
+    // Add this line to debug handlers after initialization
+    this.handlerManager.debugHandlers();
   }
 
   private initializeHandler(): void {

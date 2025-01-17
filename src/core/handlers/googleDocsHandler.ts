@@ -1,6 +1,7 @@
 import { BaseHandler } from "./baseHandler";
 
 export class GoogleDocsHandler extends BaseHandler {
+  public static readonly handlerName = "GoogleDocsHandler";
   private static instance: GoogleDocsHandler | null = null;
   private buffer: string = "";
   private isProcessing: boolean = false;

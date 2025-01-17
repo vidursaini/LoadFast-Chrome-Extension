@@ -45,11 +45,19 @@ export class UniversalHandler extends BaseHandler {
   }
 
   public initialize(): void {
-    if (!this.isSpecialSite()) {
+    const hostname = window.location.hostname.toLowerCase();
+
+    // Only initialize for non-special sites (not Reddit or Google Docs)
+    if (
+      !hostname.includes("reddit.com") &&
+      !hostname.includes("docs.google.com")
+    ) {
+      console.log("[LoadFast] Initializing UniversalHandler for:", hostname);
       this.setupListeners();
     } else {
       console.log(
-        "[LoadFast] Not initializing UniversalHandler on special site"
+        "[LoadFast] Not initializing UniversalHandler on special site:",
+        hostname
       );
     }
   }
@@ -294,9 +302,9 @@ export class UniversalHandler extends BaseHandler {
   }
 
   private isSpecialSite(): boolean {
-    const hostname = window.location.hostname;
+    const hostname = window.location.hostname.toLowerCase();
     return (
-      hostname.includes("reddit.com") || hostname.includes("docs.google.com")
+      hostname.includes("docs.google.com") || hostname.includes("reddit.com")
     );
   }
 

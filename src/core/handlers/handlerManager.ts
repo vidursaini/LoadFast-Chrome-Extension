@@ -56,18 +56,26 @@ export class HandlerManager {
     return HandlerManager.instance;
   }
 
+  private createHandlerKey(urlPattern: string, handlerName: string): string {
+    return `${urlPattern}:${handlerName}`;
+  }
+
   public registerHandler(
     urlPattern: string,
     handler: new (capabilities: Partial<EditorCapabilities>) => BaseHandler,
     priority: number = 1
   ): void {
-    this.handlers.set(handler.name, {
+    const handlerName = (handler as any).handlerName || handler.name;
+    const key = this.createHandlerKey(urlPattern, handlerName);
+
+    this.handlers.set(key, {
       handler,
       priority,
       pattern: this.createPattern(urlPattern),
     });
+
     console.log(
-      `[LoadFast] Registered ${handler.name} for ${urlPattern} with priority ${priority}`
+      `[LoadFast] Registered ${handlerName} for ${urlPattern} with priority ${priority}`
     );
   }
 
@@ -77,46 +85,52 @@ export class HandlerManager {
   }
 
   private createPattern(pattern: string): RegExp {
-    return new RegExp(
-      `^${pattern.replace(/\./g, "\\.").replace(/\*/g, ".*")}$`,
-      "i"
-    );
+    // Add optional www. prefix and escape dots
+    const escapedPattern = pattern.replace(/\./g, "\\.").replace(/\*/g, ".*");
+    return new RegExp(`^(?:www\\.)?${escapedPattern}$`, "i");
   }
 
   public getHandler(url: string): BaseHandler {
-    const HandlerClass = this.findBestMatchingHandler(url);
     const hostname = this.extractHostname(url);
-
     console.log("[LoadFast] Getting handler for:", hostname);
 
-    // Special handling for Google Docs
+    // Check if we're on reddit.com
+    if (hostname.includes("reddit.com")) {
+      try {
+        console.log("[LoadFast] Initializing RedditHandler");
+        return RedditHandler.getInstance();
+      } catch (error) {
+        console.error("[LoadFast] Failed to initialize RedditHandler:", error);
+        // Fall through to UniversalHandler
+      }
+    }
+
+    // Check if we're on Google Docs
     if (hostname.includes("docs.google.com")) {
-      console.log("[LoadFast] Initializing Google Docs handler");
-      return GoogleDocsHandler.getInstance();
+      try {
+        console.log("[LoadFast] Initializing GoogleDocsHandler");
+        return GoogleDocsHandler.getInstance();
+      } catch (error) {
+        console.error(
+          "[LoadFast] Failed to initialize GoogleDocsHandler:",
+          error
+        );
+        // Fall through to UniversalHandler
+      }
     }
 
-    // For UniversalHandler
-    if (HandlerClass === this.universalHandler) {
-      console.log("[LoadFast] Initializing UniversalHandler");
-      const handler = UniversalHandler.getInstance();
-      handler.initialize();
-      return handler;
-    }
-
-    // For other handlers
-    return new HandlerClass({
-      supportsClipboard: true,
-      supportsDirectInsertion: true,
-      supportsKeyboardEvents: true,
-      supportsComposition: true,
-      requiresFocus: true,
-      requiresDelay: HandlerClass.name === "GoogleDocsHandler",
-    });
+    // For all other sites, use UniversalHandler
+    console.log(
+      "[LoadFast] Initializing UniversalHandler for non-special site"
+    );
+    const handler = UniversalHandler.getInstance();
+    handler.initialize();
+    return handler;
   }
 
   private extractHostname(url: string): string {
     try {
-      return new URL(url).hostname;
+      return new URL(url).hostname.toLowerCase();
     } catch {
       return url.toLowerCase();
     }
@@ -129,20 +143,29 @@ export class HandlerManager {
     let bestMatch: HandlerRegistration | null = null;
     let bestPriority = -1;
 
-    // First check for exact domain matches
-    for (const registration of this.handlers.values()) {
+    // Check all handlers
+    for (const [key, registration] of this.handlers.entries()) {
+      // Debug log to help track matching process
+      console.log("[LoadFast] Checking handler:", {
+        key,
+        pattern: registration.pattern,
+        priority: registration.priority,
+        matches: registration.pattern.test(hostname),
+      });
+
       if (
         registration.pattern.test(hostname) &&
-        registration.priority > bestPriority &&
-        !registration.pattern.toString().includes(".*")
+        registration.priority > bestPriority
       ) {
-        // Don't match wildcard patterns first
         bestMatch = registration;
         bestPriority = registration.priority;
+        console.log("[LoadFast] Found better match:", {
+          handler: registration.handler.name,
+          priority: registration.priority,
+        });
       }
     }
 
-    // If no exact match, then use UniversalHandler
     if (!bestMatch) {
       console.log(
         "[LoadFast] No specific handler found, using UniversalHandler"
@@ -150,7 +173,22 @@ export class HandlerManager {
       return this.universalHandler;
     }
 
-    console.log("[LoadFast] Selected handler:", bestMatch.handler.name);
+    console.log("[LoadFast] Selected handler:", {
+      name: bestMatch.handler.name,
+      priority: bestMatch.priority,
+    });
     return bestMatch.handler;
+  }
+
+  public debugHandlers(): void {
+    console.log("[LoadFast] Registered Handlers:");
+    this.handlers.forEach((registration, key) => {
+      console.log({
+        key,
+        handler: registration.handler.name,
+        pattern: registration.pattern.toString(),
+        priority: registration.priority,
+      });
+    });
   }
 }

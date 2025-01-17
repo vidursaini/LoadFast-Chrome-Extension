@@ -31,6 +31,7 @@ class RateLimiter {
 }
 
 export class RedditHandler extends BaseHandler {
+  public static readonly handlerName = "RedditHandler";
   private static instance: RedditHandler | null = null;
   private lastInsertTime: number = 0;
   private insertionQueue: Array<() => Promise<void>> = [];
@@ -74,7 +75,6 @@ export class RedditHandler extends BaseHandler {
   }
 
   constructor() {
-    // Super must be called before any other initialization
     const redditCapabilities = {
       supportsClipboard: true,
       supportsDirectInsertion: true,
@@ -89,41 +89,22 @@ export class RedditHandler extends BaseHandler {
 
     super(redditCapabilities);
 
-    // Return existing instance if available
-    if (RedditHandler.instance) {
-      console.log("[LoadFast] Returning existing RedditHandler instance");
-      return RedditHandler.instance;
-    }
-
-    // Ensure we're on Reddit before initializing
+    // Move hostname check to the top
     if (!window.location.hostname.includes("reddit.com")) {
       console.warn(
         "[LoadFast] Not on Reddit, skipping RedditHandler initialization"
       );
-      return this;
+      return;
     }
-
-    console.log("[LoadFast] Creating new RedditHandler instance");
-
-    // Set instance first
-    RedditHandler.instance = this;
 
     try {
       this.rateLimiter = new RateLimiter(5, 5000);
-      this.setupQueueProcessor();
+      // Remove setupQueueProcessor call for now as it's causing issues
       this.setupKeyboardListener();
       this._isInitialized = true;
+      RedditHandler.instance = this;
 
       console.log("[LoadFast] RedditHandler initialized successfully");
-
-      // Verify initialization
-      window.addEventListener("load", () => {
-        console.log("[LoadFast] Window loaded, RedditHandler status:", {
-          isInitialized: this._isInitialized,
-          hasInstance: !!RedditHandler.instance,
-          triggerBuffer: this.triggerBuffer,
-        });
-      });
     } catch (error) {
       console.error("[LoadFast] Error initializing RedditHandler:", error);
       this._isInitialized = false;
@@ -589,6 +570,11 @@ export class RedditHandler extends BaseHandler {
       element.matches(selector)
     );
   }
-}
 
-export default RedditHandler;
+  public static getInstance(): RedditHandler {
+    if (!RedditHandler.instance) {
+      RedditHandler.instance = new RedditHandler();
+    }
+    return RedditHandler.instance;
+  }
+}
