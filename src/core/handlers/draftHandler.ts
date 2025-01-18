@@ -28,6 +28,22 @@ export class DraftHandler extends BaseHandler {
     this.selectors = this.config.selectors;
   }
 
+  public initialize(): boolean {
+    try {
+      // Basic initialization check
+      if (!this.config || !this.selectors) {
+        return false;
+      }
+      return true;
+    } catch (error) {
+      console.error(
+        "[LoadFast] Failed to initialize ProseMirrorHandler:",
+        error
+      );
+      return false;
+    }
+  }
+
   async insertText(
     element: HTMLElement,
     text: string

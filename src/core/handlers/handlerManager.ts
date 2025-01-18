@@ -122,18 +122,26 @@ export class HandlerManager {
     console.log(`[LoadFast] Selected handler: ${BestHandler.name}`);
 
     try {
-      // Create handler instance
-      const handler =
-        BestHandler === UniversalHandler
-          ? UniversalHandler.getInstance()
-          : new BestHandler();
+      // Create handler instance with proper type checking
+      let handler: BaseHandler;
+
+      if (BestHandler === UniversalHandler) {
+        handler = UniversalHandler.getInstance();
+      } else {
+        // Verify the handler has a proper constructor and initialize method
+        if (typeof BestHandler.prototype.initialize !== "function") {
+          console.warn(
+            `[LoadFast] Handler ${BestHandler.name} missing initialize method, falling back to UniversalHandler`
+          );
+          return UniversalHandler.getInstance();
+        }
+        handler = new BestHandler();
+      }
 
       // For RedditHandler specifically
-      if (BestHandler === RedditHandler) {
-        if (handler.isInitialized) {
-          console.log("[LoadFast] Using already initialized RedditHandler");
-          return handler;
-        }
+      if (BestHandler === RedditHandler && handler.isInitialized) {
+        console.log("[LoadFast] Using already initialized RedditHandler");
+        return handler;
       }
 
       // Initialize handler

@@ -1,6 +1,7 @@
 import { BaseHandler, InsertionResult } from "./baseHandler";
 import { EditorCapabilities } from "../detection/capabilities";
-import { getSiteConfig } from "../utils/siteConfig";
+import { getSiteConfig } from "../../config/siteConfig";
+import { SiteConfig } from "../../config/siteConfig";
 
 export class TipTapHandler extends BaseHandler {
   protected config: SiteConfig;
@@ -24,6 +25,22 @@ export class TipTapHandler extends BaseHandler {
     super(tiptapCapabilities);
     this.config = getSiteConfig(window.location.hostname);
     this.selectors = this.config.selectors;
+  }
+
+  public initialize(): boolean {
+    try {
+      // Basic initialization check
+      if (!this.config || !this.selectors) {
+        return false;
+      }
+      return true;
+    } catch (error) {
+      console.error(
+        "[LoadFast] Failed to initialize ProseMirrorHandler:",
+        error
+      );
+      return false;
+    }
   }
 
   async insertText(
