@@ -26,6 +26,24 @@ export class UniversalHandler extends BaseHandler {
     this.selectors = this.config.selectors;
   }
 
+  public initialize(): boolean {
+    if (this._isInitialized) {
+      console.log("[LoadFast] UniversalHandler already initialized");
+      return true;
+    }
+
+    try {
+      console.log("[LoadFast] Initializing UniversalHandler...");
+      this._isInitialized = true;
+      console.log("[LoadFast] UniversalHandler initialized successfully");
+      return true;
+    } catch (error) {
+      console.error("[LoadFast] Error initializing UniversalHandler:", error);
+      this._isInitialized = false;
+      return false;
+    }
+  }
+
   async insertText(
     element: HTMLElement,
     text: string

@@ -1,7 +1,7 @@
 import { BaseHandler, InsertionResult } from "./baseHandler";
 import { EditorCapabilities } from "../types/editorCapabilities";
-import { getSiteConfig } from "../utils/siteConfig";
-import { SiteConfig } from "../types/siteConfig";
+import { getSiteConfig } from "../../config/siteConfig";
+import { SiteConfig } from "../../config/siteConfig";
 
 interface RedditEditor {
   _input?: HTMLTextAreaElement;
@@ -98,15 +98,53 @@ export class RedditHandler extends BaseHandler {
     this.config = getSiteConfig(window.location.hostname);
     this.selectors = this.config.selectors;
 
-    // Existing hostname check
+    // Only proceed if we're on Reddit
     if (!window.location.hostname.includes("reddit.com")) {
       console.warn(
         "[LoadFast] Not on Reddit, skipping RedditHandler initialization"
       );
+      this._isInitialized = false;
       return;
     }
 
-    this.initialize();
+    // Set instance and initialize
+    RedditHandler.instance = this;
+
+    // Initialize synchronously to prevent race conditions
+    this.initializeSync();
+  }
+
+  private initializeSync(): void {
+    if (this._isInitialized) {
+      console.log("[LoadFast] RedditHandler already initialized");
+      return;
+    }
+
+    try {
+      console.log("[LoadFast] Initializing RedditHandler...");
+
+      // Verify required conditions
+      if (!chrome?.storage?.sync) {
+        throw new Error("Chrome storage API not available");
+      }
+
+      // Initialize components
+      this.rateLimiter = new RateLimiter(5, 5000);
+      this.setupKeyboardListener();
+
+      this._isInitialized = true;
+      console.log("[LoadFast] RedditHandler initialization complete");
+    } catch (error) {
+      console.error("[LoadFast] Error initializing RedditHandler:", error);
+      this._isInitialized = false;
+      RedditHandler.instance = null;
+      throw error;
+    }
+  }
+
+  public initialize(): boolean {
+    // This is called by HandlerManager - return the initialization state
+    return this._isInitialized;
   }
 
   destroy() {
@@ -386,25 +424,54 @@ export class RedditHandler extends BaseHandler {
     text: string
   ): Promise<InsertionResult> {
     try {
-      const insertDelay = this.config.insertionDelay || 10;
+      console.log("[LoadFast] Starting tryDirectInsertion", {
+        hasBuffer: !!this.triggerBuffer,
+        bufferContent: this.triggerBuffer,
+        textToInsert: text,
+      });
 
-      console.log("[LoadFast] Attempting direct insertion");
       const oldBuffer = this.triggerBuffer;
 
-      if (this.triggerBuffer) {
-        const selection = document.getSelection();
-        if (!selection) {
-          throw new Error("No valid selection");
-        }
+      // Get selection
+      const selection = window.getSelection();
+      if (!selection) {
+        console.error("[LoadFast] No selection found");
+        throw new Error("No valid selection");
+      }
 
-        // Get the current cursor position
-        const range = selection.getRangeAt(0);
+      // Get the current cursor position
+      const range = selection.getRangeAt(0);
+      if (!range) {
+        console.error("[LoadFast] No range found");
+        throw new Error("No valid range");
+      }
+
+      console.log("[LoadFast] Initial range state", {
+        startOffset: range.startOffset,
+        endOffset: range.endOffset,
+        hasBuffer: !!this.triggerBuffer,
+        bufferLength: this.triggerBuffer.length,
+      });
+
+      // Delete trigger text if it exists
+      if (this.triggerBuffer) {
+        console.log("[LoadFast] TRIGGER DELETION BLOCK REACHED");
+
+        // Get the text node and positions
         const textNode = range.startContainer;
+        const endPos = range.startOffset;
+        const startPos = endPos - this.triggerBuffer.length;
         const endOffset = range.startOffset;
         const startOffset = endOffset - this.triggerBuffer.length;
 
         // Set the selection to cover exactly the trigger text
         selection.setBaseAndExtent(textNode, startOffset, textNode, endOffset);
+
+        console.log("[LoadFast] Selection before delete", {
+          anchorOffset: selection.anchorOffset,
+          focusOffset: selection.focusOffset,
+          selectedText: selection.toString(),
+        });
 
         // Force a small delay to ensure selection is set
         await new Promise((resolve) => setTimeout(resolve, 10));
@@ -422,6 +489,8 @@ export class RedditHandler extends BaseHandler {
       // Insert the new text
       document.execCommand("insertText", false, text);
       this.triggerBuffer = "";
+
+      console.log("[LoadFast] Insertion complete");
       return { success: true, method: "reddit-direct-execCommand" };
     } catch (error) {
       console.error("[LoadFast] Direct insertion failed:", error);
@@ -673,26 +742,11 @@ export class RedditHandler extends BaseHandler {
       const result = await chrome.storage.sync.get(["snippets"]);
       const snippets = result.snippets || {};
 
-      console.log("[LoadFast] Current state:", {
-        buffer: this.triggerBuffer,
-        availableTriggers: Object.keys(snippets),
-        element: {
-          tagName: element.tagName,
-          className: element.className,
-          isEditor: this.isRedditEditor(element),
-        },
-      });
-
-      if (!this.triggerBuffer) {
-        console.log("[LoadFast] No trigger buffer");
+      if (!this.triggerBuffer || Object.keys(snippets).length === 0) {
         return;
       }
 
-      if (Object.keys(snippets).length === 0) {
-        console.log("[LoadFast] No snippets available");
-        return;
-      }
-
+      let matched = false;
       for (const [trigger, content] of Object.entries(snippets)) {
         if (this.triggerBuffer.endsWith(trigger)) {
           console.log("[LoadFast] Found matching trigger:", {
@@ -708,60 +762,20 @@ export class RedditHandler extends BaseHandler {
           console.log("[LoadFast] Insertion result:", insertResult);
 
           if (insertResult.success) {
-            this.triggerBuffer = "";
-            return;
+            matched = true;
+            this.triggerBuffer = ""; // Clear buffer only on success
+            break; // Exit after first successful match
           }
         }
+      }
+
+      if (!matched) {
+        console.log("[LoadFast] No matching trigger found");
       }
     } catch (error) {
       console.error("[LoadFast] Error in checkTriggers:", error);
     } finally {
       this.isProcessing = false;
-    }
-  }
-
-  public initialize(): void {
-    if (this._isInitialized) {
-      console.log("[LoadFast] RedditHandler already initialized");
-      return;
-    }
-
-    try {
-      console.log("[LoadFast] Initializing RedditHandler...");
-
-      // Test storage access first
-      if (!chrome?.storage?.sync) {
-        throw new Error("Chrome storage API not available");
-      }
-
-      // Verify snippets exist
-      chrome.storage.sync.get(["snippets"]).then((result) => {
-        const snippets = result.snippets || {};
-        const snippetCount = Object.keys(snippets).length;
-        console.log("[LoadFast] Available snippets:", {
-          count: snippetCount,
-          triggers: Object.keys(snippets),
-        });
-        if (snippetCount === 0) {
-          console.warn("[LoadFast] No snippets found in storage");
-        }
-      });
-
-      // Initialize rate limiter
-      this.rateLimiter = new RateLimiter(5, 5000);
-
-      // Setup keyboard listener
-      this.setupKeyboardListener();
-
-      this._isInitialized = true;
-      RedditHandler.instance = this;
-
-      console.log("[LoadFast] RedditHandler initialized successfully");
-    } catch (error) {
-      console.error("[LoadFast] Error initializing RedditHandler:", error);
-      this._isInitialized = false;
-      RedditHandler.instance = null;
-      throw error;
     }
   }
 }

@@ -1,17 +1,34 @@
 import { BaseHandler, InsertionResult } from "./baseHandler";
 import { EditorCapabilities } from "../types/editorCapabilities";
-import { getSiteConfig } from "../utils/siteConfig";
-import { SiteConfig } from "../types/siteConfig";
+import { getSiteConfig } from "../../config/siteConfig";
+import { SiteConfig } from "../../config/siteConfig";
 
 export class LexicalHandler extends BaseHandler {
   protected config: SiteConfig;
-  protected selectors: Record<string, string>;
+  protected selectors: string[];
   private static instance: LexicalHandler | null = null;
   private _isInitialized: boolean = false;
   private triggerBuffer: string = "";
   private isProcessing: boolean = false;
+  private handleKeyDown: ((event: KeyboardEvent) => void) | null = null;
+  private lastDeletion: number | null = null;
+  private readonly deletionTimeout = 100; // ms
 
-  constructor() {
+  public static readonly SELECTORS = {
+    EDITOR: [
+      'div[contenteditable="true"][role="textbox"]',
+      'div[data-lexical-editor="true"]',
+      'div[contenteditable="true"].notranslate',
+      'div[contenteditable="true"].xdj266r',
+      'div[contenteditable="true"].x1lliihq',
+      // Facebook-specific selectors
+      'div[role="textbox"][contenteditable="true"]',
+      'div[aria-label="What\'s on your mind?"]',
+      'div[aria-label="Write a comment"]',
+    ],
+  };
+
+  private constructor() {
     const lexicalCapabilities: Partial<EditorCapabilities> = {
       supportsClipboard: true,
       supportsDirectInsertion: true,
@@ -19,14 +36,14 @@ export class LexicalHandler extends BaseHandler {
       supportsComposition: true,
       requiresFocus: true,
       requiresDelay: false,
-      customEvents: ["input", "change", "lexical-update"],
-      preventDefaultEvents: ["keydown", "paste"],
+      customEvents: ["input", "change"],
+      preventDefaultEvents: ["keydown"],
       hasCustomPaste: true,
     };
 
     super(lexicalCapabilities);
     this.config = getSiteConfig(window.location.hostname);
-    this.selectors = this.config.selectors;
+    this.selectors = LexicalHandler.SELECTORS.EDITOR;
   }
 
   public static getInstance(): LexicalHandler {
@@ -36,57 +53,117 @@ export class LexicalHandler extends BaseHandler {
     return LexicalHandler.instance;
   }
 
-  public initialize(): void {
+  public initialize(): boolean {
     if (this._isInitialized) {
       console.log("[LoadFast] LexicalHandler already initialized");
-      return;
+      return true;
     }
 
     try {
-      console.log("[LoadFast] Initializing LexicalHandler...");
+      const hostname = window.location.hostname.toLowerCase();
+      if (
+        !hostname.includes("facebook.com") &&
+        !hostname.includes("messenger.com")
+      ) {
+        console.log(
+          "[LoadFast] Not on Facebook/Messenger, skipping LexicalHandler"
+        );
+        return false;
+      }
+
+      console.log("[LoadFast] Initializing LexicalHandler for Facebook...");
+
+      // Setup keyboard listener first
       this.setupKeyboardListener();
-      this._isInitialized = true;
-      console.log("[LoadFast] LexicalHandler initialized successfully");
+
+      // Initial check first
+      const editors = document.querySelectorAll(this.selectors.join(", "));
+      if (editors.length > 0) {
+        console.log("[LoadFast] Found Lexical editors:", editors.length);
+        this._isInitialized = true;
+        return true;
+      }
+
+      // Only set up observer if no editors found initially
+      const observer = new MutationObserver((mutations, obs) => {
+        const editors = document.querySelectorAll(this.selectors.join(", "));
+        if (editors.length > 0) {
+          console.log("[LoadFast] Found Lexical editors:", editors.length);
+          this._isInitialized = true;
+          obs.disconnect();
+        }
+      });
+
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+      });
+
+      return this._isInitialized;
     } catch (error) {
       console.error("[LoadFast] Error initializing LexicalHandler:", error);
       this._isInitialized = false;
-      throw error;
+      return false;
     }
   }
 
+  // clean up method
+  public cleanup(): void {
+    if (this.handleKeyDown) {
+      document.removeEventListener("keydown", this.handleKeyDown, true);
+      this.handleKeyDown = null;
+    }
+    this._isInitialized = false;
+    this.triggerBuffer = "";
+    this.isProcessing = false;
+    this.lastDeletion = null;
+  }
+
   private setupKeyboardListener() {
-    console.log("[LoadFast] Setting up Lexical keyboard listener");
+    // Remove any existing listener first
+    this.cleanup();
 
     this.handleKeyDown = async (event: KeyboardEvent) => {
       const activeElement = document.activeElement;
-
-      if (!this.isLexicalEditor(activeElement as HTMLElement)) {
-        return;
-      }
+      if (!this.isLexicalEditor(activeElement as HTMLElement)) return;
 
       if (event.key.length === 1 || event.key === ".") {
         this.triggerBuffer += event.key;
+        console.log("[LoadFast] Buffer updated:", this.triggerBuffer);
         await this.checkTriggers(activeElement as HTMLElement);
-      }
-
-      if (
+      } else if (event.key === "Backspace" || event.key === "Delete") {
+        // Remove last character from buffer on deletion
+        this.triggerBuffer = this.triggerBuffer.slice(0, -1);
+        console.log(
+          "[LoadFast] Buffer updated after deletion:",
+          this.triggerBuffer
+        );
+      } else if (
         event.key === " " ||
         event.key === "Enter" ||
         this.triggerBuffer.length > 30
       ) {
         this.triggerBuffer = "";
+        console.log("[LoadFast] Buffer cleared");
       }
     };
 
     document.addEventListener("keydown", this.handleKeyDown, true);
+    console.log("[LoadFast] Set up Lexical keyboard listener");
   }
 
   private isLexicalEditor(element: HTMLElement | null): boolean {
     if (!element) return false;
-    return LexicalHandler.SELECTORS.EDITOR.some(
-      (selector) =>
-        element.matches(selector) || element.closest(selector) !== null
-    );
+    const isMatch = element.matches(this.selectors.join(","));
+
+    if (isMatch) {
+      console.log("[LoadFast] Found Lexical editor (direct match):", {
+        element: element.tagName,
+        class: element.className,
+        role: element.getAttribute("role"),
+      });
+    }
+    return isMatch;
   }
 
   private async checkTriggers(element: HTMLElement): Promise<void> {
@@ -97,17 +174,52 @@ export class LexicalHandler extends BaseHandler {
       const result = await chrome.storage.sync.get(["snippets"]);
       const snippets = result.snippets || {};
 
-      if (!this.triggerBuffer || Object.keys(snippets).length === 0) return;
-
       for (const [trigger, content] of Object.entries(snippets)) {
         if (this.triggerBuffer.endsWith(trigger)) {
-          const insertResult = await this.insertText(
-            element,
-            content as string
-          );
-          if (insertResult.success) {
-            this.triggerBuffer = "";
+          console.log("[LoadFast] Trigger matched:", trigger);
+
+          try {
+            // First, simulate backspace events to delete the trigger
+            for (let i = 0; i < trigger.length; i++) {
+              const backspaceEvent = new KeyboardEvent("keydown", {
+                key: "Backspace",
+                code: "Backspace",
+                keyCode: 8,
+                which: 8,
+                bubbles: true,
+                cancelable: true,
+              });
+              element.dispatchEvent(backspaceEvent);
+              // Small delay between backspaces
+              await new Promise((resolve) => setTimeout(resolve, 5));
+            }
+
+            // Wait a bit after deletion
+            await new Promise((resolve) => setTimeout(resolve, 20));
+
+            // Insert the content character by character
+            for (const char of content) {
+              const inputEvent = new InputEvent("beforeinput", {
+                inputType: "insertText",
+                data: char,
+                bubbles: true,
+                cancelable: true,
+              });
+              element.dispatchEvent(inputEvent);
+
+              document.execCommand("insertText", false, char);
+
+              // Small delay between characters
+              await new Promise((resolve) => setTimeout(resolve, 5));
+            }
+
+            console.log("[LoadFast] Text insertion completed");
+            this.triggerBuffer = ""; // Clear buffer after successful insertion
             return;
+          } catch (error) {
+            console.error("[LoadFast] Error during text manipulation:", error);
+            // Don't clear buffer if we failed
+            continue;
           }
         }
       }
@@ -118,104 +230,97 @@ export class LexicalHandler extends BaseHandler {
     }
   }
 
-  async insertText(
+  private isRecentlyDeleted(): boolean {
+    if (!this.lastDeletion) return false;
+    return Date.now() - this.lastDeletion < this.deletionTimeout;
+  }
+
+  private async safeDelete(
     element: HTMLElement,
-    text: string
-  ): Promise<InsertionResult> {
+    triggerWord: string
+  ): Promise<boolean> {
+    if (this.isRecentlyDeleted()) return false;
+
+    const selection = window.getSelection();
+    if (!selection || !selection.rangeCount) return false;
+
+    const range = selection.getRangeAt(0);
+    const content = element.textContent || "";
+    const cursorPosition = range.startOffset;
+
+    // Verify trigger word exists before deletion
+    const textBeforeCursor = content.substring(0, cursorPosition);
+    if (!textBeforeCursor.endsWith(triggerWord)) return false;
+
     try {
-      // Use config delay values
-      const insertDelay = this.config.insertionDelay;
-      const eventDelay = this.config.eventDelay;
-
-      // Find editor root with configured selectors
-      const editorRoot = element.closest(this.selectors.editor) || element;
-
-      if (!editorRoot) {
-        return {
-          success: false,
-          method: "lexical",
-          error: new Error("No editor root found"),
-        };
-      }
-
-      // Focus the editor
-      (editorRoot as HTMLElement).focus();
-
-      // Get selection and range
-      const selection = window.getSelection();
-      const range = selection?.getRangeAt(0);
-      if (!range) {
-        return {
-          success: false,
-          method: "lexical",
-          error: new Error("No range"),
-        };
-      }
-
-      // Store cursor position and trigger info
-      const currentText = range.startContainer.textContent || "";
-      const cursorPos = range.startOffset;
-      const triggerChar = currentText[cursorPos - 1];
-
-      // Delete trigger character if present
-      if (triggerChar && [".", "/", "!", "@"].includes(triggerChar)) {
-        range.setStart(range.startContainer, cursorPos - 1);
-        range.setEnd(range.startContainer, cursorPos);
-        range.deleteContents();
-      }
-
-      // Insert new text
-      const textNode = document.createTextNode(text);
-      range.insertNode(textNode);
-
-      // Move cursor to end
-      range.setStartAfter(textNode);
-      range.setEndAfter(textNode);
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-
-      // Dispatch events that Lexical editors expect
-      await this.dispatchLexicalEvents(
-        editorRoot as HTMLElement,
-        text,
-        eventDelay
+      // Create deletion range
+      const deleteRange = document.createRange();
+      deleteRange.setStart(
+        range.startContainer,
+        cursorPosition - triggerWord.length
       );
+      deleteRange.setEnd(range.startContainer, cursorPosition);
 
-      return { success: true, method: "lexical" };
+      // Store original content for recovery
+      const originalContent = element.textContent;
+
+      // Perform deletion
+      deleteRange.deleteContents();
+
+      // Small delay to let Facebook's editor update
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      // Verify deletion was successful
+      const newContent = element.textContent;
+      if (
+        newContent &&
+        originalContent &&
+        newContent.length !== originalContent.length - triggerWord.length
+      ) {
+        // Deletion verification failed
+        element.textContent = originalContent;
+        return false;
+      }
+
+      this.lastDeletion = Date.now();
+      return true;
     } catch (error) {
-      console.error("Lexical insertion failed:", error);
-      return { success: false, method: "lexical", error: error as Error };
+      console.error("[LoadFast] Deletion failed:", error);
+      return false;
     }
   }
 
-  private async dispatchLexicalEvents(
+  private dispatchLexicalEvents(
     element: HTMLElement,
     text: string,
     delay: number
-  ) {
-    const events = [
-      new InputEvent("beforeinput", {
-        inputType: "insertText",
-        data: text,
-        bubbles: true,
-        cancelable: true,
-        composed: true,
-      }),
-      new Event("compositionstart", { bubbles: true }),
-      new Event("compositionend", { bubbles: true }),
-      new InputEvent("input", {
-        inputType: "insertText",
-        data: text,
-        bubbles: true,
-        cancelable: true,
-        composed: true,
-      }),
-    ];
+  ): Promise<void> {
+    return new Promise(async (resolve) => {
+      const events = [
+        new InputEvent("beforeinput", {
+          inputType: "insertText",
+          data: text,
+          bubbles: true,
+          cancelable: true,
+        }),
+        new InputEvent("input", {
+          inputType: "insertText",
+          data: text,
+          bubbles: true,
+          cancelable: true,
+        }),
+        new Event("change", { bubbles: true }),
+        new CustomEvent("lexical-update", {
+          bubbles: true,
+          detail: { type: "insertText", text, source: "user" },
+        }),
+      ];
 
-    for (const event of events) {
-      element.dispatchEvent(event);
-      // Use configured delay
-      await new Promise((resolve) => setTimeout(resolve, delay));
-    }
+      for (const event of events) {
+        element.dispatchEvent(event);
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      }
+      resolve();
+    });
   }
 }
