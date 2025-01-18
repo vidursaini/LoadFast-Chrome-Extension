@@ -5,18 +5,10 @@ import {
 import { ClipboardManager } from "../../worker/clipboard/manager";
 import { ClipboardFallback } from "../../worker/clipboard/fallback";
 import { getSiteConfig, SiteConfig } from "../config/siteConfig";
-
-export interface InsertionResult {
-  success: boolean;
-  method: string;
-  error?: Error;
-  details?: {
-    // Added for better error tracking
-    stage?: string;
-    timestamp?: number;
-    attemptedMethods?: string[];
-  };
-}
+import {
+  InsertOptions,
+  InsertionResult,
+} from "../formatting/types/FormattingTypes";
 
 export abstract class BaseHandler {
   protected config: SiteConfig;
@@ -42,7 +34,8 @@ export abstract class BaseHandler {
 
   abstract insertText(
     element: HTMLElement,
-    text: string
+    text: string,
+    options?: InsertOptions
   ): Promise<InsertionResult>;
 
   protected async waitForElement(element: HTMLElement): Promise<void> {
@@ -78,7 +71,8 @@ export abstract class BaseHandler {
 
   protected async useClipboardStrategy(
     element: HTMLElement,
-    text: string
+    text: string,
+    options?: InsertOptions
   ): Promise<InsertionResult> {
     if (!this.capabilities.supportsClipboard) {
       return {
@@ -99,9 +93,14 @@ export abstract class BaseHandler {
       const originalClipboard =
         await this.clipboardManager.getClipboardContent();
 
+      // Set content type based on format option
+      const contentType =
+        options?.format === "html" ? "text/html" : "text/plain";
+
       // Try native clipboard API
       const clipboardSuccess = await this.clipboardManager.setClipboardContent({
         text,
+        type: contentType,
       });
       attemptedMethods.push("native-clipboard");
 
@@ -193,7 +192,8 @@ export abstract class BaseHandler {
 
   protected async useDirectInsertion(
     element: HTMLElement,
-    text: string
+    text: string,
+    options?: InsertOptions
   ): Promise<InsertionResult> {
     if (!this.capabilities.supportsDirectInsertion) {
       return {
@@ -247,15 +247,19 @@ export abstract class BaseHandler {
         }
 
         const range = selection.getRangeAt(0);
-        const textNode = document.createTextNode(text);
 
-        // Execute all operations in a single transaction
-        range.deleteContents();
-        range.insertNode(textNode);
-        range.setStartAfter(textNode);
-        range.setEndAfter(textNode);
-        selection.removeAllRanges();
-        selection.addRange(range);
+        // Handle HTML content if format is specified
+        if (options?.format === "html") {
+          const temp = document.createElement("div");
+          temp.innerHTML = text;
+
+          range.deleteContents();
+          range.insertNode(temp.firstChild || document.createTextNode(text));
+        } else {
+          const textNode = document.createTextNode(text);
+          range.deleteContents();
+          range.insertNode(textNode);
+        }
 
         // Dispatch events
         const events = [

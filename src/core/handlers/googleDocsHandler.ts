@@ -1,4 +1,5 @@
 import { BaseHandler } from "./baseHandler";
+import { InsertOptions } from "../formatting/types/FormattingTypes";
 
 export class GoogleDocsHandler extends BaseHandler {
   public static readonly handlerName = "GoogleDocsHandler";
@@ -461,7 +462,8 @@ export class GoogleDocsHandler extends BaseHandler {
 
   async insertText(
     element: HTMLElement,
-    text: string
+    text: string,
+    options: InsertOptions = { format: "plainText" }
   ): Promise<InsertionResult> {
     try {
       console.log("[LoadFast] Attempting to insert text");
