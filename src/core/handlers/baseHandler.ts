@@ -9,11 +9,12 @@ import {
   InsertOptions,
   InsertionResult,
 } from "../formatting/types/FormattingTypes";
+import { ClipboardData } from "../../worker/clipboard/manager";
 
 export abstract class BaseHandler {
   protected config: SiteConfig;
   protected selectors: Record<string, string>;
-  protected capabilities: Required<EditorCapabilities>;
+  protected capabilities: EditorCapabilities;
   protected clipboardManager: ClipboardManager;
   protected clipboardFallback: ClipboardFallback;
   private readonly DEFAULT_FOCUS_DELAY = 10;
@@ -24,6 +25,7 @@ export abstract class BaseHandler {
     this.capabilities = {
       ...DEFAULT_CAPABILITIES,
       ...capabilities,
+      preventDefaultEvents: capabilities.preventDefaultEvents || [],
     };
     this.config = getSiteConfig(window.location.hostname);
     this.selectors = this.config.selectors;
@@ -64,9 +66,36 @@ export abstract class BaseHandler {
           setTimeout(resolve, this.DEFAULT_OPERATION_DELAY)
         );
       }
-    } catch (error) {
-      throw new Error(`Element preparation failed: ${error.message}`);
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error ? error.message : "Unknown error occurred";
+      throw new Error(`Element preparation failed: ${message}`);
     }
+  }
+
+  protected async convertToNativeFormat(
+    text: string,
+    options?: InsertOptions
+  ): Promise<string> {
+    if (!options?.format || options.format !== "html") {
+      return text;
+    }
+
+    // Create a temporary div to parse HTML
+    const tempDiv = document.createElement("div");
+    tempDiv.innerHTML = text;
+
+    // If editor has its own HTML handling, return as is
+    if (this.capabilities.supportsHTML) {
+      return text;
+    }
+
+    // Convert to editor's native format if needed
+    if (this.capabilities.nativeFormat === "plaintext") {
+      return tempDiv.textContent || text;
+    }
+
+    return text;
   }
 
   protected async useClipboardStrategy(
@@ -93,15 +122,23 @@ export abstract class BaseHandler {
       const originalClipboard =
         await this.clipboardManager.getClipboardContent();
 
-      // Set content type based on format option
+      // Set content type and prepare data
       const contentType =
         options?.format === "html" ? "text/html" : "text/plain";
+      const clipboardData: ClipboardData = {
+        text: options?.format === "html" ? text.replace(/<[^>]+>/g, "") : text,
+        type: contentType,
+      };
+
+      // If HTML format, add HTML content
+      if (options?.format === "html") {
+        clipboardData.html = text;
+      }
 
       // Try native clipboard API
-      const clipboardSuccess = await this.clipboardManager.setClipboardContent({
-        text,
-        type: contentType,
-      });
+      const clipboardSuccess = await this.clipboardManager.setClipboardContent(
+        clipboardData
+      );
       attemptedMethods.push("native-clipboard");
 
       if (clipboardSuccess) {
@@ -130,7 +167,15 @@ export abstract class BaseHandler {
           });
 
           if (clipboardEvent.clipboardData) {
-            clipboardEvent.clipboardData.setData("text/plain", text);
+            if (options?.format === "html") {
+              clipboardEvent.clipboardData.setData("text/html", text);
+              clipboardEvent.clipboardData.setData(
+                "text/plain",
+                text.replace(/<[^>]+>/g, "")
+              );
+            } else {
+              clipboardEvent.clipboardData.setData("text/plain", text);
+            }
             attemptedMethods.push("clipboard-event");
 
             const eventSuccess = element.dispatchEvent(clipboardEvent);
@@ -150,7 +195,8 @@ export abstract class BaseHandler {
       // Try fallback mechanism
       attemptedMethods.push("clipboard-fallback");
       const fallbackSuccess = await this.clipboardFallback.copyToClipboard({
-        text,
+        text: options?.format === "html" ? text : text.replace(/<[^>]+>/g, ""),
+        html: options?.format === "html" ? text : undefined,
       });
 
       if (fallbackSuccess) {

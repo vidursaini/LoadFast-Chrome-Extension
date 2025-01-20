@@ -30,10 +30,39 @@ export class RichTextFormatter {
     const targetFormat = options.targetFormat || sourceFormat;
 
     try {
-      // First convert HTML tags to rich text format
-      const richTextContent = this.convertHTMLToRichText(content);
+      // Special handling for Google Docs
+      if (window.location.hostname === "docs.google.com") {
+        // Preserve existing plain text behavior
+        if (targetFormat === "plainText") {
+          return {
+            content: this.toPlainText(content),
+            format: "plainText",
+            metadata: {
+              originalFormat: sourceFormat,
+              formatVersion: "1.0",
+              timestamp: Date.now(),
+            },
+          };
+        }
 
+        // For HTML in Google Docs, use native HTML
+        if (targetFormat === "html") {
+          return {
+            content: content, // Keep original HTML
+            format: "html",
+            metadata: {
+              originalFormat: sourceFormat,
+              formatVersion: "1.0",
+              timestamp: Date.now(),
+            },
+          };
+        }
+      }
+
+      // Regular formatting for other cases
+      const richTextContent = this.convertHTMLToRichText(content);
       const handler = this.handlers.get(targetFormat);
+
       if (!handler) {
         throw new Error(`No handler found for format: ${targetFormat}`);
       }
@@ -50,7 +79,11 @@ export class RichTextFormatter {
         },
       };
     } catch (error) {
-      if (options.fallbackToPlainText) {
+      // Always fallback to plain text for Google Docs on error
+      if (
+        window.location.hostname === "docs.google.com" ||
+        options.fallbackToPlainText
+      ) {
         return {
           content: this.toPlainText(content),
           format: "plainText",
@@ -65,57 +98,45 @@ export class RichTextFormatter {
     }
   }
 
-  private convertHTMLToRichText(content: string): string {
-    // Convert HTML tags to their rich text equivalents
-    let richText = content;
-
-    // Bold
-    richText = richText.replace(/<strong>(.*?)<\/strong>/g, "**$1**");
-    richText = richText.replace(/<b>(.*?)<\/b>/g, "**$1**");
-
-    // Italic
-    richText = richText.replace(/<em>(.*?)<\/em>/g, "*$1*");
-    richText = richText.replace(/<i>(.*?)<\/i>/g, "*$1*");
-
-    // Underline
-    richText = richText.replace(/<u>(.*?)<\/u>/g, "__$1__");
-
-    // Lists
-    richText = richText.replace(/<ul>(.*?)<\/ul>/gs, (match, content) => {
-      return content.replace(/<li>(.*?)<\/li>/g, "• $1").trim();
-    });
-
-    richText = richText.replace(/<ol>(.*?)<\/ol>/gs, (match, content) => {
-      let index = 1;
-      return content.replace(/<li>(.*?)<\/li>/g, () => `${index++}. $1`).trim();
-    });
-
-    // Line breaks
-    richText = richText.replace(/<br\s*\/?>/g, "\n");
-    richText = richText.replace(/<\/p>\s*<p>/g, "\n\n");
-
-    // Clean up any remaining HTML tags
-    richText = richText.replace(/<[^>]+>/g, "");
-
-    return richText;
-  }
-
   private detectFormat(content: string): FormatType {
-    if (content.startsWith("{") && content.includes('"type":"root"')) {
-      return "lexical";
-    }
-    if (/<[^>]+>/g.test(content)) {
+    // Check if content is HTML by looking for HTML tags
+    if (/<[a-z][\s\S]*>/i.test(content)) {
       return "html";
     }
-    if (/[*_~`]/.test(content)) {
+
+    // Check if content is Markdown
+    if (/[*_#\[\]`]/.test(content)) {
       return "markdown";
     }
+
     return "plainText";
   }
 
   private toPlainText(content: string): string {
-    // Strip all formatting
-    return content.replace(/[*_~`#>]/g, "").trim();
+    // Remove HTML tags but preserve line breaks
+    return content
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/p>|<\/div>/gi, "\n")
+      .replace(/<[^>]+>/g, "")
+      .replace(/\n\s*\n/g, "\n")
+      .trim();
+  }
+
+  private convertHTMLToRichText(content: string): string {
+    // If content is already HTML and we're in Google Docs, preserve it
+    if (
+      window.location.hostname === "docs.google.com" &&
+      this.detectFormat(content) === "html"
+    ) {
+      return content;
+    }
+
+    // Otherwise, convert to rich text format
+    return content
+      .replace(/\n/g, "<br>")
+      .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
+      .replace(/\*(.*?)\*/g, "<em>$1</em>")
+      .replace(/__(.*?)__/g, "<u>$1</u>");
   }
 
   // Helper method for real-time formatting

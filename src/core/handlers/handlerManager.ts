@@ -14,10 +14,11 @@ import { RichTextFormatter } from "../formatting/types/RichTextFormatter";
 import { FormatType, InsertOptions } from "../formatting/types/FormattingTypes";
 
 interface HandlerRegistration {
-  handler: new (capabilities: Partial<EditorCapabilities>) => BaseHandler;
+  handler: typeof BaseHandler;
   priority: number;
   pattern: RegExp;
   supportedFormats?: FormatType[];
+  getInstance?: () => BaseHandler;
 }
 
 export class HandlerManager {
@@ -33,19 +34,28 @@ export class HandlerManager {
 
   private initializeHandlers(): void {
     // Register site-specific handlers with priorities and supported formats
-    this.registerHandler("facebook.com", LexicalHandler, 5, [
-      "lexical",
-      "html",
-    ]);
-    this.registerHandler("messenger.com", LexicalHandler, 5, [
-      "lexical",
-      "html",
-    ]);
+    this.registerHandler(
+      "facebook.com",
+      LexicalHandler,
+      5,
+      ["lexical", "html"],
+      LexicalHandler.getInstance
+    );
+    this.registerHandler(
+      "messenger.com",
+      LexicalHandler,
+      5,
+      ["lexical", "html"],
+      LexicalHandler.getInstance
+    );
     this.registerHandler("reddit.com", RedditHandler, 3, ["markdown", "html"]);
-    this.registerHandler("docs.google.com", GoogleDocsHandler, 3, [
-      "html",
-      "plainText",
-    ]);
+    this.registerHandler(
+      "docs.google.com",
+      GoogleDocsHandler,
+      3,
+      ["html", "plainText"],
+      GoogleDocsHandler.getInstance
+    );
 
     // Register editor-specific handlers with lower priority
     this.registerHandler("*", DraftHandler, 1, ["html", "plainText"]);
@@ -76,18 +86,20 @@ export class HandlerManager {
 
   public registerHandler(
     urlPattern: string,
-    handler: new (capabilities: Partial<EditorCapabilities>) => BaseHandler,
+    handler: typeof BaseHandler,
     priority: number = 1,
-    supportedFormats: FormatType[] = ["plainText"]
+    supportedFormats: FormatType[] = ["plainText"],
+    getInstance?: () => BaseHandler
   ): void {
     const handlerName = handler.name;
     const key = this.createHandlerKey(urlPattern, handlerName);
 
     this.handlers.set(key, {
-      handler: handler,
+      handler,
       priority,
       pattern: this.createPattern(urlPattern),
       supportedFormats,
+      getInstance,
     });
 
     console.log(
@@ -111,6 +123,18 @@ export class HandlerManager {
   public getHandler(url: string): BaseHandler {
     const hostname = this.extractHostname(url);
     console.log("[LoadFast] Getting handler for:", hostname);
+
+    // For Google Docs, always use GoogleDocsHandler
+    if (hostname === "docs.google.com") {
+      console.log("[LoadFast] Initializing GoogleDocsHandler");
+      const handler = GoogleDocsHandler.getInstance();
+      const initialized = handler.initialize();
+      if (initialized) {
+        console.log("[LoadFast] Successfully initialized GoogleDocsHandler");
+        return handler;
+      }
+      console.warn("[LoadFast] GoogleDocsHandler initialization failed");
+    }
 
     // For Facebook domains, keep existing Facebook/Messenger logic
     if (
@@ -155,12 +179,6 @@ export class HandlerManager {
         handler = new BestHandler();
       }
 
-      // For RedditHandler specifically
-      if (BestHandler === RedditHandler && handler.isInitialized) {
-        console.log("[LoadFast] Using already initialized RedditHandler");
-        return handler;
-      }
-
       // Initialize handler
       const initialized = handler.initialize();
 
@@ -201,6 +219,12 @@ export class HandlerManager {
     let bestMatch: HandlerRegistration | null = null;
     let bestPriority = -1;
 
+    // Special case for Google Docs
+    if (hostname === "docs.google.com") {
+      console.log("[LoadFast] Google Docs detected, using GoogleDocsHandler");
+      return GoogleDocsHandler;
+    }
+
     for (const [key, registration] of this.handlers.entries()) {
       if (
         registration.pattern.test(hostname) &&
@@ -232,37 +256,63 @@ export class HandlerManager {
     text: string,
     options: InsertOptions = { format: "plainText" }
   ): Promise<boolean> {
-    const handler = this.getHandler(url);
-    const registration = this.findBestMatchingHandlerRegistration(url);
-
     try {
-      // Check if handler supports the requested format
-      if (registration?.supportedFormats?.includes(options.format)) {
-        // Format the text according to the requested format
-        const formattedContent = await this.formatter.format(text, options);
-
-        // Insert the formatted content
-        const result = await handler.insertText(
-          element,
-          formattedContent.content,
-          options
-        );
-
-        return result.success;
-      } else {
-        // Fall back to plain text if format not supported
-        console.log(
-          `[LoadFast] Format ${options.format} not supported by handler, falling back to plainText`
-        );
-        const plainTextResult = await handler.insertText(element, text, {
-          ...options,
-          format: "plainText",
-        });
-
-        return plainTextResult.success;
+      const registration = this.findBestMatchingHandlerRegistration(url);
+      if (!registration) {
+        console.error("[LoadFast] No handler found for URL:", url);
+        return false;
       }
+
+      // Get handler instance
+      let handler: BaseHandler;
+      if (registration.getInstance) {
+        handler = registration.getInstance();
+      } else {
+        handler = new (registration.handler as new (
+          capabilities: Partial<EditorCapabilities>
+        ) => BaseHandler)({});
+      }
+
+      // Determine the best format to use
+      const supportedFormats = registration.supportedFormats || ["plainText"];
+      let targetFormat = options.format;
+
+      // If the target format isn't supported, try to convert
+      if (!supportedFormats.includes(targetFormat)) {
+        if (supportedFormats.includes("html") && targetFormat === "plainText") {
+          targetFormat = "html";
+          // Convert plain text to HTML with preserved formatting
+          text = text
+            .split("\n")
+            .map((line) => `<p>${line}</p>`)
+            .join("");
+        } else if (supportedFormats.includes("html")) {
+          targetFormat = "html";
+        } else {
+          targetFormat = supportedFormats[0];
+        }
+      }
+
+      // Format the content using RichTextFormatter
+      const formattedContent = await this.formatter.format(text, {
+        targetFormat,
+        preserveFormatting: true,
+        ...options,
+      });
+
+      // Insert the formatted content
+      const result = await handler.insertText(
+        element,
+        formattedContent.content,
+        {
+          ...options,
+          format: formattedContent.format,
+        }
+      );
+
+      return result.success;
     } catch (error) {
-      console.error("[LoadFast] Error inserting formatted text:", error);
+      console.error("[LoadFast] Error in insertFormattedText:", error);
       return false;
     }
   }

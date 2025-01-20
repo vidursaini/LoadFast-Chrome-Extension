@@ -3,6 +3,7 @@ export interface ClipboardData {
   html?: string;
   rtf?: string;
   metadata?: Record<string, any>;
+  type?: string;
 }
 
 export class ClipboardManager {
@@ -70,10 +71,9 @@ export class ClipboardManager {
 
   async setClipboardContent(data: ClipboardData): Promise<boolean> {
     try {
-      await this.saveCurrentClipboard();
-
+      const contentType = data.type || "text/plain";
       const clipboardItem = new ClipboardItem({
-        "text/plain": new Blob([data.text], { type: "text/plain" }),
+        [contentType]: new Blob([data.text], { type: contentType }),
         ...(data.html && {
           "text/html": new Blob([data.html], { type: "text/html" }),
         }),
@@ -85,7 +85,7 @@ export class ClipboardManager {
       await navigator.clipboard.write([clipboardItem]);
       return true;
     } catch (error) {
-      // Fallback to text-only
+      // Fallback to older API
       try {
         await navigator.clipboard.writeText(data.text);
         return true;
@@ -128,6 +128,30 @@ export class ClipboardManager {
       }
     }
     return undefined;
+  }
+
+  async getClipboardContent(): Promise<ClipboardData> {
+    try {
+      const items = await navigator.clipboard.read();
+      const textContent = await this.getTextFromClipboard(items);
+      const htmlContent = await this.getHtmlFromClipboard(items);
+      const rtfContent = await this.getRtfFromClipboard(items);
+
+      return {
+        text: textContent,
+        html: htmlContent,
+        rtf: rtfContent,
+      };
+    } catch (error) {
+      // Fallback to older API
+      try {
+        const text = await navigator.clipboard.readText();
+        return { text };
+      } catch (fallbackError) {
+        console.error("Failed to get clipboard content:", error);
+        return { text: "" };
+      }
+    }
   }
 
   cleanup(): void {

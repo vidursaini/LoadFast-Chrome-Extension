@@ -8,6 +8,8 @@ export interface EditorCapabilities {
   customEvents: string[];
   preventDefaultEvents?: string[];
   hasCustomPaste?: boolean;
+  supportsHTML?: boolean;
+  nativeFormat?: "html" | "plaintext" | "markdown" | "richtext";
 }
 
 export interface EditorFeatures {
@@ -34,6 +36,8 @@ export const DEFAULT_CAPABILITIES: EditorCapabilities = {
   customEvents: ["input", "change"],
   preventDefaultEvents: [],
   hasCustomPaste: false,
+  supportsHTML: false,
+  nativeFormat: "plaintext",
 };
 
 export const DEFAULT_FEATURES: EditorFeatures = {

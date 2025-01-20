@@ -1,5 +1,8 @@
 import { BaseHandler } from "./baseHandler";
-import { InsertOptions } from "../formatting/types/FormattingTypes";
+import {
+  InsertOptions,
+  InsertionResult,
+} from "../formatting/types/FormattingTypes";
 
 export class GoogleDocsHandler extends BaseHandler {
   public static readonly handlerName = "GoogleDocsHandler";
@@ -7,7 +10,7 @@ export class GoogleDocsHandler extends BaseHandler {
   private buffer: string = "";
   private isProcessing: boolean = false;
   private boundHandleKeydown: (event: KeyboardEvent) => void;
-  private boundHandleInput: (event: InputEvent) => void;
+  private boundHandleInput: (event: Event) => void;
   private isInitialized: boolean = false;
   private activeFrame: HTMLIFrameElement | null = null;
 
@@ -25,25 +28,40 @@ export class GoogleDocsHandler extends BaseHandler {
     this.buffer = "";
     this.isProcessing = false;
     this.boundHandleKeydown = this.handleKeydown.bind(this);
-    this.boundHandleInput = this.handleInput.bind(this);
+    this.boundHandleInput = ((event: Event) => {
+      if (event instanceof InputEvent) {
+        this.handleInput(event);
+      }
+    }).bind(this);
     this.isInitialized = false;
     this.activeFrame = null;
 
-    this.setupListeners();
     console.log("[LoadFast] Google Docs handler initialized");
+  }
 
-    // Set up message listener
-    chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-      if (message.type === "LOADFAST_INSERT_TEXT") {
-        void this.insertText(message.text, message.triggerLength).then(
-          (success) => {
-            console.log("[LoadFast] Insertion result:", success);
-            sendResponse({ success });
-          }
-        );
-        return true;
-      }
-    });
+  public initialize(): boolean {
+    if (this.isInitialized) {
+      console.log("[LoadFast] Google Docs handler already initialized");
+      return true;
+    }
+
+    try {
+      console.log("[LoadFast] Setting up Google Docs handler");
+      this.setupListeners();
+      this.isInitialized = true;
+      console.log("[LoadFast] Google Docs handler setup complete");
+      return true;
+    } catch (error) {
+      console.error(
+        "[LoadFast] Failed to initialize Google Docs handler:",
+        error
+      );
+      return false;
+    }
+  }
+
+  public get isInitializedState(): boolean {
+    return this.isInitialized;
   }
 
   public static getInstance(): GoogleDocsHandler {
@@ -139,6 +157,20 @@ export class GoogleDocsHandler extends BaseHandler {
       childList: true,
       subtree: true,
       attributes: false,
+    });
+
+    // Set up message listener
+    chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+      if (message.type === "LOADFAST_INSERT_TEXT") {
+        console.log("[LoadFast] Received insert text message:", message);
+        void this.insertText(message.text, message.triggerLength).then(
+          (success) => {
+            console.log("[LoadFast] Insertion result:", success);
+            sendResponse({ success });
+          }
+        );
+        return true;
+      }
     });
 
     this.isInitialized = true;
@@ -287,16 +319,30 @@ export class GoogleDocsHandler extends BaseHandler {
             await new Promise((resolve) => setTimeout(resolve, 5));
           }
 
-          // Then proceed with insertion
-          let success = await this.tryClipboardPaste(editor, content as string);
+          // Check if content contains HTML tags
+          const contentStr = content as string;
+          const hasHTMLTags = /<[a-z][\s\S]*>/i.test(contentStr);
+          const options: InsertOptions = {
+            format: hasHTMLTags ? "html" : "plainText",
+          };
+
+          console.log("[LoadFast] Content analysis:", {
+            hasHTMLTags,
+            format: options.format,
+            content: contentStr,
+          });
+
+          // Then proceed with insertion using proper format
+          let success = await this.tryClipboardPaste(
+            editor,
+            contentStr,
+            options
+          );
           if (!success) {
-            success = await this.tryInputEvent(editor, content as string);
+            success = await this.tryInputEvent(editor, contentStr);
           }
           if (!success) {
-            success = await this.tryCharacterSimulation(
-              editor,
-              content as string
-            );
+            success = await this.tryCharacterSimulation(editor, contentStr);
           }
 
           if (success) {
@@ -323,16 +369,102 @@ export class GoogleDocsHandler extends BaseHandler {
 
   private async tryClipboardPaste(
     editor: Element,
-    text: string
+    text: string,
+    options?: InsertOptions
   ): Promise<boolean> {
     try {
+      console.log("[LoadFast] Starting clipboard paste with:", {
+        text,
+        format: options?.format,
+        isHTML: options?.format === "html",
+      });
+
       // Ensure editor is focused
       (editor as HTMLElement).focus();
 
-      // Create clipboard data with multiple formats
+      // Create clipboard data
       const clipboardData = new DataTransfer();
+
+      if (options?.format === "html") {
+        console.log("[LoadFast] Processing HTML content:", text);
+
+        // Parse the HTML content
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(text, "text/html");
+
+        // Create a structured HTML document for Google Docs
+        let richText = "";
+        let plainText = "";
+
+        // Process each paragraph
+        Array.from(doc.body.childNodes).forEach((node) => {
+          if (
+            node.nodeType === Node.ELEMENT_NODE &&
+            (node as Element).tagName.toLowerCase() === "p"
+          ) {
+            const p = node as Element;
+            let paragraphContent = "";
+            let paragraphPlainText = "";
+
+            // Process paragraph content
+            Array.from(p.childNodes).forEach((child) => {
+              if (child.nodeType === Node.TEXT_NODE) {
+                paragraphContent += child.textContent;
+                paragraphPlainText += child.textContent;
+              } else if (child.nodeType === Node.ELEMENT_NODE) {
+                const el = child as Element;
+                const tag = el.tagName.toLowerCase();
+                const text = el.textContent || "";
+
+                if (tag === "strong" || tag === "b") {
+                  // Use Google Docs' native bold text formatting structure
+                  paragraphContent += `<span style="font-weight:700" class="kix-text docs-font-weight-bold kix-font-weight-bold kix-line-break-before">${text}</span>`;
+                } else {
+                  paragraphContent += text;
+                }
+                paragraphPlainText += text;
+              }
+            });
+
+            // Add paragraph with Google Docs styling
+            richText += `<div style="line-height:1.38;margin-top:0pt;margin-bottom:0pt;" class="kix-line-break kix-style-left">${paragraphContent}</div><br>`;
+            plainText += paragraphPlainText + "\n";
+          }
+        });
+
+        // Remove trailing <br> if it exists
+        richText = richText.replace(/<br>$/, "");
+
+        // Wrap in proper Google Docs structure
+        const wrappedHtml = `<div class="kix-selection-overlay kix-overlay" contenteditable="true" role="textbox" aria-label="Document content" g_editable="true" tabindex="0"><div class="kix-paragraphs-blocks-container">${richText}</div></div>`;
+
+        console.log("[LoadFast] Converted HTML:", wrappedHtml);
+
+        // Set both text/html and text/plain formats
+        clipboardData.setData("text/html", wrappedHtml);
+        clipboardData.setData("text/plain", plainText.trim());
+
+        // Create and dispatch paste event with appropriate MIME types
+        const pasteEvent = new ClipboardEvent("paste", {
+          bubbles: true,
+          cancelable: true,
+          clipboardData: clipboardData,
+        });
+
+        console.log("[LoadFast] Dispatching paste event with HTML");
+        const success = editor.dispatchEvent(pasteEvent);
+
+        if (!success) {
+          console.log("[LoadFast] Paste event failed, trying execCommand");
+          // Try execCommand as fallback
+          document.execCommand("insertHTML", false, wrappedHtml);
+        }
+
+        return true;
+      }
+
+      // For plain text, use original clipboard paste method
       clipboardData.setData("text/plain", text);
-      clipboardData.setData("text/html", text);
 
       const pasteEvent = new ClipboardEvent("paste", {
         bubbles: true,
@@ -340,20 +472,16 @@ export class GoogleDocsHandler extends BaseHandler {
         clipboardData: clipboardData,
       });
 
-      // Delete the trigger text first
-      await this.deleteText(editor, this.buffer.length);
-
-      // Try clipboard paste
+      console.log("[LoadFast] Dispatching paste event");
       const success = editor.dispatchEvent(pasteEvent);
 
-      // Fallback to execCommand if event dispatch fails
       if (!success) {
         document.execCommand("insertText", false, text);
       }
 
       return true;
     } catch (error) {
-      console.log("[LoadFast] Clipboard paste failed:", error);
+      console.error("[LoadFast] Clipboard paste failed:", error);
       return false;
     }
   }
@@ -466,7 +594,22 @@ export class GoogleDocsHandler extends BaseHandler {
     options: InsertOptions = { format: "plainText" }
   ): Promise<InsertionResult> {
     try {
-      console.log("[LoadFast] Attempting to insert text");
+      // Detect if content contains HTML tags
+      const hasHTMLTags = /<[a-z][\s\S]*>/i.test(text);
+
+      // Override format to html if HTML tags are detected
+      if (hasHTMLTags && options.format === "plainText") {
+        console.log("[LoadFast] HTML tags detected, setting format to html");
+        options.format = "html";
+      }
+
+      console.log("[LoadFast] insertText called with:", {
+        text,
+        format: options.format,
+        element: element.tagName,
+        hasFormatting: hasHTMLTags,
+      });
+
       const editor = this.getActiveEditor();
 
       if (!editor) {
@@ -474,15 +617,25 @@ export class GoogleDocsHandler extends BaseHandler {
         return { success: false, method: "google-docs" };
       }
 
+      console.log("[LoadFast] Found active editor:", {
+        tagName: editor.tagName,
+        isContentEditable: (editor as HTMLElement).isContentEditable,
+        innerHTML: editor.innerHTML.substring(0, 100) + "...",
+      });
+
       await this.ensureEditorReady(editor);
 
       // Try all insertion methods
-      let success = await this.tryClipboardPaste(editor, text);
+      let success = await this.tryClipboardPaste(editor, text, options);
+      console.log("[LoadFast] Clipboard paste result:", success);
+
       if (!success) {
         success = await this.tryInputEvent(editor, text);
+        console.log("[LoadFast] Input event result:", success);
       }
       if (!success) {
         success = await this.tryCharacterSimulation(editor, text);
+        console.log("[LoadFast] Character simulation result:", success);
       }
 
       return { success, method: "google-docs" };

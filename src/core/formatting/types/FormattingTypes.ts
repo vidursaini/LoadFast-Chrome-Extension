@@ -33,3 +33,10 @@ export interface FormattedContent {
     timestamp?: number;
   };
 }
+
+export interface InsertionResult {
+  success: boolean;
+  method: string;
+  error?: Error;
+  details?: Record<string, any>;
+}
