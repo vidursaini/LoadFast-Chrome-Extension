@@ -2,12 +2,8 @@ import { BaseHandler } from "./baseHandler";
 import { RedditHandler } from "./redditHandler";
 import { GoogleDocsHandler } from "./googleDocsHandler";
 import { UniversalHandler } from "./universalHandler";
-import { DraftHandler } from "./draftHandler";
 import { LexicalHandler } from "./lexicalHandler";
-import { ProseMirrorHandler } from "./prosemirrorHandler";
-import { QuillHandler } from "./quillHandler";
 import { SlateHandler } from "./slateHandler";
-import { TipTapHandler } from "./tiptapHandler";
 import { MonitoringHandler } from "./monitoringHandler";
 import { EditorCapabilities } from "../types/editorCapabilities";
 import { RichTextFormatter } from "../formatting/types/RichTextFormatter";
@@ -58,11 +54,7 @@ export class HandlerManager {
     );
 
     // Register editor-specific handlers with lower priority
-    this.registerHandler("*", DraftHandler, 1, ["html", "plainText"]);
-    this.registerHandler("*", ProseMirrorHandler, 1, ["html", "markdown"]);
-    this.registerHandler("*", QuillHandler, 1, ["html"]);
     this.registerHandler("*", SlateHandler, 1, ["html"]);
-    this.registerHandler("*", TipTapHandler, 1, ["html", "markdown"]);
 
     // Register monitoring handler
     this.registerHandler("*", MonitoringHandler, 0.5);
