@@ -566,7 +566,7 @@ export default function TextExpander() {
           )}
         >
           <Star className="h-4 w-4 mr-1" />
-          Favoritesd
+          Favorites
         </Button>
 
         <Button

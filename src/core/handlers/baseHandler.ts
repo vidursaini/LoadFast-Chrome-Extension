@@ -4,7 +4,7 @@ import {
 } from "../detection/capabilities";
 import { ClipboardManager } from "../../worker/clipboard/manager";
 import { ClipboardFallback } from "../../worker/clipboard/fallback";
-import { getSiteConfig, SiteConfig } from "../config/siteConfig";
+import { getSiteConfig, SiteConfig } from "../../config/siteConfig";
 import {
   InsertOptions,
   InsertionResult,
@@ -20,13 +20,10 @@ export abstract class BaseHandler {
   private readonly DEFAULT_FOCUS_DELAY = 10;
   private readonly DEFAULT_OPERATION_DELAY = 100;
   private readonly KEYBOARD_EVENT_DELAY = 5;
+  protected isInitialized: boolean = false;
 
-  constructor(capabilities: Partial<EditorCapabilities> = {}) {
-    this.capabilities = {
-      ...DEFAULT_CAPABILITIES,
-      ...capabilities,
-      preventDefaultEvents: capabilities.preventDefaultEvents || [],
-    };
+  constructor(capabilities: EditorCapabilities) {
+    this.capabilities = capabilities;
     this.config = getSiteConfig(window.location.hostname);
     this.selectors = this.config.selectors;
 
@@ -448,5 +445,15 @@ export abstract class BaseHandler {
   cleanup(): void {
     this.clipboardManager.cleanup();
     this.clipboardFallback.cleanup();
+  }
+
+  public static getInstance(): BaseHandler {
+    throw new Error("getInstance must be implemented by handler");
+  }
+
+  public abstract initialize(): boolean;
+
+  public isHandlerInitialized(): boolean {
+    return this.isInitialized;
   }
 }

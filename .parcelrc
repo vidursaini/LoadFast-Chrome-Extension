@@ -1,7 +1,19 @@
 {
   "extends": "@parcel/config-default",
   "transformers": {
-    "*.{js,mjs,jsx,cjs,ts,tsx}": ["@parcel/transformer-js"],
-    "*.{css,pcss}": ["@parcel/transformer-postcss", "@parcel/transformer-css"]
+    "*.{js,mjs,jsm,jsx,es6,cjs,ts,tsx}": [
+      "@parcel/transformer-js"
+    ],
+    "*.{ts,tsx}": [
+      "@parcel/transformer-typescript-tsc"
+    ]
+  },
+  "optimizers": {
+    "*.{js,mjs,jsm,jsx,es6,cjs,ts,tsx}": [
+      "@parcel/optimizer-terser"
+    ]
+  },
+  "packagers": {
+    "*.{js,mjs,jsm,jsx,es6,cjs,ts,tsx}": "@parcel/packager-js"
   }
 }

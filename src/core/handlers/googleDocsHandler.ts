@@ -3,6 +3,9 @@ import {
   InsertOptions,
   InsertionResult,
 } from "../formatting/types/FormattingTypes";
+import { BaseHandler } from "./baseHandler";
+import { EditorCapabilities } from "../detection/capabilities";
+
 
 export class GoogleDocsHandler extends BaseHandler {
   public static readonly handlerName = "GoogleDocsHandler";
@@ -22,6 +25,7 @@ export class GoogleDocsHandler extends BaseHandler {
       supportsComposition: true,
       requiresFocus: true,
       requiresDelay: true,
+      customEvents: [],
     });
 
     // Initialize properties
@@ -43,6 +47,13 @@ export class GoogleDocsHandler extends BaseHandler {
     if (this.isInitialized) {
       console.log("[LoadFast] Google Docs handler already initialized");
       return true;
+    }
+
+    // Add check to ensure we're on a Google Docs page
+    const isGoogleDoc = window.location.pathname.includes("/document");
+    if (!isGoogleDoc) {
+      console.log("[LoadFast] Not a Google Docs page, skipping initialization");
+      return false;
     }
 
     try {

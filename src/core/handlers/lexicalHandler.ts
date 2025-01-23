@@ -1,7 +1,8 @@
-import { BaseHandler, InsertionResult } from "./baseHandler";
-import { EditorCapabilities } from "../types/editorCapabilities";
+import { BaseHandler } from "./baseHandler";
+import { EditorCapabilities } from "../detection/capabilities";
 import { getSiteConfig } from "../../config/siteConfig";
 import { SiteConfig } from "../../config/siteConfig";
+import { InsertionResult } from "../formatting/types/FormattingTypes";
 
 export class LexicalHandler extends BaseHandler {
   protected config: SiteConfig;

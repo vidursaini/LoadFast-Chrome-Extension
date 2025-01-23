@@ -1,6 +1,7 @@
-import { BaseHandler, InsertionResult } from "./baseHandler";
+import { BaseHandler } from "./baseHandler";
 import { EditorCapabilities } from "../detection/capabilities";
-import { getSiteConfig } from "../utils/siteConfig";
+import { getSiteConfig, SiteConfig } from "../../config/siteConfig";
+import { InsertionResult } from "../formatting/types/FormattingTypes";
 
 export class SlateHandler extends BaseHandler {
   protected config: SiteConfig;

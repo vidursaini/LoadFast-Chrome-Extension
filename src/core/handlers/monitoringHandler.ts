@@ -1,5 +1,6 @@
-import { BaseHandler, InsertionResult } from "./baseHandler";
+import { BaseHandler } from "./baseHandler";
 import { EditorState, EditorMetrics } from "../detection/capabilities";
+import { InsertionResult } from "../formatting/types/FormattingTypes";
 
 export class MonitoringHandler extends BaseHandler {
   private state: EditorState = {

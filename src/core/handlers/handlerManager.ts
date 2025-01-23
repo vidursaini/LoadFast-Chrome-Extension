@@ -1,68 +1,40 @@
 import { BaseHandler } from "./baseHandler";
 import { RedditHandler } from "./redditHandler";
 import { GoogleDocsHandler } from "./googleDocsHandler";
+import { GoogleSheetsHandler } from "./googleSheetsHandler";
 import { UniversalHandler } from "./universalHandler";
 import { LexicalHandler } from "./lexicalHandler";
 import { SlateHandler } from "./slateHandler";
 import { MonitoringHandler } from "./monitoringHandler";
 import { EditorCapabilities } from "../types/editorCapabilities";
 import { RichTextFormatter } from "../formatting/types/RichTextFormatter";
-import { FormatType, InsertOptions } from "../formatting/types/FormattingTypes";
+import { FormatType } from "../formatting/types/FormattingTypes";
 
 interface HandlerRegistration {
   handler: typeof BaseHandler;
   priority: number;
   pattern: RegExp;
-  supportedFormats?: FormatType[];
-  getInstance?: () => BaseHandler;
+  supportedFormats: FormatType[];
 }
 
 export class HandlerManager {
   private static instance: HandlerManager;
   private handlers: Map<string, HandlerRegistration>;
   private formatter: RichTextFormatter;
+  private handlerInstances: Map<string, BaseHandler>;
+  private isInitializingHandler: boolean = false;
 
   private constructor() {
     this.handlers = new Map();
+    this.handlerInstances = new Map();
     this.formatter = new RichTextFormatter();
+
+    // Create and store UniversalHandler instance first
+    const universal = UniversalHandler.getInstance();
+    universal.initialize();
+    this.handlerInstances.set("UniversalHandler", universal);
+
     this.initializeHandlers();
-  }
-
-  private initializeHandlers(): void {
-    // Register site-specific handlers with priorities and supported formats
-    this.registerHandler(
-      "facebook.com",
-      LexicalHandler,
-      5,
-      ["lexical", "html"],
-      LexicalHandler.getInstance
-    );
-    this.registerHandler(
-      "messenger.com",
-      LexicalHandler,
-      5,
-      ["lexical", "html"],
-      LexicalHandler.getInstance
-    );
-    this.registerHandler("reddit.com", RedditHandler, 3, ["markdown", "html"]);
-    this.registerHandler(
-      "docs.google.com",
-      GoogleDocsHandler,
-      3,
-      ["html", "plainText"],
-      GoogleDocsHandler.getInstance
-    );
-
-    // Register editor-specific handlers with lower priority
-    this.registerHandler("*", SlateHandler, 1, ["html"]);
-
-    // Register monitoring handler
-    this.registerHandler("*", MonitoringHandler, 0.5);
-
-    // Register universal handler with lowest priority
-    this.registerHandler("*", UniversalHandler, 0.1);
-
-    console.log("[LoadFast] Initialized HandlerManager with all handlers");
   }
 
   public static getInstance(): HandlerManager {
@@ -72,130 +44,213 @@ export class HandlerManager {
     return HandlerManager.instance;
   }
 
+  private initializeHandlers(): void {
+    try {
+      // Register UniversalHandler FIRST with highest priority
+      this.registerHandler("*", UniversalHandler, 100, ["plainText", "html"]);
+
+      // Then register site-specific handlers
+      this.registerHandler("facebook.com", LexicalHandler, 5, [
+        "lexical",
+        "html",
+      ]);
+      this.registerHandler("messenger.com", LexicalHandler, 5, [
+        "lexical",
+        "html",
+      ]);
+      this.registerHandler("docs.google.com/document", GoogleDocsHandler, 3, [
+        "html",
+        "plainText",
+      ]);
+      this.registerHandler(
+        "docs.google.com/spreadsheets",
+        GoogleSheetsHandler,
+        3,
+        ["html", "plainText"]
+      );
+      this.registerHandler("reddit.com", RedditHandler, 3, [
+        "markdown",
+        "html",
+      ]);
+
+      // Remove any other wildcard handlers
+      this.handlers.forEach((registration, key) => {
+        if (
+          key.startsWith("*:") &&
+          registration.handler.name !== "UniversalHandler"
+        ) {
+          this.handlers.delete(key);
+        }
+      });
+
+      console.log("[LoadFast] Initialized HandlerManager with all handlers");
+    } catch (error) {
+      console.error("[LoadFast] Error initializing handlers:", error);
+    }
+  }
+
   private createHandlerKey(urlPattern: string, handlerName: string): string {
     return `${urlPattern}:${handlerName}`;
   }
 
-  public registerHandler(
+  private registerHandler(
     urlPattern: string,
-    handler: typeof BaseHandler,
-    priority: number = 1,
-    supportedFormats: FormatType[] = ["plainText"],
-    getInstance?: () => BaseHandler
+    HandlerClass: typeof BaseHandler,
+    priority: number,
+    supportedFormats: FormatType[]
   ): void {
-    const handlerName = handler.name;
-    const key = this.createHandlerKey(urlPattern, handlerName);
-
+    const key = this.createHandlerKey(urlPattern, HandlerClass.name);
     this.handlers.set(key, {
-      handler,
+      handler: HandlerClass,
       priority,
       pattern: this.createPattern(urlPattern),
       supportedFormats,
-      getInstance,
     });
 
     console.log(
-      `[LoadFast] Registered ${handlerName} for ${urlPattern} with priority ${priority} and formats ${supportedFormats.join(
-        ", "
-      )}`
+      `[LoadFast] Registered ${HandlerClass.name} for ${
+        urlPattern === "*" ? "all sites" : urlPattern
+      } with priority ${priority} and formats: ${supportedFormats.join(", ")}`
     );
   }
 
-  public registerUniversalHandler(handler: typeof UniversalHandler): void {
-    this.universalHandler = handler;
-    console.log("[LoadFast] Registered universal handler");
+  public getHandler(url: string): BaseHandler {
+    if (this.isInitializingHandler) {
+      const universal = UniversalHandler.getInstance();
+      universal.initialize(); // Make sure it's initialized
+      return universal;
+    }
+
+    try {
+      this.isInitializingHandler = true;
+      const registration = this.findBestMatchingHandlerRegistration(url);
+
+      if (!registration) {
+        console.log(
+          "[LoadFast] No matching handler found, using UniversalHandler"
+        );
+        const universal = UniversalHandler.getInstance();
+        universal.initialize(); // Make sure it's initialized
+        return universal;
+      }
+
+      const HandlerClass = registration.handler;
+      const handlerName = HandlerClass.name;
+
+      // If it's UniversalHandler, make sure we initialize it
+      if (handlerName === "UniversalHandler") {
+        const universal = UniversalHandler.getInstance();
+        universal.initialize(); // Make sure it's initialized
+        return universal;
+      }
+
+      console.log(`[LoadFast] Found handler: ${handlerName} for URL: ${url}`);
+
+      // Return existing instance if available
+      const existingInstance = this.handlerInstances.get(handlerName);
+      if (existingInstance) {
+        return existingInstance;
+      }
+
+      // Create new instance
+      let instance: BaseHandler;
+
+      try {
+        // Handle singleton instances
+        if (handlerName === "UniversalHandler") {
+          instance = UniversalHandler.getInstance();
+          if (!instance.initialize()) {
+            console.warn("[LoadFast] Failed to initialize UniversalHandler");
+          }
+        } else if (handlerName === "GoogleDocsHandler") {
+          instance = GoogleDocsHandler.getInstance();
+        } else if (handlerName === "GoogleSheetsHandler") {
+          instance = GoogleSheetsHandler.getInstance();
+        } else {
+          instance = new HandlerClass();
+        }
+
+        // Initialize non-UniversalHandler instances
+        if (handlerName !== "UniversalHandler") {
+          const initialized = instance.initialize();
+          if (!initialized) {
+            console.warn(
+              `[LoadFast] Failed to initialize ${handlerName}, using UniversalHandler`
+            );
+            return (
+              this.handlerInstances.get("UniversalHandler") ||
+              UniversalHandler.getInstance()
+            );
+          }
+        }
+
+        // Store and return the new instance
+        this.handlerInstances.set(handlerName, instance);
+        console.log(`[LoadFast] Successfully initialized ${handlerName}`);
+        return instance;
+      } catch (error) {
+        console.error(
+          `[LoadFast] Error creating/initializing ${handlerName}:`,
+          error
+        );
+        return (
+          this.handlerInstances.get("UniversalHandler") ||
+          UniversalHandler.getInstance()
+        );
+      }
+    } finally {
+      this.isInitializingHandler = false;
+    }
   }
 
   private createPattern(pattern: string): RegExp {
-    // Add optional www. prefix and escape dots
-    const escapedPattern = pattern.replace(/\./g, "\\.").replace(/\*/g, ".*");
-    return new RegExp(`^(?:www\\.)?${escapedPattern}$`, "i");
+    const escapedPattern = pattern
+      .replace(/\./g, "\\.")
+      .replace(/\//g, "\\/")
+      .replace(/\*/g, ".*");
+    return new RegExp(`^(?:www\\.)?${escapedPattern}`, "i");
   }
 
-  public getHandler(url: string): BaseHandler {
+  private findBestMatchingHandlerRegistration(
+    url: string
+  ): HandlerRegistration | null {
     const hostname = this.extractHostname(url);
-    console.log("[LoadFast] Getting handler for:", hostname);
+    const pathname = this.extractPathname(url);
+    const fullPath = `${hostname}${pathname}`;
 
-    // For Google Docs, always use GoogleDocsHandler
-    if (hostname === "docs.google.com") {
-      console.log("[LoadFast] Initializing GoogleDocsHandler");
-      const handler = GoogleDocsHandler.getInstance();
-      const initialized = handler.initialize();
-      if (initialized) {
-        console.log("[LoadFast] Successfully initialized GoogleDocsHandler");
-        return handler;
-      }
-      console.warn("[LoadFast] GoogleDocsHandler initialization failed");
-    }
+    let bestMatch: HandlerRegistration | null = null;
+    let bestPriority = -1;
 
-    // For Facebook domains, keep existing Facebook/Messenger logic
-    if (
-      hostname.includes("facebook.com") ||
-      hostname.includes("messenger.com")
-    ) {
-      try {
+    // First try exact matches
+    for (const registration of this.handlers.values()) {
+      if (
+        !registration.pattern.toString().includes(".*") &&
+        registration.pattern.test(fullPath) &&
+        registration.priority > bestPriority
+      ) {
+        bestMatch = registration;
+        bestPriority = registration.priority;
         console.log(
-          "[LoadFast] Attempting to initialize LexicalHandler for Facebook"
+          `[LoadFast] Found exact match: ${registration.handler.name}`
         );
-        const handler = LexicalHandler.getInstance();
-        const initialized = handler.initialize();
-
-        if (initialized) {
-          console.log("[LoadFast] Successfully initialized LexicalHandler");
-          return handler;
-        }
-        console.warn("[LoadFast] LexicalHandler initialization failed");
-      } catch (error) {
-        console.error("[LoadFast] Failed to initialize LexicalHandler:", error);
       }
     }
 
-    // Find best matching handler
-    const BestHandler = this.findBestMatchingHandler(url);
-    console.log(`[LoadFast] Selected handler: ${BestHandler.name}`);
-
-    try {
-      // Create handler instance with proper type checking
-      let handler: BaseHandler;
-
-      if (BestHandler === UniversalHandler) {
-        handler = UniversalHandler.getInstance();
-      } else {
-        // Verify the handler has a proper constructor and initialize method
-        if (typeof BestHandler.prototype.initialize !== "function") {
-          console.warn(
-            `[LoadFast] Handler ${BestHandler.name} missing initialize method, falling back to UniversalHandler`
-          );
-          return UniversalHandler.getInstance();
+    // If no exact match, use UniversalHandler
+    if (!bestMatch) {
+      for (const registration of this.handlers.values()) {
+        if (
+          registration.handler.name === "UniversalHandler" &&
+          registration.pattern.test(fullPath)
+        ) {
+          bestMatch = registration;
+          console.log(`[LoadFast] Using UniversalHandler as fallback`);
+          break;
         }
-        handler = new BestHandler();
       }
-
-      // Initialize handler
-      const initialized = handler.initialize();
-
-      // If initialization successful or it's UniversalHandler, return it
-      if (initialized) {
-        console.log(`[LoadFast] Successfully initialized ${BestHandler.name}`);
-        return handler;
-      }
-
-      // Only fall back if initialization explicitly failed
-      if (!initialized && BestHandler !== UniversalHandler) {
-        console.log(
-          `[LoadFast] ${BestHandler.name} failed to initialize, falling back to UniversalHandler`
-        );
-        return UniversalHandler.getInstance();
-      }
-
-      return handler;
-    } catch (error) {
-      console.error(
-        `[LoadFast] Error initializing ${BestHandler.name}:`,
-        error
-      );
-      return UniversalHandler.getInstance();
     }
+
+    return bestMatch;
   }
 
   private extractHostname(url: string): string {
@@ -206,126 +261,11 @@ export class HandlerManager {
     }
   }
 
-  private findBestMatchingHandler(url: string): typeof BaseHandler {
-    const hostname = this.extractHostname(url);
-    let bestMatch: HandlerRegistration | null = null;
-    let bestPriority = -1;
-
-    // Special case for Google Docs
-    if (hostname === "docs.google.com") {
-      console.log("[LoadFast] Google Docs detected, using GoogleDocsHandler");
-      return GoogleDocsHandler;
-    }
-
-    for (const [key, registration] of this.handlers.entries()) {
-      if (
-        registration.pattern.test(hostname) &&
-        registration.priority > bestPriority
-      ) {
-        bestMatch = registration;
-        bestPriority = registration.priority;
-      }
-    }
-
-    return bestMatch?.handler || UniversalHandler;
-  }
-
-  public debugHandlers(): void {
-    console.log("[LoadFast] Registered Handlers:");
-    this.handlers.forEach((registration, key) => {
-      console.log({
-        key,
-        handler: registration.handler.name,
-        pattern: registration.pattern.toString(),
-        priority: registration.priority,
-      });
-    });
-  }
-
-  public async insertFormattedText(
-    url: string,
-    element: HTMLElement,
-    text: string,
-    options: InsertOptions = { format: "plainText" }
-  ): Promise<boolean> {
+  private extractPathname(url: string): string {
     try {
-      const registration = this.findBestMatchingHandlerRegistration(url);
-      if (!registration) {
-        console.error("[LoadFast] No handler found for URL:", url);
-        return false;
-      }
-
-      // Get handler instance
-      let handler: BaseHandler;
-      if (registration.getInstance) {
-        handler = registration.getInstance();
-      } else {
-        handler = new (registration.handler as new (
-          capabilities: Partial<EditorCapabilities>
-        ) => BaseHandler)({});
-      }
-
-      // Determine the best format to use
-      const supportedFormats = registration.supportedFormats || ["plainText"];
-      let targetFormat = options.format;
-
-      // If the target format isn't supported, try to convert
-      if (!supportedFormats.includes(targetFormat)) {
-        if (supportedFormats.includes("html") && targetFormat === "plainText") {
-          targetFormat = "html";
-          // Convert plain text to HTML with preserved formatting
-          text = text
-            .split("\n")
-            .map((line) => `<p>${line}</p>`)
-            .join("");
-        } else if (supportedFormats.includes("html")) {
-          targetFormat = "html";
-        } else {
-          targetFormat = supportedFormats[0];
-        }
-      }
-
-      // Format the content using RichTextFormatter
-      const formattedContent = await this.formatter.format(text, {
-        targetFormat,
-        preserveFormatting: true,
-        ...options,
-      });
-
-      // Insert the formatted content
-      const result = await handler.insertText(
-        element,
-        formattedContent.content,
-        {
-          ...options,
-          format: formattedContent.format,
-        }
-      );
-
-      return result.success;
-    } catch (error) {
-      console.error("[LoadFast] Error in insertFormattedText:", error);
-      return false;
+      return new URL(url).pathname.toLowerCase();
+    } catch {
+      return "";
     }
-  }
-
-  private findBestMatchingHandlerRegistration(
-    url: string
-  ): HandlerRegistration | null {
-    const hostname = this.extractHostname(url);
-    let bestMatch: HandlerRegistration | null = null;
-    let bestPriority = -1;
-
-    for (const [key, registration] of this.handlers.entries()) {
-      if (
-        registration.pattern.test(hostname) &&
-        registration.priority > bestPriority
-      ) {
-        bestMatch = registration;
-        bestPriority = registration.priority;
-      }
-    }
-
-    return bestMatch;
   }
 }
