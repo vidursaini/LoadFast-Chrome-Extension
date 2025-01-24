@@ -1,1 +1,0 @@
-{"mappings":"ACAA,QAAQ,GAAG,CAAC","sources":["<anon>","src/content.ts"],"sourcesContent":["(() => {\nconsole.log('Content script loaded');\n\n})();\n//# sourceMappingURL=content.js.map\n","console.log('Content script loaded');\n\nexport {};\n"],"names":["console","log"],"version":3,"file":"content.js.map"}

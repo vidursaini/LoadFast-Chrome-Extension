@@ -4,8 +4,8 @@
   "description": "My awesome text expander extension",
   "scripts": {
     "dev": "cross-env parcel popup/index.html",
-    "build": "cross-env parcel build src/background.ts src/content.ts popup/index.html --dist-dir dist && npm run copy-public",
-    "copy-public": "copyfiles -u 1 \"public/**/*\" dist/"
+    "build": "cross-env parcel build src/background.ts src/content.ts popup/index.html --dist-dir ./dist --no-source-maps --detailed-report && npm run copy-public",
+    "copy-public": "copyfiles -u 1 \"public/**/*\" ./dist/"
   },
   "author": "Vidur Saini",
   "license": "ISC",
