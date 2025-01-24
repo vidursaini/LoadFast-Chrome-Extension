@@ -1,2 +1,4 @@
 .env
-.env.local .parcel-cache
+.env.local 
+.parcel-cache/
+dist/

@@ -13,6 +13,14 @@ export class UniversalHandler extends BaseHandler {
   private handleKeyDown: ((event: KeyboardEvent) => void) | null = null;
 
   constructor() {
+    // Don't initialize if another handler is active
+    if (document.documentElement.getAttribute("data-handler")) {
+      console.log(
+        "[LoadFast] Another handler is active, skipping UniversalHandler"
+      );
+      return;
+    }
+
     const universalCapabilities: Partial<EditorCapabilities> = {
       supportsClipboard: true,
       supportsDirectInsertion: true,

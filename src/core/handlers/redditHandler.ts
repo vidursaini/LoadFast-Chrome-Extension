@@ -44,13 +44,20 @@ export class RedditHandler extends BaseHandler {
   private static readonly MIN_INSERT_INTERVAL = 500; // ms
   private triggerBuffer: string = "";
   private lastKeyTime: number = 0;
-  private _isInitialized: boolean = false;
+  protected _isInitialized: boolean = false;
   private readonly TRIGGER_TIMEOUT = 1500; // ms
   protected config: SiteConfig;
   protected selectors: Record<string, string>;
+  private lastInsertionTime: number = 0;
+  private static readonly INSERTION_COOLDOWN = 500; // 0.5 second cooldown
+  private isCheckingTriggers: boolean = false;
 
-  public get isInitialized(): boolean {
+  public override get isInitialized(): boolean {
     return this._isInitialized;
+  }
+
+  public override set isInitialized(value: boolean) {
+    this._isInitialized = value;
   }
 
   public static readonly SELECTORS = {
@@ -108,6 +115,11 @@ export class RedditHandler extends BaseHandler {
       return;
     }
 
+    // Prevent UniversalHandler from initializing on Reddit
+    if (window.location.hostname.includes("reddit.com")) {
+      document.documentElement.setAttribute("data-handler", "reddit");
+    }
+
     // Set instance and initialize
     RedditHandler.instance = this;
 
@@ -160,48 +172,85 @@ export class RedditHandler extends BaseHandler {
 
   private setupKeyboardListener() {
     console.log("[LoadFast] Setting up Reddit keyboard listener");
+    let triggerCheckTimeout: NodeJS.Timeout | null = null;
 
     this.handleKeyDown = async (event: KeyboardEvent) => {
+      // Prevent event propagation to stop UniversalHandler from processing
+      event.stopPropagation();
+
       const now = Date.now();
       const activeElement = document.activeElement;
 
-      // Enhanced debug logging
-      console.log("[LoadFast] Keydown event:", {
+      console.log("[LoadFast] Keydown event received:", {
         key: event.key,
+        timeStamp: event.timeStamp,
         activeElement: activeElement?.tagName,
-        isRedditEditor: this.isRedditEditor(activeElement as HTMLElement),
         currentBuffer: this.triggerBuffer,
+        isProcessing: this.isProcessing,
+        isCheckingTriggers: this.isCheckingTriggers,
       });
 
       // Only process if we're in a Reddit editor
       if (!this.isRedditEditor(activeElement as HTMLElement)) {
+        console.log("[LoadFast] Not a Reddit editor, ignoring keydown");
         return;
       }
 
       // Handle special characters and regular keys
       if (event.key.length === 1 || event.key === ".") {
-        this.triggerBuffer += event.key;
+        // Don't update buffer if we're in cooldown
+        if (now - this.lastInsertionTime < RedditHandler.INSERTION_COOLDOWN) {
+          console.log("[LoadFast] In cooldown, ignoring key");
+          return;
+        }
 
-        // Add delay to allow for proper trigger checking
-        await new Promise((resolve) => setTimeout(resolve, 50));
-        await this.checkTriggers(activeElement as HTMLElement);
+        this.triggerBuffer += event.key;
+        console.log("[LoadFast] Buffer updated:", {
+          newBuffer: this.triggerBuffer,
+          keyPressed: event.key,
+        });
+
+        // Clear any existing timeout
+        if (triggerCheckTimeout) {
+          console.log("[LoadFast] Clearing existing trigger check timeout");
+          clearTimeout(triggerCheckTimeout);
+        }
+
+        // Set new timeout for trigger check
+        triggerCheckTimeout = setTimeout(async () => {
+          if (!this.isProcessing && !this.isCheckingTriggers) {
+            console.log("[LoadFast] Trigger check timeout fired");
+            await this.checkTriggers(activeElement as HTMLElement);
+          } else {
+            console.log(
+              "[LoadFast] Skipping trigger check - already processing"
+            );
+          }
+        }, 150); // Slightly increased to ensure proper typing flow
       }
 
       // Reset buffer on space, enter, or if buffer gets too long
       if (
         event.key === " " ||
         event.key === "Enter" ||
+        event.key === "Escape" ||
         this.triggerBuffer.length > 30
       ) {
-        console.log("[LoadFast] Resetting buffer:", this.triggerBuffer);
+        console.log("[LoadFast] Resetting buffer due to:", {
+          key: event.key,
+          bufferLength: this.triggerBuffer.length,
+        });
         this.triggerBuffer = "";
+        if (triggerCheckTimeout) {
+          clearTimeout(triggerCheckTimeout);
+        }
       }
 
       this.lastKeyTime = now;
     };
 
-    // Add debug log to verify listener attachment
     try {
+      // Use capture phase to handle event before UniversalHandler
       document.addEventListener("keydown", this.handleKeyDown, true);
       console.log("[LoadFast] Successfully attached keyboard listener");
     } catch (error) {
@@ -731,52 +780,95 @@ export class RedditHandler extends BaseHandler {
   }
 
   private async checkTriggers(element: HTMLElement): Promise<void> {
-    if (this.isProcessing) {
-      console.log("[LoadFast] Skipping trigger check - already processing");
+    const checkId = Date.now(); // Unique ID for this check
+    console.log(`[LoadFast] [Check ${checkId}] Starting trigger check`, {
+      isCheckingTriggers: this.isCheckingTriggers,
+      isProcessing: this.isProcessing,
+      currentBuffer: this.triggerBuffer,
+      timeSinceLastInsertion: Date.now() - this.lastInsertionTime,
+    });
+
+    // Guard clauses with detailed logging
+    if (this.isCheckingTriggers || this.isProcessing) {
+      console.log(
+        `[LoadFast] [Check ${checkId}] Skipping - already processing`,
+        {
+          isCheckingTriggers: this.isCheckingTriggers,
+          isProcessing: this.isProcessing,
+        }
+      );
+      return;
+    }
+
+    const now = Date.now();
+    if (now - this.lastInsertionTime < RedditHandler.INSERTION_COOLDOWN) {
+      console.log(
+        `[LoadFast] [Check ${checkId}] Skipping - in cooldown period`,
+        {
+          cooldownRemaining:
+            RedditHandler.INSERTION_COOLDOWN - (now - this.lastInsertionTime),
+        }
+      );
       return;
     }
 
     try {
+      this.isCheckingTriggers = true;
       this.isProcessing = true;
-      console.log("[LoadFast] Starting trigger check");
 
       const result = await chrome.storage.sync.get(["snippets"]);
       const snippets = result.snippets || {};
 
+      console.log(`[LoadFast] [Check ${checkId}] Retrieved snippets:`, {
+        snippetCount: Object.keys(snippets).length,
+        currentBuffer: this.triggerBuffer,
+      });
+
       if (!this.triggerBuffer || Object.keys(snippets).length === 0) {
+        console.log(
+          `[LoadFast] [Check ${checkId}] No buffer or snippets, exiting`
+        );
         return;
       }
 
-      let matched = false;
       for (const [trigger, content] of Object.entries(snippets)) {
         if (this.triggerBuffer.endsWith(trigger)) {
-          console.log("[LoadFast] Found matching trigger:", {
+          console.log(`[LoadFast] [Check ${checkId}] Found matching trigger:`, {
             trigger,
-            content,
-            currentBuffer: this.triggerBuffer,
+            bufferContent: this.triggerBuffer,
           });
 
           const insertResult = await this.insertText(
             element,
             content as string
           );
-          console.log("[LoadFast] Insertion result:", insertResult);
+
+          console.log(`[LoadFast] [Check ${checkId}] Insertion result:`, {
+            success: insertResult.success,
+            method: insertResult.method,
+            error: insertResult.error,
+          });
 
           if (insertResult.success) {
-            matched = true;
-            this.triggerBuffer = ""; // Clear buffer only on success
-            break; // Exit after first successful match
+            this.triggerBuffer = "";
+            this.lastInsertionTime = now;
+            console.log(
+              `[LoadFast] [Check ${checkId}] Successful insertion, exiting`
+            );
+            return;
           }
         }
       }
 
-      if (!matched) {
-        console.log("[LoadFast] No matching trigger found");
-      }
+      console.log(`[LoadFast] [Check ${checkId}] No matching triggers found`);
     } catch (error) {
-      console.error("[LoadFast] Error in checkTriggers:", error);
+      console.error(`[LoadFast] [Check ${checkId}] Error:`, error);
     } finally {
+      this.isCheckingTriggers = false;
       this.isProcessing = false;
+      console.log(`[LoadFast] [Check ${checkId}] Check completed`, {
+        finalBuffer: this.triggerBuffer,
+      });
     }
   }
 }
