@@ -9,6 +9,7 @@ import { MonitoringHandler } from "./monitoringHandler";
 import { EditorCapabilities } from "../types/editorCapabilities";
 import { RichTextFormatter } from "../formatting/types/RichTextFormatter";
 import { FormatType } from "../formatting/types/FormattingTypes";
+import { GmailHandler } from "./gmailHandler";
 
 interface HandlerRegistration {
   handler: typeof BaseHandler;
@@ -71,6 +72,10 @@ export class HandlerManager {
       this.registerHandler("reddit.com", RedditHandler, 3, [
         "markdown",
         "html",
+      ]);
+      this.registerHandler("mail.google.com", GmailHandler, 3, [
+        "html",
+        "plainText",
       ]);
 
       // Remove any other wildcard handlers

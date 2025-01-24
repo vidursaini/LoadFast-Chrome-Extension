@@ -10,6 +10,7 @@ export enum EditorType {
   Universal = "universal",
   GoogleDocs = "googleDocs",
   UniversalHandler = "universalHandler",
+  Gmail = "gmail",
 }
 
 export interface EditorInfo {

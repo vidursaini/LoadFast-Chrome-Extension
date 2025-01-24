@@ -1,4 +1,4 @@
-17667
+17668
 83C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\terser\dist\package.json133821946125772041 0
 94C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\yargs\build\lib\utils\obj-filter.js133821946116932067 0
 123C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@radix-ui\react-tooltip\node_modules\@radix-ui\react-popper\dist133821946110990886 1
@@ -661,7 +661,7 @@
 95C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\yargs\build\lib\utils\levenshtein.js133821946116308769 0
 124C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@radix-ui\react-select\node_modules\@radix-ui\primitive\README.md133821946102357592 0
 90C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\prosemirror-menu\dist\index.cjs133821946105361538 0
-63C:\Users\Vidur\Code\LoadFast-Chrome-Extension\src\core\handlers133821945444172349 1
+63C:\Users\Vidur\Code\LoadFast-Chrome-Extension\src\core\handlers133821967973457029 1
 107C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@tiptap\extension-hard-break\dist\index.d.ts.map133821946110661486 0
 83C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\yaml\browser\dist\log.js133821946126784824 0
 60C:\Users\Vidur\Code\LoadFast-Chrome-Extension\src\core\types133821904114813715 1
@@ -713,6 +713,26 @@
 78C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\tailwindcss\src\lib133821946138725293 1
 93C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\prosemirror-schema-basic\README.md133821946112595597 0
 78C:\Users\Vidur\Code\LoadFast-Chrome-Extension\src\core\handlers\baseHandler.ts133821904114755205 0
+108C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\cmdk\node_modules\react-remove-scroll\dist\es2019133821946125617056 1
+105C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\sucrase\dist\types\parser\tokenizer\state.d.ts133821946133742371 0
+116C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@sentry-internal\tracing\cjs\node\integrations\express.js133821946117880061 0
+87C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\terser\lib\compress\index.js133821946121759341 0
+76C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\clsx\dist\clsx.js133821946103713605 0
+95C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\yargs\lib\platform-shims\browser.mjs133821946124805994 0
+117C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\posthtml\node_modules\htmlparser2\lib\FeedHandler.d.ts.map133821946112244171 0
+118C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@sentry\core\build\types-ts3.8\utils-hoist\requestdata.d.ts133821946155618021 0
+80C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\posthtml\package.json133821946106473375 0
+101C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\tailwind-merge\dist\lib\validators.mjs.map133821946119180055 0
+78C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\escalade\index.d.ts133821946113351733 0
+101C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\fast-glob\node_modules\glob-parent\LICENSE133821946102306429 0
+76C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\sucrase\README.md133821946131233128 0
+93C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\prosemirror-gapcursor\package.json133821946109530496 0
+78C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\yaml\dist\errors.js133821946124706291 0
+98C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\utility-types\dist\utility-types.js.map133821946114388760 0
+132C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@sentry-internal\replay\build\npm\types-ts3.8\util\hasSessionStorage.d.ts133821946134414330 0
+95C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@popperjs\core\lib\utils\uniqueBy.js133821946135023838 0
+103C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\tailwindcss\src\util\removeAlphaVariables.js133821946136042197 0
+79C:\Users\Vidur\Code\LoadFast-Chrome-Extension\src\core\handlers\gmailHandler.ts133821971436700202 0
 105C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@sentry-internal\tracing\cjs\extensions.js.map133821946129695252 0
 112C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\react-dom\umd\react-dom-server.browser.development.js133821946120117467 0
 79C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\terser\dist\.gitkeep133821946101876210 0
@@ -745,7 +765,7 @@
 108C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@tiptap\core\dist\commands\newlineInCode.d.ts.map133821946131081307 0
 97C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\yargs-parser\build\lib\yargs-parser.js133821946112071460 0
 122C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@sentry\browser\build\npm\types-ts3.8\integrations\featureFlags133821946138250647 1
-81C:\Users\Vidur\Code\LoadFast-Chrome-Extension\src\core\handlers\handlerManager.ts133821904114774032 0
+81C:\Users\Vidur\Code\LoadFast-Chrome-Extension\src\core\handlers\handlerManager.ts133821969259203451 0
 98C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\tailwindcss\src\util\parseDependency.js133821946134689633 0
 74C:\Users\Vidur\Code\LoadFast-Chrome-Extension\src\core\expansion\engine.ts133821904114654512 0
 93C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\tailwindcss\lib\util\hashConfig.js133821946129223048 0
@@ -753,7 +773,7 @@
 98C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\lucide-react\dist\esm\icons\milk.js.map133821946164925203 0
 96C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\lucide-react\dist\esm\icons\shovel.js133821946152735885 0
 113C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@radix-ui\react-select\node_modules\@radix-ui\react-id133821946112254135 1
-72C:\Users\Vidur\Code\LoadFast-Chrome-Extension\src\core\handlers\index.ts133821904114774032 0
+72C:\Users\Vidur\Code\LoadFast-Chrome-Extension\src\core\handlers\index.ts133821969009433332 0
 75C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\wrappy\wrappy.js133821946105921708 0
 101C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@swc\helpers\_\_object_destructuring_empty133821946138587264 1
 85C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\tailwindcss\peers\index.js133821946132748906 0
@@ -901,7 +921,7 @@
 90C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\caniuse-lite\data\regions\FI.js133821946138968066 0
 92C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@sentry\utils\types\supports.d.ts133821946140414635 0
 101C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\lucide-react\dist\esm\icons\badge-check.js133821946129064249 0
-82C:\Users\Vidur\Code\LoadFast-Chrome-Extension\src\core\detection\editorDetector.ts133821904114640293 0
+82C:\Users\Vidur\Code\LoadFast-Chrome-Extension\src\core\detection\editorDetector.ts133821969343160756 0
 84C:\Users\Vidur\Code\LoadFast-Chrome-Extension\src\core\detection\platformAnalyzer.ts133821904114654512 0
 89C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\typescript\lib\lib.es2024.d.ts133821946140611848 0
 84C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@parcel\feature-flags\lib133821946111732698 1
@@ -1306,12 +1326,6 @@
 107C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\jackspeak\dist\commonjs\parse-args-cjs.d.cts.map133821946116805784 0
 67C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\posthtml133821946108670609 1
 80C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\yaml\dist\schema\core133821946134731295 1
-65C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@types133821946082570466 1
-94C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\prosemirror-inputrules\src\index.ts133821946114814228 0
-94C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\lucide-react\dist\esm\icons\copy.js133821946138587264 0
-107C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@popperjs\core\dist\esm\dom-utils\getNodeName.js133821946135730582 0
-80C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\postcss\lib\rule.d.ts133821946124188522 0
-91C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\yargs\build\lib\yargs-factory.js133821946118957188 0
 95C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\prosemirror-state\src\transaction.ts133821946117068476 0
 85C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\lmdb\util\RangeIterable.js133821946130592526 0
 75C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\terser\lib\utils133821946121859065 1
@@ -1328,6 +1342,12 @@
 113C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@parcel\transformer-html\node_modules\srcset\readme.md133821946106413534 0
 87C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\postcss-selector-parser\dist133821946119780026 1
 124C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@sentry\core\build\esm\utils-hoist\vendor\escapeStringForRegex.js133821946128762760 0
+94C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\lucide-react\dist\esm\icons\copy.js133821946138587264 0
+107C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@popperjs\core\dist\esm\dom-utils\getNodeName.js133821946135730582 0
+80C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\postcss\lib\rule.d.ts133821946124188522 0
+91C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\yargs\build\lib\yargs-factory.js133821946118957188 0
+65C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@types133821946082570466 1
+94C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\prosemirror-inputrules\src\index.ts133821946114814228 0
 64C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\acorn133821946113908442 1
 95C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\tailwindcss\src\lib\generateRules.js133821946128878140 0
 76C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\hasown\index.d.ts133821946112104539 0
@@ -2494,10 +2514,10 @@
 97C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\yargs\node_modules\strip-ansi\index.js133821946103474819 0
 107C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\tailwindcss\lib\postcss-plugins\nesting\index.js133821946129779947 0
 96C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\yargs\node_modules\strip-ansi\license133821946102272747 0
-100C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\sucrase\dist\types\Options-gen-types.d.ts133821946133288109 0
 74C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\yargs\build\lib133821946119319961 1
 97C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@parcel\transformer-babel\package.json133821946118050995 0
 100C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@tiptap\extension-paragraph\dist\index.js133821946103746638 0
+100C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\sucrase\dist\types\Options-gen-types.d.ts133821946133288109 0
 98C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\yargs\node_modules\strip-ansi\readme.md133821946106283884 0
 100C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\lucide-react\dist\esm\icons\unlink.js.map133821946170132338 0
 107C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@radix-ui\react-use-layout-effect\dist\index.mjs133821946109322834 0
@@ -2564,15 +2584,6 @@
 80C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\yargs\locales\pl.json133821946123331495 0
 96C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@tiptap\extension-gapcursor\README.md133821946113242015 0
 93C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\prosemirror-markdown\src\README.md133821946114257842 0
-108C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\cmdk\node_modules\react-remove-scroll\dist\es2019133821946125617056 1
-105C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\sucrase\dist\types\parser\tokenizer\state.d.ts133821946133742371 0
-116C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@sentry-internal\tracing\cjs\node\integrations\express.js133821946117880061 0
-87C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\terser\lib\compress\index.js133821946121759341 0
-76C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\clsx\dist\clsx.js133821946103713605 0
-95C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\yargs\lib\platform-shims\browser.mjs133821946124805994 0
-117C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\posthtml\node_modules\htmlparser2\lib\FeedHandler.d.ts.map133821946112244171 0
-118C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@sentry\core\build\types-ts3.8\utils-hoist\requestdata.d.ts133821946155618021 0
-80C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\posthtml\package.json133821946106473375 0
 79C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\use-sidecar\dist\es5133821946124634272 1
 87C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\tailwind-merge\dist\index.js133821946102378297 0
 98C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\yargs\build\lib\completion-templates.js133821946114502621 0
@@ -2683,16 +2694,6 @@
 98C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\htmlnano\lib\modules\removeComments.mjs133821946128307946 0
 119C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\cmdk\node_modules\react-remove-scroll\dist\es2015\sidecar.js133821946117961172 0
 90C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\tailwindcss\src\featureFlags.js133821946128228864 0
-101C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\tailwind-merge\dist\lib\validators.mjs.map133821946119180055 0
-78C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\escalade\index.d.ts133821946113351733 0
-101C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\fast-glob\node_modules\glob-parent\LICENSE133821946102306429 0
-76C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\sucrase\README.md133821946131233128 0
-93C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\prosemirror-gapcursor\package.json133821946109530496 0
-78C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\yaml\dist\errors.js133821946124706291 0
-98C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\utility-types\dist\utility-types.js.map133821946114388760 0
-132C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@sentry-internal\replay\build\npm\types-ts3.8\util\hasSessionStorage.d.ts133821946134414330 0
-95C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@popperjs\core\lib\utils\uniqueBy.js133821946135023838 0
-103C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\tailwindcss\src\util\removeAlphaVariables.js133821946136042197 0
 102C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\lucide-react\dist\esm\icons\infinity.js.map133821946163115573 0
 79C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\yaml\dist\index.d.ts133821946133593151 0
 135C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@sentry-internal\tracing\node_modules\@sentry\core\cjs\utils\parameterize.js133821946127163882 0
@@ -7694,7 +7695,6 @@
 93C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\node-addon-api\tools\check-napi.js133821946115815653 0
 79C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\aria-hidden\dist\es5133821946113714859 1
 71C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\is-json\test133821946110046884 1
-90C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\caniuse-lite\data\regions\LT.js133821946143807564 0
 80C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\chokidar\package.json133821946110359671 0
 109C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@types\markdown-it\lib\rules_core\state_core.d.mts133821946118706691 0
 109C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@tiptap\core\dist\helpers\getMarksBetween.d.ts.map133821946125617056 0
@@ -11832,6 +11832,7 @@
 124C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@parcel\package-manager\test\fixtures\packages\peers\package.json133821946122169343 0
 90C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\caniuse-lite\data\regions\KY.js133821946143427269 0
 90C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\caniuse-lite\data\regions\LA.js133821946143488569 0
+90C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\caniuse-lite\data\regions\LT.js133821946143807564 0
 90C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\caniuse-lite\data\regions\LU.js133821946143820864 0
 90C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\caniuse-lite\data\regions\LV.js133821946143845205 0
 90C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\caniuse-lite\data\regions\MA.js133821946143879670 0
@@ -13596,7 +13597,7 @@
 91C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@sentry\types\types\options.d.ts133821946129256091 0
 124C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@sentry-internal\replay\build\npm\types-ts3.8\util\isSampled.d.ts133821946135147130 0
 96C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@tiptap\core\dist\commands\focus.d.ts133821946137051157 0
-65C:\Users\Vidur\Code\LoadFast-Chrome-Extension\dist\src\content.js133821963513908165 0
+65C:\Users\Vidur\Code\LoadFast-Chrome-Extension\dist\src\content.js133821971536703355 0
 98C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@tiptap\core\dist\commands\forEach.d.ts133821946137230778 0
 121C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@sentry-internal\browser-utils\build\esm\instrument\history.js133821946121898964 0
 104C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@tiptap\core\dist\commands\insertContent.d.ts133821946139355642 0
@@ -16389,7 +16390,6 @@
 96C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@radix-ui\react-select\dist\index.mjs133821946114186569 0
 142C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@radix-ui\react-select\node_modules\@radix-ui\react-use-escape-keydown\package.json133821946112549922 0
 150C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@radix-ui\react-select\node_modules\@radix-ui\react-use-controllable-state\dist\index.d.mts133821946103947522 0
-112C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@parcel\runtime-js\lib\helpers\browser\wasm-loader.js133821946121799227 0
 153C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@radix-ui\react-select\node_modules\@radix-ui\react-use-controllable-state\dist\index.d.ts.map133821946106986415 0
 151C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@radix-ui\react-select\node_modules\@radix-ui\react-use-controllable-state\dist\index.js.map133821946109460332 0
 104C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@parcel\optimizer-htmlnano\lib\svgMappings.js133821946107530969 0
@@ -16917,6 +16917,7 @@
 109C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@parcel\runtime-js\lib\helpers\node\wasm-loader.js133821946121938852 0
 114C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@parcel\runtime-js\lib\helpers\browser\esm-js-loader.js133821946117033265 0
 110C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@parcel\runtime-js\lib\helpers\browser\js-loader.js133821946119393957 0
+112C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@parcel\runtime-js\lib\helpers\browser\wasm-loader.js133821946121799227 0
 90C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@parcel\runtime-browser-hmr\lib133821946108782381 1
 94C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@parcel\runtime-browser-hmr\LICENSE133821946102208783 0
 90C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@parcel\runtime-browser-hmr\src133821946110445770 1
@@ -17661,7 +17662,7 @@
 68C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\.bin\yaml133821946171826210 0
 72C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\.bin\yaml.cmd133821946171826210 0
 56C:\Users\Vidur\Code\LoadFast-Chrome-Extension\dist\icons133821946351252024 1
-54C:\Users\Vidur\Code\LoadFast-Chrome-Extension\dist\src133821963513928926 1
+54C:\Users\Vidur\Code\LoadFast-Chrome-Extension\dist\src133821971536727329 1
 68C:\Users\Vidur\Code\LoadFast-Chrome-Extension\dist\src\background.js133821946302149014 0
 74C:\Users\Vidur\Code\LoadFast-Chrome-Extension\dist\popup\index.0f98167e.js133821946340006764 0
 67C:\Users\Vidur\Code\LoadFast-Chrome-Extension\dist\icons\icon16.png133821904114410535 0
