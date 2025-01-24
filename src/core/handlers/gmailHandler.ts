@@ -1,11 +1,14 @@
 import { BaseHandler } from "./baseHandler";
 import { EditorCapabilities } from "../detection/capabilities";
-import { InsertionResult } from "../types/insertionResult";
+import { InsertionResult, InsertOptions } from "../types/insertionResult";
 
 export class GmailHandler extends BaseHandler {
   private static instance: GmailHandler | null = null;
-  private iframeObserver: MutationObserver | null = null;
-  private activeEditor: HTMLElement | null = null;
+  private observer: MutationObserver | null = null;
+  private buffer: string = "";
+  private isProcessing: boolean = false;
+  private boundHandleKeydown: (event: KeyboardEvent) => void;
+  private boundHandleInput: (event: Event) => void;
 
   constructor() {
     const gmailCapabilities: Partial<EditorCapabilities> = {
@@ -14,12 +17,15 @@ export class GmailHandler extends BaseHandler {
       supportsKeyboardEvents: true,
       supportsComposition: false,
       requiresFocus: true,
-      requiresDelay: true, // Gmail needs event delays
-      customEvents: ["input", "change", "compositionend"],
+      requiresDelay: false,
+      customEvents: ["input"],
       preventDefaultEvents: [],
-      hasCustomPaste: true,
+      hasCustomPaste: false,
     };
     super(gmailCapabilities as EditorCapabilities);
+
+    this.boundHandleKeydown = this.handleKeyDown.bind(this);
+    this.boundHandleInput = this.handleInput.bind(this);
   }
 
   public static getInstance(): GmailHandler {
@@ -32,8 +38,12 @@ export class GmailHandler extends BaseHandler {
   public initialize(): boolean {
     try {
       console.log("[LoadFast] Initializing GmailHandler...");
-      this.setupIframeObserver();
-      this.isInitialized = true;
+
+      // Add global event listeners for keydown and input
+      document.addEventListener("keydown", this.boundHandleKeydown, true);
+      document.addEventListener("input", this.boundHandleInput, true);
+
+      console.log("[LoadFast] Added global event listeners");
       return true;
     } catch (error) {
       console.error("[LoadFast] Error initializing GmailHandler:", error);
@@ -41,104 +51,100 @@ export class GmailHandler extends BaseHandler {
     }
   }
 
-  private setupIframeObserver(): void {
-    // Watch for new composer iframes
-    this.iframeObserver = new MutationObserver((mutations) => {
-      for (const mutation of mutations) {
-        for (const node of mutation.addedNodes) {
-          if (node instanceof HTMLElement) {
-            const iframe = node.querySelector('iframe[role="presentation"]');
-            if (iframe) {
-              this.attachEditorListeners(iframe);
-            }
+  private handleKeyDown(event: KeyboardEvent): void {
+    const target = event.target as HTMLElement;
+
+    // Only process if target is contenteditable
+    if (!target.hasAttribute("contenteditable")) {
+      return;
+    }
+
+    // Don't process if event was already handled
+    if (event.defaultPrevented) {
+      return;
+    }
+
+    console.log("[LoadFast] Keydown in contenteditable:", event.key);
+
+    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey) {
+      this.buffer += event.key;
+      console.log("[LoadFast] Buffer updated:", this.buffer);
+      void this.checkTriggers(target);
+    } else if (event.key === "Backspace") {
+      this.buffer = this.buffer.slice(0, -1);
+      console.log("[LoadFast] Buffer after backspace:", this.buffer);
+    }
+  }
+
+  private handleInput(event: Event): void {
+    const target = event.target as HTMLElement;
+
+    // Only process if target is contenteditable
+    if (!target.hasAttribute("contenteditable")) {
+      return;
+    }
+
+    // Don't process if event was already handled
+    if (event.defaultPrevented) {
+      return;
+    }
+
+    if (event instanceof InputEvent && event.data) {
+      console.log("[LoadFast] Input in contenteditable:", event.data);
+      // Don't update buffer here since we already did it in keydown
+      // this.buffer += event.data;
+      // console.log("[LoadFast] Buffer updated from input:", this.buffer);
+      // void this.checkTriggers(target);
+    }
+  }
+
+  private async checkTriggers(element: HTMLElement): Promise<void> {
+    if (this.isProcessing) {
+      console.log("[LoadFast] Already checking triggers, skipping");
+      return;
+    }
+
+    try {
+      this.isProcessing = true;
+      console.log(
+        "[LoadFast] Checking Gmail triggers with buffer:",
+        this.buffer
+      );
+
+      const result = await chrome.storage.sync.get(["snippets"]);
+      const snippets = result.snippets || {};
+
+      console.log("[LoadFast] Retrieved snippets:", snippets);
+
+      for (const [trigger, content] of Object.entries(snippets)) {
+        if (this.buffer.endsWith(trigger)) {
+          console.log("[LoadFast] Gmail trigger matched:", {
+            trigger,
+            content,
+          });
+
+          const deleteSuccess = await this.deleteTriggerWord(element, trigger);
+          console.log("[LoadFast] Trigger deletion result:", deleteSuccess);
+
+          if (deleteSuccess) {
+            const contentStr = content as string;
+            const hasHTMLTags = /<[a-z][\s\S]*>/i.test(contentStr);
+
+            const insertResult = await this.insertText(element, contentStr, {
+              format: hasHTMLTags ? "html" : "plainText",
+            });
+
+            console.log("[LoadFast] Gmail insertion result:", insertResult);
           }
+
+          this.buffer = "";
+          break;
         }
       }
-    });
-
-    this.iframeObserver.observe(document.body, {
-      childList: true,
-      subtree: true,
-    });
-  }
-
-  private attachEditorListeners(iframe: HTMLIFrameElement): void {
-    // Wait for iframe to load
-    iframe.addEventListener("load", () => {
-      const editor = iframe.contentDocument?.querySelector('[role="textbox"]');
-      if (editor && editor instanceof HTMLElement) {
-        this.activeEditor = editor;
-
-        // Attach keydown listener directly to the editor
-        editor.addEventListener("keydown", this.handleKeyDown.bind(this));
-
-        console.log("[LoadFast] Attached listeners to Gmail editor");
-      }
-    });
-  }
-
-  private handleKeyDown(event: KeyboardEvent): void {
-    // Your trigger buffer logic here, similar to UniversalHandler
-    // but operating directly on the iframe's editor
-  }
-
-  public async insertText(
-    element: HTMLElement,
-    text: string,
-    options?: InsertOptions
-  ): Promise<InsertionResult> {
-    try {
-      // Gmail-specific insertion logic
-      const selection = element.ownerDocument?.getSelection();
-      if (!selection?.rangeCount) {
-        return {
-          success: false,
-          method: "gmail",
-          error: new Error("No selection range found"),
-          details: {
-            stage: "selection-check",
-            timestamp: Date.now(),
-          },
-        };
-      }
-
-      // Use execCommand for more reliable insertion in Gmail
-      element.ownerDocument?.execCommand("insertText", false, text);
-
-      // Dispatch Gmail-specific events
-      const events = [
-        new InputEvent("beforeinput", {
-          inputType: "insertText",
-          data: text,
-          bubbles: true,
-        }),
-        new Event("input", { bubbles: true }),
-        new Event("change", { bubbles: true }),
-      ];
-
-      for (const event of events) {
-        element.dispatchEvent(event);
-        await new Promise((resolve) => setTimeout(resolve, 10));
-      }
-
-      return {
-        success: true,
-        method: "gmail",
-        details: {
-          stage: "complete",
-          timestamp: Date.now(),
-        },
-      };
     } catch (error) {
-      return {
-        success: false,
-        method: "gmail",
-        error: error instanceof Error ? error : new Error("Unknown error"),
-        details: {
-          stage: "insertion-attempt",
-          timestamp: Date.now(),
-        },
-      };
+      console.error("[LoadFast] Error in Gmail checkTriggers:", error);
+    } finally {
+      this.isProcessing = false;
     }
   }
 
@@ -150,6 +156,7 @@ export class GmailHandler extends BaseHandler {
       const selection = element.ownerDocument?.getSelection();
       if (!selection?.rangeCount) return false;
 
+      // Create a range to delete the trigger word
       const range = selection.getRangeAt(0);
       const deleteRange = range.cloneRange();
       deleteRange.setStart(
@@ -158,23 +165,77 @@ export class GmailHandler extends BaseHandler {
       );
       deleteRange.setEnd(range.startContainer, range.startOffset);
 
-      // Use execCommand for more reliable deletion in Gmail
+      // Delete the trigger word
       deleteRange.deleteContents();
-      element.ownerDocument?.execCommand("delete", false);
 
       return true;
     } catch (error) {
-      console.error("[LoadFast] Gmail deletion error:", error);
+      console.error("[LoadFast] Error deleting trigger:", error);
       return false;
     }
   }
 
-  public cleanup(): void {
-    if (this.iframeObserver) {
-      this.iframeObserver.disconnect();
-      this.iframeObserver = null;
+  public async insertText(
+    element: HTMLElement,
+    text: string,
+    options?: { format?: string }
+  ): Promise<InsertionResult> {
+    try {
+      const selection = element.ownerDocument?.getSelection();
+      if (!selection?.rangeCount) {
+        throw new Error("No selection found");
+      }
+
+      const range = selection.getRangeAt(0);
+
+      if (options?.format === "html") {
+        // For HTML content, use a temporary div to parse HTML
+        const tempDiv = document.createElement("div");
+        tempDiv.innerHTML = text;
+
+        // Insert each child node
+        const fragment = document.createDocumentFragment();
+        while (tempDiv.firstChild) {
+          fragment.appendChild(tempDiv.firstChild);
+        }
+        range.insertNode(fragment);
+      } else {
+        // For plain text, use text node
+        const textNode = document.createTextNode(text);
+        range.insertNode(textNode);
+      }
+
+      // Move cursor to end
+      range.collapse(false);
+      selection.removeAllRanges();
+      selection.addRange(range);
+
+      // Fire input event to ensure Gmail registers the change
+      element.dispatchEvent(
+        new InputEvent("input", {
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+
+      return {
+        success: true,
+        method: "contenteditable",
+      };
+    } catch (error) {
+      return {
+        success: false,
+        method: "contenteditable",
+        error: error instanceof Error ? error : new Error("Unknown error"),
+      };
     }
-    this.activeEditor = null;
+  }
+
+  public cleanup(): void {
+    document.removeEventListener("keydown", this.boundHandleKeydown, true);
+    document.removeEventListener("input", this.boundHandleInput, true);
+    this.buffer = "";
+    this.isProcessing = false;
     super.cleanup();
   }
 }
