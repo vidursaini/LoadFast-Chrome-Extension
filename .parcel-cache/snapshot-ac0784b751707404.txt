@@ -732,7 +732,7 @@
 132C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@sentry-internal\replay\build\npm\types-ts3.8\util\hasSessionStorage.d.ts133821946134414330 0
 95C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@popperjs\core\lib\utils\uniqueBy.js133821946135023838 0
 103C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\tailwindcss\src\util\removeAlphaVariables.js133821946136042197 0
-79C:\Users\Vidur\Code\LoadFast-Chrome-Extension\src\core\handlers\gmailHandler.ts133822100076975669 0
+79C:\Users\Vidur\Code\LoadFast-Chrome-Extension\src\core\handlers\gmailHandler.ts133822134590489048 0
 105C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@sentry-internal\tracing\cjs\extensions.js.map133821946129695252 0
 112C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\react-dom\umd\react-dom-server.browser.development.js133821946120117467 0
 79C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\terser\dist\.gitkeep133821946101876210 0
@@ -13598,7 +13598,7 @@
 91C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@sentry\types\types\options.d.ts133821946129256091 0
 124C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@sentry-internal\replay\build\npm\types-ts3.8\util\isSampled.d.ts133821946135147130 0
 96C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@tiptap\core\dist\commands\focus.d.ts133821946137051157 0
-65C:\Users\Vidur\Code\LoadFast-Chrome-Extension\dist\src\content.js133822100186400082 0
+65C:\Users\Vidur\Code\LoadFast-Chrome-Extension\dist\src\content.js133822134655175661 0
 98C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@tiptap\core\dist\commands\forEach.d.ts133821946137230778 0
 121C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@sentry-internal\browser-utils\build\esm\instrument\history.js133821946121898964 0
 104C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@tiptap\core\dist\commands\insertContent.d.ts133821946139355642 0
@@ -17663,7 +17663,7 @@
 68C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\.bin\yaml133821946171826210 0
 72C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\.bin\yaml.cmd133821946171826210 0
 56C:\Users\Vidur\Code\LoadFast-Chrome-Extension\dist\icons133821946351252024 1
-54C:\Users\Vidur\Code\LoadFast-Chrome-Extension\dist\src133822100186410138 1
+54C:\Users\Vidur\Code\LoadFast-Chrome-Extension\dist\src133822134655203339 1
 68C:\Users\Vidur\Code\LoadFast-Chrome-Extension\dist\src\background.js133821946302149014 0
 74C:\Users\Vidur\Code\LoadFast-Chrome-Extension\dist\popup\index.0f98167e.js133821946340006764 0
 67C:\Users\Vidur\Code\LoadFast-Chrome-Extension\dist\icons\icon16.png133821904114410535 0

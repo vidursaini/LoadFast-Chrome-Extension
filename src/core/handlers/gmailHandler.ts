@@ -39,11 +39,10 @@ export class GmailHandler extends BaseHandler {
     try {
       console.log("[LoadFast] Initializing GmailHandler...");
 
-      // Add global event listeners for keydown and input
+      // Add global event listeners
       document.addEventListener("keydown", this.boundHandleKeydown, true);
       document.addEventListener("input", this.boundHandleInput, true);
 
-      console.log("[LoadFast] Added global event listeners");
       return true;
     } catch (error) {
       console.error("[LoadFast] Error initializing GmailHandler:", error);
@@ -51,20 +50,64 @@ export class GmailHandler extends BaseHandler {
     }
   }
 
+  private isGoogleChat(): boolean {
+    return window.location.hash.includes("#chat");
+  }
+
+  private isValidEditor(element: HTMLElement): boolean {
+    // Log the specific editor details for debugging
+    console.log("[LoadFast] Checking editor:", {
+      tagName: element.tagName,
+      id: element.id,
+      className: element.className,
+      role: element.getAttribute("role"),
+      contenteditable: element.isContentEditable,
+      ariaLabel: element.getAttribute("aria-label"),
+      isChat: this.isGoogleChat(),
+    });
+
+    // Check for Gmail compose editor - preserve existing functionality
+    if (!this.isGoogleChat() && element.hasAttribute("contenteditable")) {
+      console.log("[LoadFast] Gmail compose editor detected");
+      return true;
+    }
+
+    // Enhanced Google Chat editor detection
+    if (this.isGoogleChat()) {
+      const isValidChatEditor =
+        // Direct contenteditable check
+        element.isContentEditable ||
+        // Role-based check
+        element.getAttribute("role") === "textbox" ||
+        // Parent element checks
+        element.closest('[role="textbox"]') !== null ||
+        // Specific Chat container checks
+        element.matches(".chat-message-input") ||
+        element.closest(".chat-message-input") !== null ||
+        // Additional Chat-specific selectors
+        element.matches('[aria-label*="message"]') ||
+        element.closest('[aria-label*="message"]') !== null;
+
+      if (isValidChatEditor) {
+        console.log("[LoadFast] Google Chat editor detected");
+        return true;
+      }
+    }
+
+    return false;
+  }
+
   private handleKeyDown(event: KeyboardEvent): void {
     const target = event.target as HTMLElement;
+    console.log("[LoadFast] Keydown event:", event.key);
 
-    // Only process if target is contenteditable
-    if (!target.hasAttribute("contenteditable")) {
+    if (!this.isValidEditor(target)) {
       return;
     }
 
-    // Don't process if event was already handled
     if (event.defaultPrevented) {
       return;
     }
-
-    console.log("[LoadFast] Keydown in contenteditable:", event.key);
 
     if (event.key.length === 1 && !event.ctrlKey && !event.metaKey) {
       this.buffer += event.key;
@@ -79,22 +122,16 @@ export class GmailHandler extends BaseHandler {
   private handleInput(event: Event): void {
     const target = event.target as HTMLElement;
 
-    // Only process if target is contenteditable
-    if (!target.hasAttribute("contenteditable")) {
+    if (!this.isValidEditor(target)) {
       return;
     }
 
-    // Don't process if event was already handled
     if (event.defaultPrevented) {
       return;
     }
 
     if (event instanceof InputEvent && event.data) {
-      console.log("[LoadFast] Input in contenteditable:", event.data);
-      // Don't update buffer here since we already did it in keydown
-      // this.buffer += event.data;
-      // console.log("[LoadFast] Buffer updated from input:", this.buffer);
-      // void this.checkTriggers(target);
+      console.log("[LoadFast] Input in editor:", event.data);
     }
   }
 
@@ -106,10 +143,7 @@ export class GmailHandler extends BaseHandler {
 
     try {
       this.isProcessing = true;
-      console.log(
-        "[LoadFast] Checking Gmail triggers with buffer:",
-        this.buffer
-      );
+      console.log("[LoadFast] Checking triggers with buffer:", this.buffer);
 
       const result = await chrome.storage.sync.get(["snippets"]);
       const snippets = result.snippets || {};
@@ -118,7 +152,7 @@ export class GmailHandler extends BaseHandler {
 
       for (const [trigger, content] of Object.entries(snippets)) {
         if (this.buffer.endsWith(trigger)) {
-          console.log("[LoadFast] Gmail trigger matched:", {
+          console.log("[LoadFast] Trigger matched:", {
             trigger,
             content,
           });
@@ -134,7 +168,7 @@ export class GmailHandler extends BaseHandler {
               format: hasHTMLTags ? "html" : "plainText",
             });
 
-            console.log("[LoadFast] Gmail insertion result:", insertResult);
+            console.log("[LoadFast] Insertion result:", insertResult);
           }
 
           this.buffer = "";
@@ -142,7 +176,7 @@ export class GmailHandler extends BaseHandler {
         }
       }
     } catch (error) {
-      console.error("[LoadFast] Error in Gmail checkTriggers:", error);
+      console.error("[LoadFast] Error in checkTriggers:", error);
     } finally {
       this.isProcessing = false;
     }
@@ -181,7 +215,16 @@ export class GmailHandler extends BaseHandler {
     options?: { format?: string }
   ): Promise<InsertionResult> {
     try {
-      const selection = element.ownerDocument?.getSelection();
+      // Get the correct target element for insertion
+      const targetElement = this.isGoogleChat()
+        ? this.getChatTargetElement(element)
+        : element;
+
+      if (!targetElement) {
+        throw new Error("No valid target element found");
+      }
+
+      const selection = targetElement.ownerDocument?.getSelection();
       if (!selection?.rangeCount) {
         throw new Error("No selection found");
       }
@@ -189,18 +232,14 @@ export class GmailHandler extends BaseHandler {
       const range = selection.getRangeAt(0);
 
       if (options?.format === "html") {
-        // For HTML content, use a temporary div to parse HTML
         const tempDiv = document.createElement("div");
         tempDiv.innerHTML = text;
-
-        // Insert each child node
         const fragment = document.createDocumentFragment();
         while (tempDiv.firstChild) {
           fragment.appendChild(tempDiv.firstChild);
         }
         range.insertNode(fragment);
       } else {
-        // For plain text, use text node
         const textNode = document.createTextNode(text);
         range.insertNode(textNode);
       }
@@ -210,19 +249,27 @@ export class GmailHandler extends BaseHandler {
       selection.removeAllRanges();
       selection.addRange(range);
 
-      // Fire input event to ensure Gmail registers the change
-      element.dispatchEvent(
-        new InputEvent("input", {
-          bubbles: true,
-          cancelable: true,
-        })
-      );
+      // Fire appropriate events based on context
+      if (this.isGoogleChat()) {
+        // Fire input and change events for Chat
+        targetElement.dispatchEvent(new Event("input", { bubbles: true }));
+        targetElement.dispatchEvent(new Event("change", { bubbles: true }));
+      } else {
+        // Fire input event for Gmail
+        targetElement.dispatchEvent(
+          new InputEvent("input", {
+            bubbles: true,
+            cancelable: true,
+          })
+        );
+      }
 
       return {
         success: true,
         method: "contenteditable",
       };
     } catch (error) {
+      console.error("[LoadFast] Error inserting text:", error);
       return {
         success: false,
         method: "contenteditable",
@@ -231,11 +278,55 @@ export class GmailHandler extends BaseHandler {
     }
   }
 
+  private getChatTargetElement(element: HTMLElement): HTMLElement | null {
+    // Try to find the actual editable element in Chat
+    if (element.isContentEditable) {
+      return element;
+    }
+
+    // Check for parent contenteditable
+    const editableParent = element.closest('[contenteditable="true"]');
+    if (editableParent) {
+      return editableParent as HTMLElement;
+    }
+
+    // Check for textbox role
+    const textbox = element.closest('[role="textbox"]');
+    if (textbox) {
+      return textbox as HTMLElement;
+    }
+
+    // Check for message input
+    const messageInput = element.closest(".chat-message-input");
+    if (messageInput) {
+      return messageInput as HTMLElement;
+    }
+
+    return null;
+  }
+
   public cleanup(): void {
     document.removeEventListener("keydown", this.boundHandleKeydown, true);
     document.removeEventListener("input", this.boundHandleInput, true);
     this.buffer = "";
     this.isProcessing = false;
     super.cleanup();
+  }
+
+  private getElementPath(element: HTMLElement): string {
+    const path: string[] = [];
+    let current: HTMLElement | null = element;
+
+    while (current && current !== document.body) {
+      const tag = current.tagName.toLowerCase();
+      const id = current.id ? `#${current.id}` : "";
+      const classes = Array.from(current.classList)
+        .map((c) => `.${c}`)
+        .join("");
+      path.unshift(`${tag}${id}${classes}`);
+      current = current.parentElement;
+    }
+
+    return path.join(" > ");
   }
 }
