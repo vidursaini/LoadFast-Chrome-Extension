@@ -80,17 +80,7 @@ export class UniversalHandler extends BaseHandler {
   private isValidTarget(element: HTMLElement | null): boolean {
     if (!element) return false;
 
-    // Special handling for Gmail
-    if (window.location.hostname.includes("mail.google.com")) {
-      const isGmailEditor =
-        element.getAttribute("role") === "textbox" ||
-        element.classList.contains("editable") ||
-        element.closest('[role="textbox"]') !== null;
-      console.log("[LoadFast] Gmail editor check:", isGmailEditor);
-      return isGmailEditor;
-    }
-
-    // Regular checks for other sites
+    // Regular checks for all sites
     return (
       element instanceof HTMLInputElement ||
       element instanceof HTMLTextAreaElement ||
@@ -175,28 +165,7 @@ export class UniversalHandler extends BaseHandler {
     console.log("[LoadFast] Starting deleteTriggerWord for trigger:", trigger);
 
     try {
-      // Special handling for Gmail
-      if (window.location.hostname.includes("mail.google.com")) {
-        const editor = element.closest('[role="textbox"]') || element;
-        const selection = window.getSelection();
-        if (!selection || !selection.rangeCount) return false;
-
-        const range = selection.getRangeAt(0);
-        const deleteRange = document.createRange();
-        deleteRange.setStart(
-          range.startContainer,
-          Math.max(0, range.startOffset - trigger.length)
-        );
-        deleteRange.setEnd(range.startContainer, range.startOffset);
-
-        // Use execCommand for deletion in Gmail
-        deleteRange.deleteContents();
-        document.execCommand("delete", false);
-
-        return true;
-      }
-
-      // Regular deletion for other sites
+      // Regular deletion for all sites
       if (
         element instanceof HTMLInputElement ||
         element instanceof HTMLTextAreaElement
@@ -283,61 +252,18 @@ export class UniversalHandler extends BaseHandler {
     element: HTMLElement,
     text: string
   ): Promise<InsertionResult> {
-    console.log("[LoadFast] Starting text insertion:", text);
-    console.log(
-      "[LoadFast] Element type:",
-      element.tagName,
-      "isContentEditable:",
-      element.isContentEditable
-    );
-
     try {
       const eventDelay = this.config.eventDelay || 10;
 
-      // Special handling for Gmail
-      if (window.location.hostname.includes("mail.google.com")) {
-        const editor = element.closest('[role="textbox"]') || element;
-        console.log("[LoadFast] Gmail editor found:", editor.tagName);
-
-        // Use execCommand for Gmail
-        document.execCommand("insertText", false, text);
-
-        // Dispatch Gmail-specific events
-        const events = [
-          new InputEvent("beforeinput", {
-            inputType: "insertText",
-            data: text,
-            bubbles: true,
-            cancelable: true,
-          }),
-          new Event("input", { bubbles: true }),
-          new Event("change", { bubbles: true }),
-        ];
-
-        for (const event of events) {
-          editor.dispatchEvent(event);
-          await new Promise((resolve) => setTimeout(resolve, eventDelay));
-        }
-
-        return { success: true, method: "universal-gmail" };
-      }
-
-      // Regular handling for other sites
+      // Regular handling for all sites
       if (
         element instanceof HTMLInputElement ||
         element instanceof HTMLTextAreaElement
       ) {
         const start = element.selectionStart || 0;
         const end = element.selectionEnd || 0;
-        console.log(
-          "[LoadFast] Inserting into input/textarea at position:",
-          start
-        );
-
         element.setRangeText(text, start, end, "end");
         await this.dispatchUniversalEvents(element, text, eventDelay);
-
-        console.log("[LoadFast] Input/textarea insertion completed");
         return { success: true, method: "universal-input" };
       }
 
@@ -346,11 +272,6 @@ export class UniversalHandler extends BaseHandler {
         const range = selection?.getRangeAt(0);
 
         if (range) {
-          console.log(
-            "[LoadFast] Inserting into contenteditable at offset:",
-            range.startOffset
-          );
-
           const textNode = document.createTextNode(text);
           range.deleteContents();
           range.insertNode(textNode);
@@ -360,12 +281,10 @@ export class UniversalHandler extends BaseHandler {
           selection?.addRange(range);
 
           await this.dispatchUniversalEvents(element, text, eventDelay);
-          console.log("[LoadFast] Contenteditable insertion completed");
           return { success: true, method: "universal-contenteditable" };
         }
       }
 
-      console.log("[LoadFast] No valid insertion method found");
       return {
         success: false,
         method: "universal",
@@ -382,14 +301,9 @@ export class UniversalHandler extends BaseHandler {
     text: string,
     delay: number
   ) {
-    console.log(
-      "[LoadFast] Dispatching events for:",
-      text ? "insertion" : "deletion"
-    );
-
     const events = [
       new InputEvent("beforeinput", {
-        inputType: text ? "insertText" : "deleteContentBackward",
+        inputType: "insertText",
         data: text,
         bubbles: true,
         cancelable: true,
@@ -399,7 +313,6 @@ export class UniversalHandler extends BaseHandler {
     ];
 
     for (const event of events) {
-      console.log("[LoadFast] Dispatching event:", event.type);
       element.dispatchEvent(event);
       await new Promise((resolve) => setTimeout(resolve, delay));
     }
