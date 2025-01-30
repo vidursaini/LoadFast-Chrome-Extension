@@ -5,26 +5,22 @@ import { EditorCapabilities } from "../detection/capabilities";
 
 export class GoogleChatHandler extends BaseHandler {
   private static instance: GoogleChatHandler | null = null;
-  private _isInitialized: boolean = false;
   private triggerBuffer: string = "";
-  private isProcessing: boolean = false;
-  private handleKeyDown: ((event: KeyboardEvent) => void) | null = null;
+  private _isInitialized: boolean = false;
+  private boundKeyPressHandler: (event: KeyboardEvent) => void;
 
   constructor() {
-    const chatCapabilities: Partial<EditorCapabilities> = {
+    super({
+      supportsKeyboardEvents: true,
+      requiresFocus: true,
       supportsClipboard: true,
       supportsDirectInsertion: true,
-      supportsKeyboardEvents: true,
       supportsComposition: true,
-      requiresFocus: true,
-      requiresDelay: false,
-      customEvents: ["input", "change", "beforeinput"],
-      preventDefaultEvents: [],
-      hasCustomPaste: false,
-    };
-
-    super(chatCapabilities);
-    this.config = getSiteConfig(window.location.hostname);
+      requiresDelay: true,
+      customEvents: [],
+    });
+    // Bind the handler once in constructor to maintain reference for cleanup
+    this.boundKeyPressHandler = this.handleKeyPress.bind(this);
   }
 
   public static getInstance(): GoogleChatHandler {
@@ -35,117 +31,68 @@ export class GoogleChatHandler extends BaseHandler {
   }
 
   public initialize(): boolean {
-    try {
-      if (this._isInitialized) {
-        return true;
-      }
+    if (this._isInitialized) {
+      return true;
+    }
 
-      this.setupKeyboardListener();
+    try {
+      console.log("[LoadFast] Starting minimal Google Chat handler");
+
+      // Single event listener
+      document.addEventListener("keydown", this.boundKeyPressHandler);
+
       this._isInitialized = true;
-      console.log("[LoadFast] GoogleChatHandler initialized successfully");
+      console.log("[LoadFast] Handler initialized successfully");
       return true;
     } catch (error) {
-      console.error("[LoadFast] Error initializing GoogleChatHandler:", error);
-      this._isInitialized = false;
+      console.error("[LoadFast] Failed to initialize:", error);
       return false;
     }
   }
 
-  private setupKeyboardListener(): void {
-    if (this.handleKeyDown) {
-      document.removeEventListener("keydown", this.handleKeyDown);
-    }
+  private handleKeyPress(event: KeyboardEvent): void {
+    // Log every keypress for debugging
+    console.log("[LoadFast] Key pressed:", event.key);
 
-    this.handleKeyDown = async (event: KeyboardEvent) => {
-      const activeElement = document.activeElement as HTMLElement;
-      if (!this.isValidEditor(activeElement)) return;
+    const target = event.target as HTMLElement;
 
+    // Log target details for debugging
+    console.log("[LoadFast] Target element:", {
+      tagName: target.tagName,
+      className: target.className,
+      contentEditable: target.isContentEditable,
+      role: target.getAttribute("role"),
+      gEditable: target.getAttribute("g_editable"),
+    });
+
+    // Check if we're in a valid editor
+    if (
+      target.matches('[g_editable="true"]') ||
+      target.closest('[g_editable="true"]')
+    ) {
+      // Simple trigger test
       if (event.key.length === 1 || event.key === ".") {
         this.triggerBuffer += event.key;
-        console.log("[LoadFast] Buffer updated:", this.triggerBuffer);
-        void this.checkTriggers(activeElement);
+        console.log("[LoadFast] Current buffer:", this.triggerBuffer);
+
+        // Test trigger
+        if (this.triggerBuffer.endsWith(".test")) {
+          console.log("[LoadFast] Trigger matched!");
+          document.execCommand("insertText", false, "Hello World!");
+          this.triggerBuffer = "";
+        }
       } else if (event.key === "Backspace") {
         this.triggerBuffer = this.triggerBuffer.slice(0, -1);
-      } else if (
-        event.key === " " ||
-        event.key === "Enter" ||
-        this.triggerBuffer.length > 30
-      ) {
+      } else if (event.key === "Enter" || event.key === " ") {
         this.triggerBuffer = "";
       }
-    };
-
-    document.addEventListener("keydown", this.handleKeyDown);
-  }
-
-  private isValidEditor(element: HTMLElement | null): boolean {
-    if (!element) return false;
-
-    const isChat = window.location.href.match(
-      /mail\.google\.com\/(mail|chat)\/u\/\d+\/#chat/
-    );
-    if (!isChat) return false;
-
-    return (
-      element.matches('[role="textbox"]') ||
-      element.matches('[contenteditable="true"]') ||
-      element.isContentEditable
-    );
-  }
-
-  private async checkTriggers(element: HTMLElement): Promise<void> {
-    if (this.isProcessing) return;
-
-    try {
-      this.isProcessing = true;
-      const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || {};
-
-      for (const [trigger, content] of Object.entries(snippets)) {
-        if (this.triggerBuffer.endsWith(trigger)) {
-          console.log("[LoadFast] Trigger matched:", trigger);
-          const success = await this.deleteTriggerWord(element, trigger);
-          if (success) {
-            await this.insertText(element, content as string);
-            this.triggerBuffer = "";
-            break;
-          }
-        }
-      }
-    } catch (error) {
-      console.error("[LoadFast] Error in checkTriggers:", error);
-    } finally {
-      this.isProcessing = false;
-    }
-  }
-
-  private async deleteTriggerWord(
-    element: HTMLElement,
-    trigger: string
-  ): Promise<boolean> {
-    try {
-      const selection = window.getSelection();
-      if (!selection) return false;
-
-      for (let i = 0; i < trigger.length; i++) {
-        document.execCommand("delete", false);
-        await new Promise((resolve) => setTimeout(resolve, 10));
-      }
-
-      return true;
-    } catch (error) {
-      console.error("[LoadFast] Error in deleteTriggerWord:", error);
-      return false;
     }
   }
 
   cleanup(): void {
-    if (this.handleKeyDown) {
-      document.removeEventListener("keydown", this.handleKeyDown);
-      this.handleKeyDown = null;
-    }
+    document.removeEventListener("keydown", this.boundKeyPressHandler);
     this._isInitialized = false;
     this.triggerBuffer = "";
-    this.isProcessing = false;
+    console.log("[LoadFast] Handler cleaned up");
   }
 }

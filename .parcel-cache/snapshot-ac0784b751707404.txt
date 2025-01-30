@@ -734,7 +734,7 @@
 79C:\Users\Vidur\Code\LoadFast-Chrome-Extension\src\core\handlers\gmailHandler.ts133827155004364834 0
 90C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\lmdb\dependencies\lz4\lib\lz4.c133827144645089801 0
 68C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\picomatch133827144636957624 1
-84C:\Users\Vidur\Code\LoadFast-Chrome-Extension\src\core\handlers\googleChatHandler.ts133827151592093730 0
+84C:\Users\Vidur\Code\LoadFast-Chrome-Extension\src\core\handlers\googleChatHandler.ts133827197066986077 0
 87C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@sentry\utils\cjs\dsn.js.map133827144656522135 0
 102C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\lucide-react\dist\esm\icons\star-off.js.map133827144687523318 0
 91C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\yaml\browser\dist\schema\tags.js133827144655272933 0
@@ -13598,7 +13598,7 @@
 91C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@sentry\types\types\options.d.ts133827144653420829 0
 124C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@sentry-internal\replay\build\npm\types-ts3.8\util\isSampled.d.ts133827144659852502 0
 96C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@tiptap\core\dist\commands\focus.d.ts133827144661827612 0
-65C:\Users\Vidur\Code\LoadFast-Chrome-Extension\dist\src\content.js133827155338220800 0
+65C:\Users\Vidur\Code\LoadFast-Chrome-Extension\dist\src\content.js133827197172076071 0
 98C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@tiptap\core\dist\commands\forEach.d.ts133827144662017986 0
 121C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@sentry-internal\browser-utils\build\esm\instrument\history.js133827144646890042 0
 104C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\@tiptap\core\dist\commands\insertContent.d.ts133827144664427818 0
@@ -17663,7 +17663,7 @@
 68C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\.bin\yaml133827144690558697 0
 72C:\Users\Vidur\Code\LoadFast-Chrome-Extension\node_modules\.bin\yaml.cmd133827144690558697 0
 56C:\Users\Vidur\Code\LoadFast-Chrome-Extension\dist\icons133827144855715205 1
-54C:\Users\Vidur\Code\LoadFast-Chrome-Extension\dist\src133827155338230764 1
+54C:\Users\Vidur\Code\LoadFast-Chrome-Extension\dist\src133827197172098165 1
 68C:\Users\Vidur\Code\LoadFast-Chrome-Extension\dist\src\background.js133827144809038145 0
 74C:\Users\Vidur\Code\LoadFast-Chrome-Extension\dist\popup\index.0f98167e.js133827144844604432 0
 67C:\Users\Vidur\Code\LoadFast-Chrome-Extension\dist\icons\icon16.png133821904114410535 0
