@@ -10,6 +10,7 @@ import { EditorCapabilities } from "../types/editorCapabilities";
 import { RichTextFormatter } from "../formatting/types/RichTextFormatter";
 import { FormatType } from "../formatting/types/FormattingTypes";
 import { GmailHandler } from "./gmailHandler";
+import { GoogleChatHandler } from "./googleChatHandler";
 
 interface HandlerRegistration {
   handler: typeof BaseHandler;
@@ -72,6 +73,10 @@ export class HandlerManager {
       this.registerHandler("reddit.com", RedditHandler, 3, [
         "markdown",
         "html",
+      ]);
+      this.registerHandler("mail.google.com/chat", GoogleChatHandler, 4, [
+        "html",
+        "plainText",
       ]);
       this.registerHandler("mail.google.com", GmailHandler, 3, [
         "html",
@@ -171,6 +176,8 @@ export class HandlerManager {
           instance = GoogleDocsHandler.getInstance();
         } else if (handlerName === "GoogleSheetsHandler") {
           instance = GoogleSheetsHandler.getInstance();
+        } else if (handlerName === "GoogleChatHandler") {
+          instance = GoogleChatHandler.getInstance();
         } else {
           instance = new HandlerClass();
         }

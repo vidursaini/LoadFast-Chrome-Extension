@@ -1,6 +1,6 @@
 import { BaseHandler } from "./baseHandler";
 import { EditorCapabilities } from "../detection/capabilities";
-import { InsertionResult, InsertOptions } from "../types/insertionResult";
+import { InsertionResult } from "../types/insertionResult";
 
 export class GmailHandler extends BaseHandler {
   private static instance: GmailHandler | null = null;
@@ -35,13 +35,105 @@ export class GmailHandler extends BaseHandler {
     return GmailHandler.instance;
   }
 
+  private waitForIframeLoad(iframe: HTMLIFrameElement): Promise<Document> {
+    return new Promise((resolve) => {
+      if (iframe.contentDocument?.readyState === "complete") {
+        resolve(iframe.contentDocument);
+        return;
+      }
+
+      iframe.addEventListener(
+        "load",
+        () => {
+          resolve(iframe.contentDocument as Document);
+        },
+        { once: true }
+      );
+    });
+  }
+
+  private async attachIframeListeners(iframe: HTMLIFrameElement) {
+    try {
+      const iframeDoc = await this.waitForIframeLoad(iframe);
+
+      if (!iframeDoc) {
+        console.error("[LoadFast] Could not access iframe document");
+        return;
+      }
+
+      console.log("[LoadFast] Attaching listeners to iframe:", {
+        className: iframe.className,
+        readyState: iframeDoc.readyState,
+      });
+
+      // Create a wrapper for the keydown handler that works with Event
+      const keydownWrapper = (e: Event) => {
+        if (e instanceof KeyboardEvent) {
+          e.stopPropagation();
+          this.boundHandleKeydown(e);
+        }
+      };
+
+      // Add capture phase listeners to both document and window of the iframe
+      iframeDoc.addEventListener("keydown", keydownWrapper, {
+        capture: true,
+        passive: false,
+      });
+      iframeDoc.defaultView?.addEventListener("keydown", keydownWrapper, {
+        capture: true,
+        passive: false,
+      });
+
+      // Add input listeners
+      iframeDoc.addEventListener("input", this.boundHandleInput, {
+        capture: true,
+        passive: false,
+      });
+      iframeDoc.defaultView?.addEventListener("input", this.boundHandleInput, {
+        capture: true,
+        passive: false,
+      });
+    } catch (error) {
+      console.error("[LoadFast] Error attaching iframe listeners:", error);
+    }
+  }
+
   public initialize(): boolean {
     try {
       console.log("[LoadFast] Initializing GmailHandler...");
 
-      // Add global event listeners
-      document.addEventListener("keydown", this.boundHandleKeydown, true);
-      document.addEventListener("input", this.boundHandleInput, true);
+      // Add global event listeners with capture
+      document.addEventListener("keydown", this.boundHandleKeydown, {
+        capture: true,
+        passive: false,
+      });
+      document.addEventListener("input", this.boundHandleInput, {
+        capture: true,
+        passive: false,
+      });
+
+      // Add observer for dynamic editor detection
+      this.observer = new MutationObserver((mutations) => {
+        mutations.forEach((mutation) => {
+          if (mutation.type === "childList") {
+            mutation.addedNodes.forEach((node) => {
+              if (node instanceof HTMLElement) {
+                if (this.isValidEditor(node)) {
+                  console.log("[LoadFast] Found editor in mutation:", node);
+                }
+              }
+            });
+          }
+        });
+      });
+
+      // Observe body for editor elements
+      this.observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["contenteditable", "class", "role"],
+      });
 
       return true;
     } catch (error) {
@@ -50,62 +142,45 @@ export class GmailHandler extends BaseHandler {
     }
   }
 
-  private isGoogleChat(): boolean {
-    return window.location.hash.includes("#chat");
-  }
-
   private isValidEditor(element: HTMLElement): boolean {
-    // Log the specific editor details for debugging
-    console.log("[LoadFast] Checking editor:", {
-      tagName: element.tagName,
-      id: element.id,
-      className: element.className,
-      role: element.getAttribute("role"),
-      contenteditable: element.isContentEditable,
-      ariaLabel: element.getAttribute("aria-label"),
-      isChat: this.isGoogleChat(),
-    });
-
-    // Check for Gmail compose editor - preserve existing functionality
-    if (!this.isGoogleChat() && element.hasAttribute("contenteditable")) {
-      console.log("[LoadFast] Gmail compose editor detected");
-      return true;
+    // Skip checking iframes directly
+    if (element instanceof HTMLIFrameElement) {
+      return false;
     }
 
-    // Enhanced Google Chat editor detection
-    if (this.isGoogleChat()) {
-      const isValidChatEditor =
-        // Direct contenteditable check
-        element.isContentEditable ||
-        // Role-based check
-        element.getAttribute("role") === "textbox" ||
-        // Parent element checks
-        element.closest('[role="textbox"]') !== null ||
-        // Specific Chat container checks
-        element.matches(".chat-message-input") ||
-        element.closest(".chat-message-input") !== null ||
-        // Additional Chat-specific selectors
-        element.matches('[aria-label*="message"]') ||
-        element.closest('[aria-label*="message"]') !== null;
-
-      if (isValidChatEditor) {
-        console.log("[LoadFast] Google Chat editor detected");
-        return true;
-      }
+    // Check for Gmail compose editor
+    if (element.hasAttribute("contenteditable")) {
+      console.log("[LoadFast] Gmail compose editor detected");
+      return true;
     }
 
     return false;
   }
 
   private handleKeyDown(event: KeyboardEvent): void {
-    const target = event.target as HTMLElement;
-    console.log("[LoadFast] Keydown event:", event.key);
+    let target = event.target as HTMLElement;
+
+    // Log more details about the event target and path
+    console.log("[LoadFast] Keydown event:", {
+      key: event.key,
+      target: target.tagName,
+      className: target.className,
+      role: target.getAttribute("role"),
+      contenteditable: target.isContentEditable,
+      path: event.composedPath().map((el) => ({
+        tagName: (el as HTMLElement)?.tagName,
+        className: (el as HTMLElement)?.className,
+        role: (el as HTMLElement)?.getAttribute?.("role"),
+      })),
+    });
 
     if (!this.isValidEditor(target)) {
+      console.log("[LoadFast] Not a valid editor, skipping keydown");
       return;
     }
 
     if (event.defaultPrevented) {
+      console.log("[LoadFast] Event was already handled, skipping");
       return;
     }
 
@@ -116,17 +191,24 @@ export class GmailHandler extends BaseHandler {
     } else if (event.key === "Backspace") {
       this.buffer = this.buffer.slice(0, -1);
       console.log("[LoadFast] Buffer after backspace:", this.buffer);
+    } else if (
+      event.key === " " ||
+      event.key === "Enter" ||
+      this.buffer.length > 30
+    ) {
+      console.log("[LoadFast] Resetting buffer due to:", event.key);
+      this.buffer = "";
     }
   }
 
   private handleInput(event: Event): void {
     const target = event.target as HTMLElement;
+    console.log("[LoadFast] Input event:", {
+      target: target.tagName,
+      className: target.className,
+    });
 
     if (!this.isValidEditor(target)) {
-      return;
-    }
-
-    if (event.defaultPrevented) {
       return;
     }
 
@@ -187,10 +269,10 @@ export class GmailHandler extends BaseHandler {
     trigger: string
   ): Promise<boolean> {
     try {
+      // For Gmail: Use range-based deletion
       const selection = element.ownerDocument?.getSelection();
       if (!selection?.rangeCount) return false;
 
-      // Create a range to delete the trigger word
       const range = selection.getRangeAt(0);
       const deleteRange = range.cloneRange();
       deleteRange.setStart(
@@ -198,10 +280,7 @@ export class GmailHandler extends BaseHandler {
         Math.max(0, range.startOffset - trigger.length)
       );
       deleteRange.setEnd(range.startContainer, range.startOffset);
-
-      // Delete the trigger word
       deleteRange.deleteContents();
-
       return true;
     } catch (error) {
       console.error("[LoadFast] Error deleting trigger:", error);
@@ -215,16 +294,8 @@ export class GmailHandler extends BaseHandler {
     options?: { format?: string }
   ): Promise<InsertionResult> {
     try {
-      // Get the correct target element for insertion
-      const targetElement = this.isGoogleChat()
-        ? this.getChatTargetElement(element)
-        : element;
-
-      if (!targetElement) {
-        throw new Error("No valid target element found");
-      }
-
-      const selection = targetElement.ownerDocument?.getSelection();
+      // For Gmail: Use the existing content-editable approach
+      const selection = element.ownerDocument?.getSelection();
       if (!selection?.rangeCount) {
         throw new Error("No selection found");
       }
@@ -249,24 +320,11 @@ export class GmailHandler extends BaseHandler {
       selection.removeAllRanges();
       selection.addRange(range);
 
-      // Fire appropriate events based on context
-      if (this.isGoogleChat()) {
-        // Fire input and change events for Chat
-        targetElement.dispatchEvent(new Event("input", { bubbles: true }));
-        targetElement.dispatchEvent(new Event("change", { bubbles: true }));
-      } else {
-        // Fire input event for Gmail
-        targetElement.dispatchEvent(
-          new InputEvent("input", {
-            bubbles: true,
-            cancelable: true,
-          })
-        );
-      }
+      element.dispatchEvent(new InputEvent("input", { bubbles: true }));
 
       return {
         success: true,
-        method: "contenteditable",
+        method: options?.format === "html" ? "html" : "contenteditable",
       };
     } catch (error) {
       console.error("[LoadFast] Error inserting text:", error);
@@ -278,55 +336,36 @@ export class GmailHandler extends BaseHandler {
     }
   }
 
-  private getChatTargetElement(element: HTMLElement): HTMLElement | null {
-    // Try to find the actual editable element in Chat
-    if (element.isContentEditable) {
-      return element;
-    }
-
-    // Check for parent contenteditable
-    const editableParent = element.closest('[contenteditable="true"]');
-    if (editableParent) {
-      return editableParent as HTMLElement;
-    }
-
-    // Check for textbox role
-    const textbox = element.closest('[role="textbox"]');
-    if (textbox) {
-      return textbox as HTMLElement;
-    }
-
-    // Check for message input
-    const messageInput = element.closest(".chat-message-input");
-    if (messageInput) {
-      return messageInput as HTMLElement;
-    }
-
-    return null;
-  }
-
   public cleanup(): void {
+    if (this.observer) {
+      this.observer.disconnect();
+      this.observer = null;
+    }
+
+    // Remove listeners from main document
     document.removeEventListener("keydown", this.boundHandleKeydown, true);
     document.removeEventListener("input", this.boundHandleInput, true);
+
+    // Remove listeners from iframes
+    document.querySelectorAll("iframe").forEach((iframe) => {
+      try {
+        const iframeDoc =
+          iframe.contentDocument || iframe.contentWindow?.document;
+        if (iframeDoc) {
+          iframeDoc.removeEventListener(
+            "keydown",
+            this.boundHandleKeydown,
+            true
+          );
+          iframeDoc.removeEventListener("input", this.boundHandleInput, true);
+        }
+      } catch (error) {
+        console.error("[LoadFast] Error cleaning up iframe listeners:", error);
+      }
+    });
+
     this.buffer = "";
     this.isProcessing = false;
     super.cleanup();
-  }
-
-  private getElementPath(element: HTMLElement): string {
-    const path: string[] = [];
-    let current: HTMLElement | null = element;
-
-    while (current && current !== document.body) {
-      const tag = current.tagName.toLowerCase();
-      const id = current.id ? `#${current.id}` : "";
-      const classes = Array.from(current.classList)
-        .map((c) => `.${c}`)
-        .join("");
-      path.unshift(`${tag}${id}${classes}`);
-      current = current.parentElement;
-    }
-
-    return path.join(" > ");
   }
 }

@@ -8,6 +8,7 @@ export { SlateHandler } from "./slateHandler";
 export { MonitoringHandler } from "./monitoringHandler";
 export { HandlerManager } from "./handlerManager";
 export { GmailHandler } from "./gmailHandler";
+export { GoogleChatHandler } from "./googleChatHandler";
 
 import { EditorType } from "../detection/editorDetector";
 import { BaseHandler } from "./baseHandler";
@@ -19,8 +20,9 @@ import { GoogleDocsHandler } from "./googleDocsHandler";
 import { GoogleSheetsHandler } from "./googleSheetsHandler";
 import { RedditHandler } from "./redditHandler";
 import { GmailHandler } from "./gmailHandler";
+import { GoogleChatHandler } from "./googleChatHandler";
 
-export function createHandler(type: EditorType): BaseHandler {
+export function getHandler(type: EditorType): BaseHandler {
   switch (type) {
     case EditorType.Lexical:
       return new LexicalHandler();
@@ -36,6 +38,8 @@ export function createHandler(type: EditorType): BaseHandler {
       return new UniversalHandler();
     case EditorType.Gmail:
       return GmailHandler.getInstance();
+    case EditorType.GoogleChat:
+      return GoogleChatHandler.getInstance();
     default:
       return new MonitoringHandler();
   }

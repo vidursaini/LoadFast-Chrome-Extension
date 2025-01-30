@@ -11,6 +11,7 @@ export enum EditorType {
   GoogleDocs = "googleDocs",
   UniversalHandler = "universalHandler",
   Gmail = "gmail",
+  GoogleChat = "googleChat",
 }
 
 export interface EditorInfo {
@@ -21,6 +22,17 @@ export interface EditorInfo {
 
 export class EditorDetector {
   detect(element: HTMLElement): EditorInfo {
+    // Add Google Chat detection before Gmail detection
+    if (
+      window.location.href.match(
+        /mail\.google\.com\/(mail|chat)\/u\/\d+\/#chat/
+      ) &&
+      (element.matches('[role="textbox"]') ||
+        element.matches('[contenteditable="true"]'))
+    ) {
+      return { type: EditorType.GoogleChat };
+    }
+
     // Check for Reddit editor
     if (
       window.location.hostname.includes("reddit.com") &&
