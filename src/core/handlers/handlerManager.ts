@@ -108,8 +108,11 @@ export class HandlerManager {
         3,
         ["markdown", "html"]
       );
+
+      // Register Google Chat handler with higher priority than Gmail handler
+      // Match all Google Chat URLs including those under /mail/
       this.registerHandler(
-        "mail.google.com/chat/.*",
+        "mail.google.com/chat",
         GoogleChatHandler as unknown as {
           getInstance(): BaseHandler;
           name: string;
@@ -118,7 +121,18 @@ export class HandlerManager {
         ["html", "plainText"]
       );
       this.registerHandler(
-        "mail.google.com(?!/chat/.*)",
+        "mail.google.com.*#chat/.*",
+        GoogleChatHandler as unknown as {
+          getInstance(): BaseHandler;
+          name: string;
+        },
+        4,
+        ["html", "plainText"]
+      );
+
+      // Register Gmail handler for mail paths
+      this.registerHandler(
+        "mail.google.com/mail",
         GmailHandler as unknown as { getInstance(): BaseHandler; name: string },
         3,
         ["html", "plainText"]
@@ -236,10 +250,12 @@ export class HandlerManager {
   }
 
   private createPattern(pattern: string): RegExp {
+    // Escape special characters except those used in the pattern
     const escapedPattern = pattern
-      .replace(/\./g, "\\.")
-      .replace(/\//g, "\\/")
-      .replace(/\*/g, ".*");
+      .replace(/[.+?^${}()|[\]\\]/g, "\\$&") // Escape all special regex chars except * and ?
+      .replace(/\*/g, ".*?"); // Replace * with non-greedy .*?
+
+    // Create pattern that matches with or without www. prefix
     return new RegExp(`^(?:www\\.)?${escapedPattern}`, "i");
   }
 
@@ -248,49 +264,72 @@ export class HandlerManager {
   ): HandlerRegistration | null {
     const hostname = this.extractHostname(url);
     const pathname = this.extractPathname(url);
-    const fullPath = `${hostname}${pathname}`;
+    const hash = this.extractHash(url);
+    const fullPath = `${hostname}${pathname}${hash}`;
+
+    console.log(`[LoadFast] Finding handler for path: ${fullPath}`);
 
     let bestMatch: HandlerRegistration | null = null;
     let bestPriority = -1;
 
-    // First try exact matches
-    for (const registration of this.handlers.values()) {
-      if (
-        !registration.pattern.toString().includes(".*") &&
-        registration.pattern.test(fullPath) &&
-        registration.priority > bestPriority
-      ) {
-        bestMatch = registration;
-        bestPriority = registration.priority;
-        console.log(
-          `[LoadFast] Found exact match: ${registration.handler.name}`
-        );
+    // First check for chat URLs specifically
+    if (hash && hash.includes("#chat")) {
+      for (const registration of this.handlers.values()) {
+        const patternStr = registration.pattern.toString();
+        if (
+          patternStr.includes("chat") &&
+          registration.handler.name === "GoogleChatHandler"
+        ) {
+          console.log(
+            `[LoadFast] Found chat handler for chat URL: ${registration.handler.name}`
+          );
+          return registration;
+        }
       }
     }
 
-    // If no exact match, try pattern matches
-    if (!bestMatch) {
+    // Then check for Gmail URLs
+    if (pathname.includes("/mail") && (!hash || !hash.includes("#chat"))) {
       for (const registration of this.handlers.values()) {
         if (
-          registration.pattern.test(fullPath) &&
-          registration.priority > bestPriority
+          registration.handler.name === "GmailHandler" &&
+          registration.pattern.test(fullPath)
         ) {
+          console.log(
+            `[LoadFast] Found Gmail handler for mail URL: ${registration.handler.name}`
+          );
+          return registration;
+        }
+      }
+    }
+
+    // Then try other matches
+    for (const registration of this.handlers.values()) {
+      if (registration.pattern.test(fullPath)) {
+        const isHigherPriority = registration.priority > bestPriority;
+        const isUniversalHandler =
+          registration.handler.name === "UniversalHandler";
+
+        // Skip UniversalHandler for known domains
+        if (isUniversalHandler && hostname === "mail.google.com") {
+          continue;
+        }
+
+        if (isHigherPriority) {
           bestMatch = registration;
           bestPriority = registration.priority;
           console.log(
-            `[LoadFast] Found pattern match: ${registration.handler.name}`
+            `[LoadFast] Found match: ${registration.handler.name} for ${fullPath} (priority: ${registration.priority})`
           );
         }
       }
     }
 
-    // If still no match, use UniversalHandler
-    if (!bestMatch) {
+    // Only use UniversalHandler if no specific handler was found
+    // and we're not on a known domain
+    if (!bestMatch && hostname !== "mail.google.com") {
       for (const registration of this.handlers.values()) {
-        if (
-          registration.handler.name === "UniversalHandler" &&
-          registration.pattern.test(fullPath)
-        ) {
+        if (registration.handler.name === "UniversalHandler") {
           bestMatch = registration;
           console.log(`[LoadFast] Using UniversalHandler as fallback`);
           break;
@@ -312,6 +351,14 @@ export class HandlerManager {
   private extractPathname(url: string): string {
     try {
       return new URL(url).pathname;
+    } catch {
+      return "";
+    }
+  }
+
+  private extractHash(url: string): string {
+    try {
+      return new URL(url).hash;
     } catch {
       return "";
     }
