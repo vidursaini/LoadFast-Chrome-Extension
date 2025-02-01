@@ -6,15 +6,19 @@ import { InsertOptions } from "../formatting/types/FormattingTypes";
 
 export class GoogleChatHandler extends BaseHandler {
   private static instance: GoogleChatHandler | null = null;
-  private triggerBuffer: string = "";
+  private inputStream: string[] = [];
   private _isInitialized: boolean = false;
   private boundKeyPressHandler: (event: KeyboardEvent) => void;
-  private observer: MutationObserver | null = null;
-  private currentEditor: HTMLElement | null = null;
+  private boundBeforeInputHandler: (event: InputEvent) => void;
   private boundInputHandler: (event: Event) => void;
+  private boundCompositionEndHandler: (event: CompositionEvent) => void;
+  private currentEditor: HTMLElement | null = null;
+  private observer: MutationObserver | null = null;
+  private streamTimeout: number | null = null;
+  private readonly STREAM_TIMEOUT = 2000; // 2 seconds
+  private findEditorInterval: number | null = null;
   private findEditorAttempts: number = 0;
   private readonly MAX_FIND_ATTEMPTS = 10;
-  private findEditorInterval: number | null = null;
 
   constructor() {
     super({
@@ -23,11 +27,13 @@ export class GoogleChatHandler extends BaseHandler {
       supportsClipboard: true,
       supportsDirectInsertion: true,
       supportsComposition: true,
-      requiresDelay: true,
-      customEvents: ["input", "beforeinput"],
+      requiresDelay: false,
+      customEvents: ["input", "beforeinput", "compositionend"],
     });
     this.boundKeyPressHandler = this.handleKeyPress.bind(this);
+    this.boundBeforeInputHandler = this.handleBeforeInput.bind(this);
     this.boundInputHandler = this.handleInput.bind(this);
+    this.boundCompositionEndHandler = this.handleCompositionEnd.bind(this);
   }
 
   public static getInstance(): GoogleChatHandler {
@@ -127,170 +133,233 @@ export class GoogleChatHandler extends BaseHandler {
 
   private findAndSetupEditor(): void {
     console.log("[LoadFast] Attempting to find editor");
+    const editor = this.findEditorElement();
 
-    // First try direct selectors
+    if (editor && this.isValidEditorElement(editor)) {
+      console.log("[LoadFast] Found editor:", {
+        tag: editor.tagName,
+        id: editor.id,
+        classes: editor.className,
+      });
+      this.setupEditor(editor);
+    }
+  }
+
+  private findEditorElement(): HTMLElement | null {
+    // Try direct selectors first
     const directSelectors = [
       '[jsname="yrriRe"]',
-      '[g_editable="true"]',
-      '[role="textbox"]',
-      ".editable",
-      ".KRoqRc",
-      ".hj99tb",
-      'div[contenteditable="true"]',
-      'div[aria-label="Message"]',
+      '[contenteditable="true"][role="textbox"]',
+      ".KRoqRc.editable",
+      '[aria-label="Message"][contenteditable="true"]',
     ];
 
     for (const selector of directSelectors) {
-      const elements = document.querySelectorAll(selector);
-      for (const element of elements) {
-        if (element instanceof HTMLElement) {
-          console.log(
-            "[LoadFast] Found potential editor with selector:",
-            selector
-          );
-          if (this.isValidEditorElement(element)) {
-            this.setupEditor(element);
-            return;
-          }
-        }
+      const element = document.querySelector(selector);
+      if (
+        element instanceof HTMLElement &&
+        this.isValidEditorElement(element)
+      ) {
+        return element;
       }
     }
 
-    // Then try shadow DOM
-    this.findEditorInShadowDOM(document.documentElement);
+    // Try shadow DOM if direct selectors fail
+    return this.findInShadowRoots(document.documentElement);
+  }
+
+  private findInShadowRoots(root: Element | ShadowRoot): HTMLElement | null {
+    const elements = root.querySelectorAll("*");
+
+    for (const element of elements) {
+      // Check if the element itself matches
+      if (element instanceof HTMLElement) {
+        if (
+          (element.matches('[jsname="yrriRe"]') ||
+            element.matches('[contenteditable="true"][role="textbox"]') ||
+            element.matches(".KRoqRc.editable")) &&
+          this.isValidEditorElement(element)
+        ) {
+          return element;
+        }
+      }
+
+      // Check shadow root if it exists
+      if (element.shadowRoot) {
+        const shadowResult = this.findInShadowRoots(element.shadowRoot);
+        if (shadowResult) return shadowResult;
+      }
+    }
+
+    return null;
   }
 
   private isValidEditorElement(element: HTMLElement): boolean {
+    // Check if element is actually visible and interactive
     const style = window.getComputedStyle(element);
-    return (
+    const rect = element.getBoundingClientRect();
+
+    const isVisible =
       style.display !== "none" &&
       style.visibility !== "hidden" &&
-      (element.isContentEditable ||
-        element.getAttribute("g_editable") === "true")
-    );
-  }
+      rect.width > 0 &&
+      rect.height > 0;
 
-  private findEditorInShadowDOM(root: Element | ShadowRoot): void {
-    // Check all elements that might contain a shadow root
-    const elements = root.querySelectorAll("*");
-    elements.forEach((element) => {
-      if (element.shadowRoot) {
-        console.log("[LoadFast] Checking shadow root:", element.tagName);
+    const isEditable =
+      element.isContentEditable ||
+      element.getAttribute("g_editable") === "true" ||
+      element.getAttribute("role") === "textbox";
 
-        // Try to find editor in this shadow root
-        const selectors = [
-          '[jsname="yrriRe"]',
-          '[g_editable="true"]',
-          '[role="textbox"]',
-          ".editable",
-          ".KRoqRc",
-          ".hj99tb",
-          'div[contenteditable="true"]',
-          'div[aria-label="Message"]',
-        ];
+    const isNotDisabled =
+      element.getAttribute("aria-disabled") !== "true" &&
+      !element.hasAttribute("disabled");
 
-        for (const selector of selectors) {
-          const shadowElements = element.shadowRoot.querySelectorAll(selector);
-          shadowElements.forEach((shadowEl) => {
-            if (
-              shadowEl instanceof HTMLElement &&
-              this.isValidEditorElement(shadowEl)
-            ) {
-              console.log(
-                "[LoadFast] Found editor in shadow DOM with selector:",
-                selector
-              );
-              this.setupEditor(shadowEl);
-              return;
-            }
-          });
-        }
+    const isInViewport =
+      rect.top >= 0 &&
+      rect.left >= 0 &&
+      rect.bottom <=
+        (window.innerHeight || document.documentElement.clientHeight) &&
+      rect.right <= (window.innerWidth || document.documentElement.clientWidth);
 
-        // Recursively search in nested shadow roots
-        this.findEditorInShadowDOM(element.shadowRoot);
-      }
-    });
+    if (isVisible && isEditable && isNotDisabled) {
+      console.log("[LoadFast] Found valid editor element:", {
+        tag: element.tagName,
+        id: element.id,
+        classes: element.className,
+        rect: rect,
+      });
+      return true;
+    }
+
+    return false;
   }
 
   private setupEditor(element: HTMLElement): void {
-    if (this.currentEditor === element) {
+    if (this.currentEditor === element) return;
+
+    console.log("[LoadFast] Setting up editor");
+    this.currentEditor = element;
+
+    // Remove existing listeners
+    this.cleanup();
+
+    // Add event listeners in bubbling phase (not capture)
+    element.addEventListener("keydown", this.boundKeyPressHandler);
+    element.addEventListener("beforeinput", this.boundBeforeInputHandler);
+    element.addEventListener("input", this.boundInputHandler);
+    element.addEventListener("compositionend", this.boundCompositionEndHandler);
+
+    // Add mutation observer for content changes
+    this.setupMutationObserver();
+
+    console.log("[LoadFast] Editor setup complete");
+  }
+
+  private resetStreamTimeout(): void {
+    if (this.streamTimeout !== null) {
+      window.clearTimeout(this.streamTimeout);
+    }
+    this.streamTimeout = window.setTimeout(() => {
+      this.clearStream("timeout");
+    }, this.STREAM_TIMEOUT);
+  }
+
+  private clearStream(reason: string): void {
+    console.log("[LoadFast] Clearing stream, reason:", reason);
+    this.inputStream = [];
+    if (this.streamTimeout !== null) {
+      window.clearTimeout(this.streamTimeout);
+      this.streamTimeout = null;
+    }
+  }
+
+  private addToStream(char: string, isWhitespace: boolean = false): void {
+    if (!this.currentEditor || !this.isValidEditor(this.currentEditor)) {
       return;
     }
 
-    console.log("[LoadFast] Setting up editor:", element);
-    this.currentEditor = element;
+    this.resetStreamTimeout();
 
-    // Stop the periodic check since we found the editor
-    if (this.findEditorInterval !== null) {
-      window.clearInterval(this.findEditorInterval);
-      this.findEditorInterval = null;
+    if (isWhitespace) {
+      const charCodes = [...char].map((c) => c.charCodeAt(0));
+      console.log("[LoadFast] Input whitespace:", charCodes);
+      this.clearStream("whitespace");
+      return;
     }
 
-    // Remove existing listeners if any
-    this.cleanup();
+    this.inputStream.push(char);
+    const currentText = this.inputStream.join("");
+    console.log("[LoadFast] Current stream:", currentText);
 
-    // Add listeners to the editor itself
-    element.addEventListener(
-      "keydown",
-      (e: Event) => {
-        console.log("[LoadFast] Keydown event captured");
-        this.boundKeyPressHandler(e as KeyboardEvent);
-      },
-      true
-    );
+    // Check for triggers
+    this.checkTriggers(currentText);
+  }
 
-    element.addEventListener(
-      "input",
-      (e: Event) => {
-        console.log("[LoadFast] Input event captured");
-        this.boundInputHandler(e);
-      },
-      true
-    );
+  private async checkTriggers(text: string): Promise<void> {
+    try {
+      const result = await chrome.storage.sync.get(["snippets"]);
+      const snippets = result.snippets || {};
 
-    // Add listeners to all parent shadow roots
-    let node: Node | null = element;
-    while (node) {
-      const root = (node as Element).getRootNode();
-      if (root instanceof ShadowRoot) {
-        console.log("[LoadFast] Adding listeners to shadow root");
-        root.addEventListener(
-          "keydown",
-          (e: Event) => {
-            console.log("[LoadFast] Shadow root keydown captured");
-            this.boundKeyPressHandler(e as KeyboardEvent);
-          },
-          true
-        );
-        root.addEventListener(
-          "input",
-          (e: Event) => {
-            console.log("[LoadFast] Shadow root input captured");
-            this.boundInputHandler(e);
-          },
-          true
+      for (const [trigger, content] of Object.entries(snippets)) {
+        if (text.endsWith(trigger)) {
+          console.log("[LoadFast] Trigger matched:", trigger);
+
+          // Remove the trigger from the stream
+          this.inputStream = this.inputStream.slice(0, -trigger.length);
+
+          // Delete the trigger text
+          await this.deleteText(trigger.length);
+
+          // Insert the snippet
+          if (this.currentEditor) {
+            await this.insertText(this.currentEditor, content as string);
+          }
+
+          this.clearStream("trigger matched");
+          break;
+        }
+      }
+    } catch (error) {
+      console.error("[LoadFast] Error checking triggers:", error);
+    }
+  }
+
+  private handleBeforeInput(event: InputEvent): void {
+    if (!this.isValidEditor(event.target as HTMLElement)) return;
+
+    console.log("[LoadFast] BeforeInput event:", {
+      inputType: event.inputType,
+      data: event.data,
+      isComposing: event.isComposing,
+    });
+  }
+
+  private handleKeyPress(event: KeyboardEvent): void {
+    const target = event.target as HTMLElement;
+    if (!this.isValidEditor(target)) return;
+
+    console.log("[LoadFast] Key pressed:", {
+      key: event.key,
+      code: event.code,
+      isComposing: event.isComposing,
+    });
+
+    if (event.isComposing) return; // Skip composition events
+
+    if (event.key.length === 1) {
+      const isWhitespace = /\s/.test(event.key);
+      this.addToStream(event.key, isWhitespace);
+    } else if (event.key === "Backspace") {
+      if (this.inputStream.length > 0) {
+        this.inputStream.pop();
+        console.log(
+          "[LoadFast] Stream after backspace:",
+          this.inputStream.join("")
         );
       }
-      node = (root as ShadowRoot).host || null;
+    } else if (event.key === "Enter" || event.key === "Escape") {
+      this.clearStream(event.key);
     }
-
-    // Add global listeners as fallback
-    document.addEventListener(
-      "keydown",
-      (e: Event) => {
-        console.log("[LoadFast] Document keydown captured");
-        this.boundKeyPressHandler(e as KeyboardEvent);
-      },
-      true
-    );
-    document.addEventListener(
-      "input",
-      (e: Event) => {
-        console.log("[LoadFast] Document input captured");
-        this.boundInputHandler(e);
-      },
-      true
-    );
   }
 
   private handleInput(event: Event): void {
@@ -306,31 +375,9 @@ export class GoogleChatHandler extends BaseHandler {
     }
   }
 
-  private handleKeyPress(event: KeyboardEvent): void {
-    const target = event.target as HTMLElement;
-    console.log("[LoadFast] Key pressed:", {
-      key: event.key,
-      target: target.tagName,
-      contentEditable: target.contentEditable,
-      isEditor: this.isValidEditor(target),
-    });
-
-    if (this.isValidEditor(target)) {
-      if (event.key.length === 1 || event.key === ".") {
-        this.triggerBuffer += event.key;
-        console.log("[LoadFast] Current buffer:", this.triggerBuffer);
-
-        if (this.triggerBuffer.endsWith(".test")) {
-          console.log("[LoadFast] Trigger matched!");
-          this.insertText(target, "Hello World!");
-          this.triggerBuffer = "";
-        }
-      } else if (event.key === "Backspace") {
-        this.triggerBuffer = this.triggerBuffer.slice(0, -1);
-      } else if (event.key === "Enter" || event.key === " ") {
-        this.triggerBuffer = "";
-      }
-    }
+  private handleCompositionEnd(event: CompositionEvent): void {
+    if (!this.isValidEditor(event.target as HTMLElement)) return;
+    console.log("[LoadFast] Composition ended:", event.data);
   }
 
   private isValidEditor(element: HTMLElement): boolean {
@@ -377,66 +424,137 @@ export class GoogleChatHandler extends BaseHandler {
         throw new Error("No editor found");
       }
 
-      // Try to get selection and range
-      const selection = window.getSelection();
-      if (!selection) {
-        throw new Error("No selection available");
-      }
+      // Focus the editor
+      editor.focus();
+      await new Promise((resolve) => setTimeout(resolve, 50));
 
-      // Create and dispatch beforeinput event
-      editor.dispatchEvent(
-        new InputEvent("beforeinput", {
-          inputType: "insertText",
-          data: text,
-          bubbles: true,
-          cancelable: true,
-        })
-      );
-
-      // Try different insertion methods
+      // Try multiple insertion strategies
       let success = false;
 
-      // Method 1: execCommand
+      // Strategy 1: execCommand
       try {
         success = document.execCommand("insertText", false, text);
-        console.log("[LoadFast] execCommand result:", success);
+        if (success) {
+          console.log("[LoadFast] Inserted text using execCommand");
+        }
       } catch (e) {
         console.log("[LoadFast] execCommand failed:", e);
       }
 
-      // Method 2: Direct DOM manipulation
+      // Strategy 2: Selection API
       if (!success) {
-        const range = selection.getRangeAt(0);
-        const textNode = document.createTextNode(text);
-        range.deleteContents();
-        range.insertNode(textNode);
-        range.collapse(false);
-        success = true;
-        console.log("[LoadFast] Direct DOM insertion completed");
+        try {
+          const selection = window.getSelection();
+          if (selection && selection.rangeCount > 0) {
+            const range = selection.getRangeAt(0);
+            range.deleteContents();
+            range.insertNode(document.createTextNode(text));
+            range.collapse(false);
+            success = true;
+            console.log("[LoadFast] Inserted text using Selection API");
+          }
+        } catch (e) {
+          console.log("[LoadFast] Selection API failed:", e);
+        }
       }
 
-      // Dispatch input event
-      editor.dispatchEvent(
-        new InputEvent("input", {
-          inputType: "insertText",
-          data: text,
+      // Strategy 3: Direct textContent manipulation
+      if (!success) {
+        try {
+          const originalContent = editor.textContent || "";
+          const selection = window.getSelection();
+          const position = selection?.rangeCount
+            ? selection.getRangeAt(0).startOffset
+            : originalContent.length;
+
+          editor.textContent =
+            originalContent.slice(0, position) +
+            text +
+            originalContent.slice(position);
+          success = true;
+          console.log("[LoadFast] Inserted text using direct manipulation");
+        } catch (e) {
+          console.log("[LoadFast] Direct manipulation failed:", e);
+        }
+      }
+
+      if (success) {
+        // Fire simulated events
+        editor.dispatchEvent(
+          new InputEvent("beforeinput", {
+            inputType: "insertText",
+            data: text,
+            bubbles: true,
+            cancelable: true,
+          })
+        );
+
+        editor.dispatchEvent(
+          new InputEvent("input", {
+            inputType: "insertText",
+            data: text,
+            bubbles: true,
+            cancelable: true,
+          })
+        );
+
+        return {
+          success: true,
+          method: "multi-strategy-insertion",
+        };
+      }
+
+      throw new Error("All insertion strategies failed");
+    } catch (error) {
+      console.error("[LoadFast] Error inserting text:", error);
+      return {
+        success: false,
+        method: "multi-strategy-insertion",
+        error:
+          error instanceof Error ? error : new Error("Unknown error occurred"),
+      };
+    }
+  }
+
+  private async deleteText(length: number): Promise<boolean> {
+    if (!this.currentEditor) return false;
+
+    try {
+      const selection = window.getSelection();
+      if (!selection || !selection.rangeCount) return false;
+
+      const range = selection.getRangeAt(0);
+      const start = range.startOffset - length;
+
+      // Create a new range for deletion
+      const deleteRange = document.createRange();
+      deleteRange.setStart(range.startContainer, Math.max(0, start));
+      deleteRange.setEnd(range.startContainer, range.startOffset);
+
+      // Delete the content
+      deleteRange.deleteContents();
+
+      // Fire input events
+      this.currentEditor.dispatchEvent(
+        new InputEvent("beforeinput", {
+          inputType: "deleteContentBackward",
           bubbles: true,
           cancelable: true,
         })
       );
 
-      return {
-        success: true,
-        method: "shadow-dom-insertion",
-      };
+      this.currentEditor.dispatchEvent(
+        new InputEvent("input", {
+          inputType: "deleteContentBackward",
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+
+      return true;
     } catch (error) {
-      console.error("[LoadFast] Error inserting text:", error);
-      return {
-        success: false,
-        method: "shadow-dom-insertion",
-        error:
-          error instanceof Error ? error : new Error("Unknown error occurred"),
-      };
+      console.error("[LoadFast] Error deleting text:", error);
+      return false;
     }
   }
 
@@ -446,30 +564,30 @@ export class GoogleChatHandler extends BaseHandler {
       this.observer = null;
     }
 
-    if (this.findEditorInterval !== null) {
-      window.clearInterval(this.findEditorInterval);
-      this.findEditorInterval = null;
+    if (this.streamTimeout !== null) {
+      window.clearTimeout(this.streamTimeout);
+      this.streamTimeout = null;
     }
 
     if (this.currentEditor) {
       this.currentEditor.removeEventListener(
         "keydown",
-        this.boundKeyPressHandler,
-        true
+        this.boundKeyPressHandler
       );
       this.currentEditor.removeEventListener(
-        "input",
-        this.boundInputHandler,
-        true
+        "beforeinput",
+        this.boundBeforeInputHandler
+      );
+      this.currentEditor.removeEventListener("input", this.boundInputHandler);
+      this.currentEditor.removeEventListener(
+        "compositionend",
+        this.boundCompositionEndHandler
       );
       this.currentEditor = null;
     }
 
-    document.removeEventListener("keydown", this.boundKeyPressHandler, true);
-    document.removeEventListener("input", this.boundInputHandler, true);
-
     this._isInitialized = false;
-    this.triggerBuffer = "";
+    this.inputStream = [];
     console.log("[LoadFast] Handler cleaned up");
   }
 }
