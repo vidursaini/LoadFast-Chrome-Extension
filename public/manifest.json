@@ -8,6 +8,7 @@
     "clipboardWrite",
     "clipboardRead",
     "activeTab",
+    "tabs",
     "scripting"
   ],
   "action": {
@@ -26,7 +27,9 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["src/content.js"]
+      "js": ["src/content.js"],
+      "run_at": "document_idle",
+      "all_frames": true
     }
   ]
 }
