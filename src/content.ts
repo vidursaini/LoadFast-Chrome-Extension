@@ -41,6 +41,62 @@ function isEditable(element: Element | null): boolean {
   );
 }
 
+// Function to find editable elements in shadow DOM
+function findEditableInShadowDOM(root: Element | ShadowRoot): Element[] {
+  const editables: Element[] = [];
+
+  // Query for editable elements in the current root
+  const directEditables = Array.from(
+    root.querySelectorAll(
+      'input[type="text"], input[type="search"], input[type="email"], input[type="url"], textarea, [contenteditable="true"]'
+    )
+  );
+  editables.push(...directEditables);
+
+  // Find all elements that might have shadow roots
+  const elements = root.querySelectorAll("*");
+  elements.forEach((element) => {
+    if (element instanceof HTMLElement && element.shadowRoot) {
+      // Recursively search in shadow DOM
+      const shadowEditables = findEditableInShadowDOM(element.shadowRoot);
+      editables.push(...shadowEditables);
+    }
+  });
+
+  return editables;
+}
+
+// Function to find editable elements in iframes
+function findEditableInIframe(frame: HTMLIFrameElement): Element[] {
+  const editables: Element[] = [];
+
+  try {
+    if (!frame.contentDocument) return editables;
+
+    // Find editable elements in the iframe's document
+    const frameEditables = findEditableInShadowDOM(
+      frame.contentDocument.documentElement
+    );
+    editables.push(...frameEditables);
+
+    // Find nested iframes and search them too
+    const nestedFrames = frame.contentDocument.querySelectorAll("iframe");
+    nestedFrames.forEach((nestedFrame) => {
+      if (nestedFrame instanceof HTMLIFrameElement) {
+        const nestedEditables = findEditableInIframe(nestedFrame);
+        editables.push(...nestedEditables);
+      }
+    });
+  } catch (error) {
+    console.log(
+      "[LoadFast] Cannot access iframe content due to same-origin policy:",
+      error
+    );
+  }
+
+  return editables;
+}
+
 // Function to handle stream timeout and reinject if needed
 function handleStreamTimeout() {
   if (inputStream.length > 0) {
@@ -107,13 +163,33 @@ function setupDynamicContentObserver() {
           mutation.attributeName === "contenteditable")
       ) {
         const addedNodes = Array.from(mutation.addedNodes);
+
+        // Check for direct editable elements
         const editableAdded = addedNodes.some(
           (node) => node instanceof Element && isEditable(node)
         );
 
-        if (editableAdded) {
+        // Check for shadow DOM
+        const shadowAdded = addedNodes.some((node) => {
+          if (node instanceof HTMLElement) {
+            const shadowEditables = findEditableInShadowDOM(node);
+            return shadowEditables.length > 0;
+          }
+          return false;
+        });
+
+        // Check for iframes
+        const iframeAdded = addedNodes.some((node) => {
+          if (node instanceof HTMLIFrameElement) {
+            const frameEditables = findEditableInIframe(node);
+            return frameEditables.length > 0;
+          }
+          return false;
+        });
+
+        if (editableAdded || shadowAdded || iframeAdded) {
           console.log(
-            "[LoadFast] New editable element detected, reinitializing..."
+            "[LoadFast] New editable element detected (direct/shadow/iframe), reinitializing..."
           );
           initializeContentScript();
           break;
@@ -122,41 +198,119 @@ function setupDynamicContentObserver() {
     }
   });
 
+  // Observe the entire document for changes
   observer.observe(document.documentElement, {
     childList: true,
     subtree: true,
     attributes: true,
     attributeFilter: ["contenteditable"],
   });
+
+  // Initial scan for existing iframes
+  document.querySelectorAll("iframe").forEach((frame) => {
+    if (frame instanceof HTMLIFrameElement) {
+      const frameEditables = findEditableInIframe(frame);
+      if (frameEditables.length > 0) {
+        console.log("[LoadFast] Found existing iframe with editable elements");
+        initializeContentScript();
+      }
+    }
+  });
+
+  // Initial scan for shadow DOM
+  document.querySelectorAll("*").forEach((element) => {
+    if (element instanceof HTMLElement && element.shadowRoot) {
+      const shadowEditables = findEditableInShadowDOM(element.shadowRoot);
+      if (shadowEditables.length > 0) {
+        console.log(
+          "[LoadFast] Found existing shadow DOM with editable elements"
+        );
+        initializeContentScript();
+      }
+    }
+  });
 }
 
-// Setup input event listeners
+// Setup input event listeners with shadow DOM and iframe support
 function setupInputListeners() {
-  document.addEventListener(
-    "input",
-    (event) => {
-      if (event.target instanceof Element && isEditable(event.target)) {
-        resetStreamTimer();
-        const char = (event as InputEvent).data;
-        if (char) {
-          inputStream.push(char);
-          console.log("[LoadFast] Input stream:", inputStream.join(""));
-        }
-      }
-    },
-    true
-  );
+  // Helper to attach listeners to an element or shadow root
+  const attachListeners = (root: Element | ShadowRoot) => {
+    // For shadow roots, we need to attach to the host
+    const target = root instanceof ShadowRoot ? root.host : root;
 
-  document.addEventListener(
-    "focusin",
-    (event) => {
-      if (event.target instanceof Element && isEditable(event.target)) {
-        console.log("[LoadFast] Focus on editable element");
-        resetStreamTimer();
+    target.addEventListener(
+      "input",
+      (event) => {
+        if (event.target instanceof Element && isEditable(event.target)) {
+          resetStreamTimer();
+          const char = (event as InputEvent).data;
+          if (char) {
+            inputStream.push(char);
+            console.log("[LoadFast] Input stream:", inputStream.join(""));
+          }
+        }
+      },
+      true
+    );
+
+    target.addEventListener(
+      "focusin",
+      (event) => {
+        if (event.target instanceof Element && isEditable(event.target)) {
+          console.log("[LoadFast] Focus on editable element");
+          resetStreamTimer();
+        }
+      },
+      true
+    );
+  };
+
+  // Attach to main document
+  attachListeners(document.documentElement);
+
+  // Attach to all shadow roots
+  const attachToShadowDOM = (root: Element | ShadowRoot) => {
+    const elements = root.querySelectorAll("*");
+    elements.forEach((element) => {
+      if (element instanceof HTMLElement && element.shadowRoot) {
+        attachListeners(element.shadowRoot);
+        attachToShadowDOM(element.shadowRoot);
       }
-    },
-    true
-  );
+    });
+  };
+  attachToShadowDOM(document.documentElement);
+
+  // Attach to all iframes
+  const attachToIframe = (frame: HTMLIFrameElement) => {
+    try {
+      if (!frame.contentDocument) return;
+
+      attachListeners(frame.contentDocument.documentElement);
+
+      // Handle shadow DOM within iframe
+      attachToShadowDOM(frame.contentDocument.documentElement);
+
+      // Handle nested iframes
+      frame.contentDocument
+        .querySelectorAll("iframe")
+        .forEach((nestedFrame) => {
+          if (nestedFrame instanceof HTMLIFrameElement) {
+            attachToIframe(nestedFrame);
+          }
+        });
+    } catch (error) {
+      console.log(
+        "[LoadFast] Cannot access iframe content due to same-origin policy:",
+        error
+      );
+    }
+  };
+
+  document.querySelectorAll("iframe").forEach((frame) => {
+    if (frame instanceof HTMLIFrameElement) {
+      attachToIframe(frame);
+    }
+  });
 }
 
 // Initialize on script load
