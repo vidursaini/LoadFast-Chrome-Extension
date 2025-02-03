@@ -34,12 +34,28 @@ export class HandlerManager {
     this.handlerInstances = new Map();
     this.formatter = new RichTextFormatter();
 
-    // Create and store UniversalHandler instance first
-    const universal = UniversalHandler.getInstance();
-    universal.initialize();
-    this.handlerInstances.set("UniversalHandler", universal);
-
+    // Initialize handlers map first
     this.initializeHandlers();
+
+    // Then handle specific site initialization
+    try {
+      const hostname = window.location.hostname;
+      if (hostname.match(/^(?:www\.)?(?:x)\.com$/)) {
+        console.log("[LoadFast] Initializing SlateHandler for x.com...");
+        const slateHandler = SlateHandler.getInstance();
+        if (slateHandler) {
+          slateHandler.initialize();
+        }
+      } else {
+        console.log("[LoadFast] Initializing UniversalHandler...");
+        const universalHandler = UniversalHandler.getInstance();
+        if (universalHandler) {
+          universalHandler.initialize();
+        }
+      }
+    } catch (error) {
+      console.error("[LoadFast] Handler initialization failed:", error);
+    }
   }
 
   public static getInstance(): HandlerManager {
@@ -59,6 +75,17 @@ export class HandlerManager {
           name: string;
         },
         100,
+        ["plainText", "html"]
+      );
+
+      // Add X.com handler with high priority
+      this.registerHandler(
+        "x.com",
+        SlateHandler as unknown as {
+          getInstance(): BaseHandler;
+          name: string;
+        },
+        10,
         ["plainText", "html"]
       );
 
