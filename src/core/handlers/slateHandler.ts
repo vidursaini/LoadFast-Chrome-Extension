@@ -2,15 +2,15 @@ import { BaseHandler } from "./baseHandler";
 import { EditorCapabilities } from "../detection/capabilities";
 import { getSiteConfig, SiteConfig } from "../../config/siteConfig";
 import { InsertionResult } from "../formatting/types/FormattingTypes";
-import { UniversalHandler } from "./universalHandler";
 
 export class SlateHandler extends BaseHandler {
   protected config: SiteConfig;
-  protected selectors: Record<string, string>;
+  protected selectors: { editor: string; root: string; [key: string]: string };
   private static instance: SlateHandler | null = null;
   private _isInitialized: boolean = false;
   private triggerBuffer: string = "";
   private handleKeyDown: ((event: KeyboardEvent) => void) | null = null;
+  private isProcessing: boolean = false;
 
   private constructor() {
     const slateCapabilities: EditorCapabilities = {
@@ -28,9 +28,13 @@ export class SlateHandler extends BaseHandler {
     super(slateCapabilities);
     this.config = getSiteConfig(window.location.hostname);
     this.selectors = {
-      ...this.config.selectors,
       editor: '[contenteditable="true"][data-text="true"]',
       root: '[role="textbox"]',
+      ...Object.fromEntries(
+        Object.entries(this.config.selectors || {}).filter(
+          ([_, value]) => typeof value === "string"
+        )
+      ),
     };
   }
 
@@ -71,6 +75,7 @@ export class SlateHandler extends BaseHandler {
         editorRoot?.querySelector(this.selectors.editor) || element;
 
       if (!textbox) {
+        console.error("[LoadFast] No editor element found");
         return {
           success: false,
           method: "slate",
@@ -78,71 +83,48 @@ export class SlateHandler extends BaseHandler {
         };
       }
 
-      // Focus and clear default text if present
+      console.log("[LoadFast] Attempting to insert text:", text);
+
+      // Focus the editor
       textbox.focus();
-      if (textbox.textContent?.trim() === "What is happening?!") {
-        textbox.textContent = "";
-      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
 
-      // Check if content is HTML
-      const isHTML = /<[a-z][\s\S]*>/i.test(text);
-
-      // Create and dispatch beforeinput event
-      const inputEvent = new InputEvent("beforeinput", {
-        inputType: "insertText",
-        data: text,
-        bubbles: true,
-        cancelable: true,
-      });
-      textbox.dispatchEvent(inputEvent);
-
-      if (isHTML) {
-        // For HTML content
-        const tempDiv = document.createElement("div");
-        tempDiv.innerHTML = text;
-
-        // Clear existing content first
-        textbox.innerHTML = "";
-
-        // Insert content and update Slate's state
-        tempDiv.childNodes.forEach((node) => {
-          const clone = node.cloneNode(true);
-          textbox.appendChild(clone);
-        });
-
-        // Create a new selection at the end
-        const selection = window.getSelection();
-        const range = document.createRange();
-        range.selectNodeContents(textbox);
-        range.collapse(false);
-        selection?.removeAllRanges();
-        selection?.addRange(range);
-      } else {
-        // For plain text
+      try {
+        // Set text directly using execCommand
         document.execCommand("insertText", false, text);
+        console.log("[LoadFast] Inserted via execCommand");
+        return { success: true, method: "slate" };
+      } catch (e) {
+        console.log("[LoadFast] execCommand failed, trying clipboard");
+
+        // Fallback to clipboard
+        try {
+          await navigator.clipboard.writeText(text);
+          document.execCommand("paste");
+          console.log("[LoadFast] Inserted via clipboard");
+          return { success: true, method: "slate" };
+        } catch (clipboardError) {
+          console.error(
+            "[LoadFast] Both insertion methods failed:",
+            clipboardError
+          );
+          return {
+            success: false,
+            method: "slate",
+            error: clipboardError as Error,
+          };
+        }
       }
-
-      // Dispatch necessary events to sync Slate's state
-      const events = [
-        new Event("input", { bubbles: true }),
-        new Event("change", { bubbles: true }),
-        // Add Slate-specific event
-        new CustomEvent("slate-change", {
-          bubbles: true,
-          detail: { type: "insert-text", text },
-        }),
-      ];
-
-      for (const event of events) {
-        textbox.dispatchEvent(event);
-        await new Promise((resolve) => setTimeout(resolve, 10));
-      }
-
-      return { success: true, method: "slate" };
     } catch (error) {
-      console.error("[LoadFast] Slate insertion failed:", error);
+      console.error("[LoadFast] Insertion failed:", error);
       return { success: false, method: "slate", error: error as Error };
     }
+  }
+
+  private convertHtmlToPlainText(htmlElement: HTMLElement): string {
+    // Preserve basic formatting with spaces and line breaks
+    const text = htmlElement.innerText || htmlElement.textContent || "";
+    return text.replace(/\n\s*\n/g, "\n\n").trim();
   }
 
   private async dispatchSlateEvents(
@@ -179,16 +161,33 @@ export class SlateHandler extends BaseHandler {
       const activeElement = document.activeElement as HTMLElement;
       if (!this.isValidTarget(activeElement)) return;
 
+      // Handle composition and input events
+      if (event.isComposing) return;
+
+      // Don't interfere with special key combinations
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+      // Handle backspace/delete normally without preventing default
+      if (event.key === "Backspace" || event.key === "Delete") {
+        this.triggerBuffer = this.triggerBuffer.slice(0, -1);
+        return;
+      }
+
+      // Update buffer only for printable characters
       if (event.key.length === 1 || event.key === ".") {
         this.triggerBuffer += event.key;
         console.log("[LoadFast] Slate buffer updated:", this.triggerBuffer);
+
+        // Prevent default for trigger characters to avoid double insertion
+        if (event.key === ".") {
+          event.preventDefault();
+        }
+
         await this.checkTriggers(activeElement);
-      } else if (event.key === "Backspace" || event.key === "Delete") {
-        this.triggerBuffer = this.triggerBuffer.slice(0, -1);
       } else if (
         event.key === " " ||
         event.key === "Enter" ||
-        this.triggerBuffer.length > 30
+        event.key === "Escape"
       ) {
         this.triggerBuffer = "";
       }
@@ -207,30 +206,41 @@ export class SlateHandler extends BaseHandler {
   }
 
   private async checkTriggers(element: HTMLElement): Promise<void> {
-    console.log("[LoadFast] Checking triggers for Slate...");
-    const result = await chrome.storage.sync.get(["snippets"]);
-    const snippets = result.snippets || {};
+    if (this.isProcessing) return;
 
-    for (const [trigger, content] of Object.entries(snippets)) {
-      if (this.triggerBuffer.endsWith(trigger)) {
-        console.log("[LoadFast] Found trigger match:", trigger);
+    try {
+      this.isProcessing = true;
+      const result = await chrome.storage.sync.get(["snippets"]);
+      const snippets = result.snippets || {};
 
-        const selection = window.getSelection();
-        const range = selection?.getRangeAt(0);
+      for (const [trigger, content] of Object.entries(snippets)) {
+        if (this.triggerBuffer.endsWith(trigger)) {
+          console.log("[LoadFast] Found trigger match:", trigger);
 
-        if (range) {
-          // Delete the trigger text
-          const start = Math.max(0, range.startOffset - trigger.length);
-          range.setStart(range.startContainer, start);
-          document.execCommand("delete", false);
+          // Get the active element's text content
+          const textContent = element.textContent || "";
 
-          // Insert the content
+          // Create a temporary div to handle the text manipulation
+          const tempDiv = document.createElement("div");
+          tempDiv.textContent = textContent;
+
+          // Remove the trigger from the end
+          const newText = textContent.slice(0, -trigger.length);
+
+          // Set the text content directly
+          element.textContent = newText;
+
+          // Insert the snippet
           await this.insertText(element, content as string);
-        }
 
-        this.triggerBuffer = "";
-        break;
+          this.triggerBuffer = "";
+          break;
+        }
       }
+    } catch (error) {
+      console.error("[LoadFast] Error in checkTriggers:", error);
+    } finally {
+      this.isProcessing = false;
     }
   }
 }
