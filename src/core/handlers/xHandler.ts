@@ -17,6 +17,7 @@ export class XHandler extends BaseHandler {
   private handleKeyDown: ((event: KeyboardEvent) => void) | null = null;
   private isProcessing: boolean = false;
   private mutationObserver: MutationObserver | null = null;
+  private lastContent: string = "";
 
   private constructor() {
     const xCapabilities: EditorCapabilities = {
@@ -73,7 +74,7 @@ export class XHandler extends BaseHandler {
     }
   }
 
-  async insertText(
+  private async insertText(
     element: HTMLElement,
     text: string
   ): Promise<InsertionResult> {
@@ -93,35 +94,35 @@ export class XHandler extends BaseHandler {
 
       console.log("[LoadFast] Attempting to insert text:", text);
 
-      // Focus the editor
-      textbox.focus();
-      await new Promise((resolve) => setTimeout(resolve, 50));
-
       try {
-        // Set text directly using execCommand
-        document.execCommand("insertText", false, text);
-        console.log("[LoadFast] Inserted via execCommand");
+        // Use X.com's native input event to insert text
+        const inputEvent = new InputEvent("beforeinput", {
+          inputType: "insertText",
+          data: text,
+          bubbles: true,
+          cancelable: true,
+        });
+
+        textbox.dispatchEvent(inputEvent);
+
+        // Only if the native event didn't work, try execCommand
+        if (!inputEvent.defaultPrevented) {
+          document.execCommand("insertText", false, text);
+        }
+
+        console.log("[LoadFast] Text inserted");
+
+        // Dispatch input event to notify X.com's editor
+        textbox.dispatchEvent(new Event("input", { bubbles: true }));
+
         return { success: true, method: "x" };
       } catch (e) {
-        console.log("[LoadFast] execCommand failed, trying clipboard");
-
-        // Fallback to clipboard
-        try {
-          await navigator.clipboard.writeText(text);
-          document.execCommand("paste");
-          console.log("[LoadFast] Inserted via clipboard");
-          return { success: true, method: "x" };
-        } catch (clipboardError) {
-          console.error(
-            "[LoadFast] Both insertion methods failed:",
-            clipboardError
-          );
-          return {
-            success: false,
-            method: "x",
-            error: clipboardError as Error,
-          };
-        }
+        console.error("[LoadFast] Insertion failed:", e);
+        return {
+          success: false,
+          method: "x",
+          error: e as Error,
+        };
       }
     } catch (error) {
       console.error("[LoadFast] Insertion failed:", error);
@@ -175,7 +176,7 @@ export class XHandler extends BaseHandler {
       // Don't interfere with special key combinations
       if (event.ctrlKey || event.metaKey || event.altKey) return;
 
-      // Handle backspace/delete normally without preventing default
+      // For backspace and delete, just update our buffer without interfering
       if (event.key === "Backspace" || event.key === "Delete") {
         this.triggerBuffer = this.triggerBuffer.slice(0, -1);
         return;
@@ -186,12 +187,8 @@ export class XHandler extends BaseHandler {
         this.triggerBuffer += event.key;
         console.log("[LoadFast] X buffer updated:", this.triggerBuffer);
 
-        // Prevent default for trigger characters to avoid double insertion
-        if (event.key === ".") {
-          event.preventDefault();
-        }
-
-        await this.checkTriggers(activeElement);
+        // Check triggers after the character is inserted
+        setTimeout(() => this.checkTriggers(activeElement), 0);
       } else if (
         event.key === " " ||
         event.key === "Enter" ||
@@ -225,20 +222,23 @@ export class XHandler extends BaseHandler {
         if (this.triggerBuffer.endsWith(trigger)) {
           console.log("[LoadFast] Found trigger match:", trigger);
 
-          // Get the active element's text content
-          const textContent = element.textContent || "";
+          // Get the current content
+          const currentContent = element.textContent || "";
 
-          // Create a temporary div to handle the text manipulation
-          const tempDiv = document.createElement("div");
-          tempDiv.textContent = textContent;
+          // Calculate where to remove the trigger from
+          const startPos = currentContent.length - trigger.length;
+          const newContent = currentContent.slice(0, startPos);
 
-          // Remove the trigger from the end
-          const newText = textContent.slice(0, -trigger.length);
+          // Use native input events to update content
+          const deleteEvent = new InputEvent("beforeinput", {
+            inputType: "deleteContentBackward",
+            data: null,
+            bubbles: true,
+            cancelable: true,
+          });
+          element.dispatchEvent(deleteEvent);
 
-          // Set the text content directly
-          element.textContent = newText;
-
-          // Insert the snippet
+          // Insert the new content
           await this.insertText(element, content as string);
 
           this.triggerBuffer = "";
@@ -259,8 +259,8 @@ export class XHandler extends BaseHandler {
 
     this.mutationObserver = new MutationObserver((mutations) => {
       for (const mutation of mutations) {
-        if (mutation.type === "childList" || mutation.type === "subtree") {
-          // Re-setup keyboard listener when DOM changes
+        if (mutation.type === "childList") {
+          // Re-setup keyboard listener when editor is added
           this.setupKeyboardListener();
         }
       }
@@ -272,7 +272,7 @@ export class XHandler extends BaseHandler {
         childList: true,
         subtree: true,
       });
-      console.log("[LoadFast] SPA observer setup for Twitter");
+      console.log("[LoadFast] SPA observer setup for X.com");
     }
   }
 
@@ -284,5 +284,7 @@ export class XHandler extends BaseHandler {
       this.mutationObserver.disconnect();
     }
     this._isInitialized = false;
+    this.lastContent = "";
+    this.triggerBuffer = "";
   }
 }
