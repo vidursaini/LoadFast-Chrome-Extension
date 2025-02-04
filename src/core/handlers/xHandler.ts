@@ -3,17 +3,23 @@ import { EditorCapabilities } from "../detection/capabilities";
 import { getSiteConfig, SiteConfig } from "../../config/siteConfig";
 import { InsertionResult } from "../formatting/types/FormattingTypes";
 
-export class SlateHandler extends BaseHandler {
+export class XHandler extends BaseHandler {
   protected config: SiteConfig;
-  protected selectors: { editor: string; root: string; [key: string]: string };
-  private static instance: SlateHandler | null = null;
+  protected selectors: {
+    editor: string;
+    root: string;
+    spaContainer: string;
+    [key: string]: string;
+  };
+  private static instance: XHandler | null = null;
   private _isInitialized: boolean = false;
   private triggerBuffer: string = "";
   private handleKeyDown: ((event: KeyboardEvent) => void) | null = null;
   private isProcessing: boolean = false;
+  private mutationObserver: MutationObserver | null = null;
 
   private constructor() {
-    const slateCapabilities: EditorCapabilities = {
+    const xCapabilities: EditorCapabilities = {
       supportsClipboard: false,
       supportsDirectInsertion: true,
       supportsKeyboardEvents: true,
@@ -25,11 +31,12 @@ export class SlateHandler extends BaseHandler {
       hasCustomPaste: false,
     };
 
-    super(slateCapabilities);
+    super(xCapabilities);
     this.config = getSiteConfig(window.location.hostname);
     this.selectors = {
       editor: '[contenteditable="true"][data-text="true"]',
       root: '[role="textbox"]',
+      spaContainer: "#react-root",
       ...Object.fromEntries(
         Object.entries(this.config.selectors || {}).filter(
           ([_, value]) => typeof value === "string"
@@ -38,28 +45,29 @@ export class SlateHandler extends BaseHandler {
     };
   }
 
-  public static getInstance(): SlateHandler {
-    if (!SlateHandler.instance) {
-      SlateHandler.instance = new SlateHandler();
+  public static getInstance(): XHandler {
+    if (!XHandler.instance) {
+      XHandler.instance = new XHandler();
     }
-    return SlateHandler.instance;
+    return XHandler.instance;
   }
 
   public initialize(): boolean {
     if (this._isInitialized) {
-      console.log("[LoadFast] SlateHandler already initialized");
+      console.log("[LoadFast] XHandler already initialized");
       return true;
     }
 
     try {
-      console.log("[LoadFast] Initializing SlateHandler...");
-      document.documentElement.setAttribute("data-handler", "slate");
+      console.log("[LoadFast] Initializing XHandler...");
+      document.documentElement.setAttribute("data-handler", "x");
       this.setupKeyboardListener();
+      this.setupSPAObserver();
       this._isInitialized = true;
-      console.log("[LoadFast] SlateHandler initialized successfully");
+      console.log("[LoadFast] XHandler initialized successfully");
       return true;
     } catch (error) {
-      console.error("[LoadFast] Failed to initialize SlateHandler:", error);
+      console.error("[LoadFast] Failed to initialize XHandler:", error);
       this._isInitialized = false;
       return false;
     }
@@ -78,7 +86,7 @@ export class SlateHandler extends BaseHandler {
         console.error("[LoadFast] No editor element found");
         return {
           success: false,
-          method: "slate",
+          method: "x",
           error: new Error("No editor element found"),
         };
       }
@@ -93,7 +101,7 @@ export class SlateHandler extends BaseHandler {
         // Set text directly using execCommand
         document.execCommand("insertText", false, text);
         console.log("[LoadFast] Inserted via execCommand");
-        return { success: true, method: "slate" };
+        return { success: true, method: "x" };
       } catch (e) {
         console.log("[LoadFast] execCommand failed, trying clipboard");
 
@@ -102,7 +110,7 @@ export class SlateHandler extends BaseHandler {
           await navigator.clipboard.writeText(text);
           document.execCommand("paste");
           console.log("[LoadFast] Inserted via clipboard");
-          return { success: true, method: "slate" };
+          return { success: true, method: "x" };
         } catch (clipboardError) {
           console.error(
             "[LoadFast] Both insertion methods failed:",
@@ -110,14 +118,14 @@ export class SlateHandler extends BaseHandler {
           );
           return {
             success: false,
-            method: "slate",
+            method: "x",
             error: clipboardError as Error,
           };
         }
       }
     } catch (error) {
       console.error("[LoadFast] Insertion failed:", error);
-      return { success: false, method: "slate", error: error as Error };
+      return { success: false, method: "x", error: error as Error };
     }
   }
 
@@ -127,7 +135,7 @@ export class SlateHandler extends BaseHandler {
     return text.replace(/\n\s*\n/g, "\n\n").trim();
   }
 
-  private async dispatchSlateEvents(
+  private async dispatchXEvents(
     element: HTMLElement,
     text: string,
     delay: number
@@ -140,7 +148,7 @@ export class SlateHandler extends BaseHandler {
         cancelable: true,
       }),
       new Event("input", { bubbles: true }),
-      new CustomEvent("slate-change", {
+      new CustomEvent("x-change", {
         bubbles: true,
         detail: { type: "insert-text", text },
       }),
@@ -176,7 +184,7 @@ export class SlateHandler extends BaseHandler {
       // Update buffer only for printable characters
       if (event.key.length === 1 || event.key === ".") {
         this.triggerBuffer += event.key;
-        console.log("[LoadFast] Slate buffer updated:", this.triggerBuffer);
+        console.log("[LoadFast] X buffer updated:", this.triggerBuffer);
 
         // Prevent default for trigger characters to avoid double insertion
         if (event.key === ".") {
@@ -194,7 +202,7 @@ export class SlateHandler extends BaseHandler {
     };
 
     document.addEventListener("keydown", this.handleKeyDown);
-    console.log("[LoadFast] Set up Slate keyboard listener");
+    console.log("[LoadFast] Set up X keyboard listener");
   }
 
   private isValidTarget(element: HTMLElement | null): boolean {
@@ -242,5 +250,39 @@ export class SlateHandler extends BaseHandler {
     } finally {
       this.isProcessing = false;
     }
+  }
+
+  private setupSPAObserver(): void {
+    if (this.mutationObserver) {
+      this.mutationObserver.disconnect();
+    }
+
+    this.mutationObserver = new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        if (mutation.type === "childList" || mutation.type === "subtree") {
+          // Re-setup keyboard listener when DOM changes
+          this.setupKeyboardListener();
+        }
+      }
+    });
+
+    const spaContainer = document.querySelector(this.selectors.spaContainer);
+    if (spaContainer) {
+      this.mutationObserver.observe(spaContainer, {
+        childList: true,
+        subtree: true,
+      });
+      console.log("[LoadFast] SPA observer setup for Twitter");
+    }
+  }
+
+  public cleanup(): void {
+    if (this.handleKeyDown) {
+      document.removeEventListener("keydown", this.handleKeyDown);
+    }
+    if (this.mutationObserver) {
+      this.mutationObserver.disconnect();
+    }
+    this._isInitialized = false;
   }
 }

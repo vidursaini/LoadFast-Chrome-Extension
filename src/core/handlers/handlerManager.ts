@@ -4,7 +4,7 @@ import { GoogleDocsHandler } from "./googleDocsHandler";
 import { GoogleSheetsHandler } from "./googleSheetsHandler";
 import { UniversalHandler } from "./universalHandler";
 import { LexicalHandler } from "./lexicalHandler";
-import { SlateHandler } from "./slateHandler";
+import { XHandler } from "./xHandler";
 import { MonitoringHandler } from "./monitoringHandler";
 import { EditorCapabilities } from "../types/editorCapabilities";
 import { RichTextFormatter } from "../formatting/types/RichTextFormatter";
@@ -41,10 +41,10 @@ export class HandlerManager {
     try {
       const hostname = window.location.hostname;
       if (hostname.match(/^(?:www\.)?(?:x)\.com$/)) {
-        console.log("[LoadFast] Initializing SlateHandler for x.com...");
-        const slateHandler = SlateHandler.getInstance();
-        if (slateHandler) {
-          slateHandler.initialize();
+        console.log("[LoadFast] Initializing XHandler for x.com...");
+        const xHandler = XHandler.getInstance();
+        if (xHandler) {
+          xHandler.initialize();
         }
       } else {
         console.log("[LoadFast] Initializing UniversalHandler...");
@@ -81,7 +81,7 @@ export class HandlerManager {
       // Add X.com handler with high priority
       this.registerHandler(
         "x.com",
-        SlateHandler as unknown as {
+        XHandler as unknown as {
           getInstance(): BaseHandler;
           name: string;
         },

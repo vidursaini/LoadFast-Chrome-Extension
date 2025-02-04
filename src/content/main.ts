@@ -5,7 +5,7 @@ import { BaseHandler } from "../core/handlers/baseHandler";
 import { LexicalHandler } from "../core/handlers/lexicalHandler";
 import { DraftHandler } from "../core/handlers/draftHandler";
 import { ProseMirrorHandler } from "../core/handlers/prosemirrorHandler";
-import { SlateHandler } from "../core/handlers/slateHandler";
+import { SlateHandler } from "../core/handlers/xHandler";
 import { TipTapHandler } from "../core/handlers/tiptapHandler";
 import { QuillHandler } from "../core/handlers/quillHandler";
 import { RedditHandler } from "../core/handlers/redditHandler";

@@ -3,7 +3,7 @@ export enum EditorType {
   Lexical = "lexical",
   DraftJs = "draft",
   ProseMirror = "prosemirror",
-  Slate = "slate",
+  X = "x",
   TipTap = "tiptap",
   Quill = "quill",
   Reddit = "reddit",
@@ -75,12 +75,12 @@ export class EditorDetector {
       return { type: EditorType.ProseMirror };
     }
 
-    // Check for Slate editor
+    // Check for X editor
     if (
-      element.getAttribute("data-slate-editor") ||
-      element.closest("[data-slate-editor]")
+      element.getAttribute("data-x-editor") ||
+      element.closest("[data-x-editor]")
     ) {
-      return { type: EditorType.Slate };
+      return { type: EditorType.X };
     }
 
     // Check for TipTap editor

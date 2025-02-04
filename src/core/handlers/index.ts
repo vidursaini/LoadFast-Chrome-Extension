@@ -4,7 +4,7 @@ export { GoogleSheetsHandler } from "./googleSheetsHandler";
 export { RedditHandler } from "./redditHandler";
 export { UniversalHandler } from "./universalHandler";
 export { LexicalHandler } from "./lexicalHandler";
-export { SlateHandler } from "./slateHandler";
+export { XHandler } from "./xHandler";
 export { MonitoringHandler } from "./monitoringHandler";
 export { HandlerManager } from "./handlerManager";
 export { GmailHandler } from "./gmailHandler";
@@ -13,7 +13,7 @@ export { GoogleChatHandler } from "./googleChatHandler";
 import { EditorType } from "../detection/editorDetector";
 import { BaseHandler } from "./baseHandler";
 import { LexicalHandler } from "./lexicalHandler";
-import { SlateHandler } from "./slateHandler";
+import { XHandler } from "./xHandler";
 import { MonitoringHandler } from "./monitoringHandler";
 import { UniversalHandler } from "./universalHandler";
 import { GoogleDocsHandler } from "./googleDocsHandler";
@@ -26,8 +26,8 @@ export function getHandler(type: EditorType): BaseHandler {
   switch (type) {
     case EditorType.Lexical:
       return new LexicalHandler();
-    case EditorType.Slate:
-      return new SlateHandler();
+    case EditorType.X:
+      return new XHandler();
     case EditorType.GoogleDocs:
       return GoogleDocsHandler.getInstance();
     case EditorType.GoogleSheets:
