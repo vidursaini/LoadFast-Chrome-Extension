@@ -30,3 +30,21 @@ if (!fs.existsSync(path.join("dist", "icons"))) {
     );
   });
 }
+
+// Ensure background.js and content.js are in the correct location
+const srcDir = path.join("dist", "src");
+if (fs.existsSync(srcDir)) {
+  // Move background.js and content.js to root of dist
+  if (fs.existsSync(path.join(srcDir, "background.js"))) {
+    fs.renameSync(
+      path.join(srcDir, "background.js"),
+      path.join("dist", "background.js")
+    );
+  }
+  if (fs.existsSync(path.join(srcDir, "content.js"))) {
+    fs.renameSync(
+      path.join(srcDir, "content.js"),
+      path.join("dist", "content.js")
+    );
+  }
+}

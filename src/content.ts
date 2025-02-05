@@ -10,6 +10,7 @@ import {
 
 // Track initialization and stream state
 let isInitialized = false;
+const INITIALIZATION_KEY = "loadfast_initialized_" + window.location.href;
 let currentHandler: BaseHandler | null = null;
 let reinjectTimer: number | null = null;
 let inputStream: string[] = [];
@@ -116,42 +117,54 @@ function resetStreamTimer() {
 
 // Main initialization function
 async function initializeContentScript() {
-  // Prevent double initialization on the same page
+  // Check if already initialized for this page
   if (isInitialized) {
-    console.log(
-      "[LoadFast] Content script already initialized, cleaning up first"
-    );
-    cleanupExistingHandler();
+    console.log("[LoadFast] Content script already initialized for this page");
+    return;
   }
-
-  console.log("[LoadFast] Initializing content script");
 
   try {
-    // Notify background script about initialization
-    await chrome.runtime.sendMessage({ type: "INIT_CONTENT_SCRIPT" });
+    // Set initialization flag
+    isInitialized = true;
 
-    // Get appropriate handler for the current URL
-    const handlerManager = HandlerManager.getInstance();
-    currentHandler = handlerManager.getHandler(window.location.href);
+    // Store initialization state
+    sessionStorage.setItem(INITIALIZATION_KEY, "true");
 
-    if (currentHandler) {
-      console.log(
-        "[LoadFast] Handler initialized:",
-        currentHandler.constructor.name
-      );
-      isInitialized = true;
+    // Notify background script of initialization
+    const response = await chrome.runtime.sendMessage({
+      type: "INIT_CONTENT_SCRIPT",
+    });
 
-      // Setup mutation observer for dynamic content
-      setupDynamicContentObserver();
-
-      // Setup input event listeners
-      setupInputListeners();
+    if (!response?.success) {
+      console.error("[LoadFast] Failed to initialize content script");
+      return;
     }
+
+    // Initialize your handlers here
+    console.log("[LoadFast] Content script initialized successfully");
   } catch (error) {
-    console.error("[LoadFast] Initialization error:", error);
+    console.error(
+      "[LoadFast] Error during content script initialization:",
+      error
+    );
     isInitialized = false;
+    sessionStorage.removeItem(INITIALIZATION_KEY);
   }
 }
+
+// Check for existing initialization
+if (sessionStorage.getItem(INITIALIZATION_KEY)) {
+  console.log(
+    "[LoadFast] Content script already initialized for this page, skipping"
+  );
+} else {
+  initializeContentScript();
+}
+
+// Add cleanup on page unload
+window.addEventListener("unload", () => {
+  sessionStorage.removeItem(INITIALIZATION_KEY);
+});
 
 // Setup mutation observer for dynamic content changes
 function setupDynamicContentObserver() {
@@ -312,9 +325,6 @@ function setupInputListeners() {
     }
   });
 }
-
-// Initialize on script load
-initializeContentScript();
 
 // Listen for messages from background script
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {

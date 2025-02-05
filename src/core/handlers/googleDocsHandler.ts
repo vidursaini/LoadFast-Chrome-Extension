@@ -6,7 +6,6 @@ import {
 import { BaseHandler } from "./baseHandler";
 import { EditorCapabilities } from "../detection/capabilities";
 
-
 export class GoogleDocsHandler extends BaseHandler {
   public static readonly handlerName = "GoogleDocsHandler";
   private static instance: GoogleDocsHandler | null = null;
@@ -16,6 +15,10 @@ export class GoogleDocsHandler extends BaseHandler {
   private boundHandleInput: (event: Event) => void;
   private isInitialized: boolean = false;
   private activeFrame: HTMLIFrameElement | null = null;
+  private static isInitializedForFrame = new WeakMap<
+    HTMLIFrameElement,
+    boolean
+  >();
 
   protected constructor() {
     super({
@@ -194,19 +197,26 @@ export class GoogleDocsHandler extends BaseHandler {
   }
 
   private setupFrame(frame: HTMLIFrameElement): void {
+    // Skip if frame is already initialized
+    if (GoogleDocsHandler.isInitializedForFrame.get(frame)) {
+      console.log("[LoadFast] Frame already initialized, skipping");
+      return;
+    }
+
     try {
-      // Try immediate setup
       const frameDoc = frame.contentDocument || frame.contentWindow?.document;
       if (frameDoc) {
-        console.log("[LoadFast] Setting up frame listeners directly");
+        console.log("[LoadFast] Setting up frame listeners");
         frameDoc.addEventListener("keydown", this.boundHandleKeydown, true);
         frameDoc.addEventListener("input", this.boundHandleInput, true);
+        GoogleDocsHandler.isInitializedForFrame.set(frame, true);
         return;
       }
 
       // If immediate setup fails, wait for load
-      console.log("[LoadFast] Frame not ready, waiting for load");
       frame.addEventListener("load", () => {
+        if (GoogleDocsHandler.isInitializedForFrame.get(frame)) return;
+
         try {
           const loadedDoc =
             frame.contentDocument || frame.contentWindow?.document;
@@ -217,6 +227,7 @@ export class GoogleDocsHandler extends BaseHandler {
               true
             );
             loadedDoc.addEventListener("input", this.boundHandleInput, true);
+            GoogleDocsHandler.isInitializedForFrame.set(frame, true);
             console.log("[LoadFast] Frame listeners added after load");
           }
         } catch (e) {
@@ -677,6 +688,7 @@ export class GoogleDocsHandler extends BaseHandler {
               true
             );
             frameDoc.removeEventListener("input", this.boundHandleInput, true);
+            GoogleDocsHandler.isInitializedForFrame.delete(frame);
           }
         } catch (e) {
           // Ignore cross-origin errors

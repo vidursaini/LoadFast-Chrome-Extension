@@ -4,8 +4,9 @@
   "description": "My awesome text expander extension",
   "scripts": {
     "dev": "cross-env parcel popup/index.html",
-    "build": "cross-env parcel build \"src/background.ts\" \"src/content.ts\" \"popup/index.html\" --dist-dir dist --no-source-maps && npm run copy-public",
-    "copy-public": "copyfiles -u 1 \"public/**/*\" dist/"
+    "build": "rm -rf dist && cross-env parcel build \"src/background.ts\" \"src/content.ts\" \"popup/index.html\" --dist-dir dist --no-source-maps && npm run move-files && npm run copy-public",
+    "copy-public": "copyfiles -u 1 \"public/**/*\" dist/",
+    "move-files": "mv dist/src/background.js dist/ && mv dist/src/content.js dist/ && rm -rf dist/src"
   },
   "author": "Vidur Saini",
   "license": "ISC",
