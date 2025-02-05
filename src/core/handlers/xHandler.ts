@@ -74,7 +74,7 @@ export class XHandler extends BaseHandler {
     }
   }
 
-  private async insertText(
+  public async insertText(
     element: HTMLElement,
     text: string
   ): Promise<InsertionResult> {
@@ -95,24 +95,44 @@ export class XHandler extends BaseHandler {
       console.log("[LoadFast] Attempting to insert text:", text);
 
       try {
-        // Use X.com's native input event to insert text
-        const inputEvent = new InputEvent("beforeinput", {
+        const selection = window.getSelection();
+        const range = selection?.getRangeAt(0);
+
+        if (!selection || !range) {
+          console.error("[LoadFast] No selection range found");
+          return {
+            success: false,
+            method: "x",
+            error: new Error("No selection range found"),
+          };
+        }
+
+        // Create and dispatch beforeinput event
+        const beforeInputEvent = new InputEvent("beforeinput", {
           inputType: "insertText",
           data: text,
           bubbles: true,
           cancelable: true,
         });
 
-        textbox.dispatchEvent(inputEvent);
+        textbox.dispatchEvent(beforeInputEvent);
 
-        // Only if the native event didn't work, try execCommand
-        if (!inputEvent.defaultPrevented) {
-          document.execCommand("insertText", false, text);
+        if (!beforeInputEvent.defaultPrevented) {
+          // Insert text at current cursor position
+          const textNode = document.createTextNode(text);
+          range.deleteContents();
+          range.insertNode(textNode);
+
+          // Move cursor to end of inserted text
+          range.setStartAfter(textNode);
+          range.setEndAfter(textNode);
+          selection.removeAllRanges();
+          selection.addRange(range);
         }
 
         console.log("[LoadFast] Text inserted");
 
-        // Dispatch input event to notify X.com's editor
+        // Dispatch input event to notify X's editor
         textbox.dispatchEvent(new Event("input", { bubbles: true }));
 
         return { success: true, method: "x" };
@@ -211,10 +231,18 @@ export class XHandler extends BaseHandler {
   }
 
   private async checkTriggers(element: HTMLElement): Promise<void> {
-    if (this.isProcessing) return;
+    if (this.isProcessing) {
+      console.log("[LoadFast] Already processing a trigger, skipping...");
+      return;
+    }
 
     try {
       this.isProcessing = true;
+      console.log(
+        "[LoadFast] Checking triggers with buffer:",
+        this.triggerBuffer
+      );
+
       const result = await chrome.storage.sync.get(["snippets"]);
       const snippets = result.snippets || {};
 
@@ -222,24 +250,74 @@ export class XHandler extends BaseHandler {
         if (this.triggerBuffer.endsWith(trigger)) {
           console.log("[LoadFast] Found trigger match:", trigger);
 
-          // Get the current content
-          const currentContent = element.textContent || "";
+          try {
+            const selection = window.getSelection();
+            const range = selection?.getRangeAt(0);
 
-          // Calculate where to remove the trigger from
-          const startPos = currentContent.length - trigger.length;
-          const newContent = currentContent.slice(0, startPos);
+            if (!selection || !range) {
+              console.error("[LoadFast] No selection range found");
+              continue;
+            }
 
-          // Use native input events to update content
-          const deleteEvent = new InputEvent("beforeinput", {
-            inputType: "deleteContentBackward",
-            data: null,
-            bubbles: true,
-            cancelable: true,
-          });
-          element.dispatchEvent(deleteEvent);
+            // Get the text node and its content
+            const textNode = range.startContainer;
+            if (textNode.nodeType !== Node.TEXT_NODE) {
+              console.error("[LoadFast] Not a text node");
+              continue;
+            }
 
-          // Insert the new content
-          await this.insertText(element, content as string);
+            const currentText = textNode.textContent || "";
+            console.log("[LoadFast] Current text:", currentText);
+
+            // Find the actual trigger position from cursor
+            const cursorPosition = range.startOffset;
+            const triggerStartPos = cursorPosition - trigger.length;
+
+            if (triggerStartPos < 0) {
+              console.log("[LoadFast] Trigger position out of bounds");
+              continue;
+            }
+
+            console.log("[LoadFast] Cursor position:", cursorPosition);
+            console.log("[LoadFast] Trigger start position:", triggerStartPos);
+
+            // Create new text without the trigger
+            const beforeTrigger = currentText.slice(0, triggerStartPos);
+            const afterTrigger = currentText.slice(cursorPosition);
+            const newText = beforeTrigger + afterTrigger;
+
+            console.log("[LoadFast] Text segments:", {
+              before: beforeTrigger,
+              after: afterTrigger,
+              new: newText,
+            });
+
+            // Set up range for deletion
+            range.setStart(textNode, triggerStartPos);
+            range.setEnd(textNode, cursorPosition);
+
+            // Delete the trigger text
+            range.deleteContents();
+
+            // Verify deletion
+            console.log(
+              "[LoadFast] Content after deletion:",
+              element.textContent
+            );
+
+            // Insert the snippet content at the current position
+            console.log("[LoadFast] Inserting snippet content:", content);
+            const insertResult = await this.insertText(
+              element,
+              content as string
+            );
+            console.log("[LoadFast] Insert result:", insertResult);
+          } catch (error) {
+            console.error(
+              "[LoadFast] Error during trigger replacement:",
+              error
+            );
+          }
 
           this.triggerBuffer = "";
           break;
@@ -249,6 +327,7 @@ export class XHandler extends BaseHandler {
       console.error("[LoadFast] Error in checkTriggers:", error);
     } finally {
       this.isProcessing = false;
+      console.log("[LoadFast] Trigger processing completed");
     }
   }
 
