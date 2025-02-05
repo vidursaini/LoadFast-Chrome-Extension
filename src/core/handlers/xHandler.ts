@@ -35,8 +35,9 @@ export class XHandler extends BaseHandler {
     super(xCapabilities);
     this.config = getSiteConfig(window.location.hostname);
     this.selectors = {
-      editor: '[contenteditable="true"][data-text="true"]',
-      root: '[role="textbox"]',
+      editor:
+        '[contenteditable="true"], [role="textbox"], [data-testid="searchBox"], textarea',
+      root: '[role="textbox"], [contenteditable="true"], [data-testid="searchBox"], textarea',
       spaContainer: "#react-root",
       ...Object.fromEntries(
         Object.entries(this.config.selectors || {}).filter(
@@ -95,47 +96,68 @@ export class XHandler extends BaseHandler {
       console.log("[LoadFast] Attempting to insert text:", text);
 
       try {
-        const selection = window.getSelection();
-        const range = selection?.getRangeAt(0);
+        // Handle TEXTAREA elements differently
+        if (textbox.tagName === "TEXTAREA") {
+          const textarea = textbox as HTMLTextAreaElement;
+          const start = textarea.selectionStart || 0;
+          const end = textarea.selectionEnd || 0;
+          const currentValue = textarea.value;
 
-        if (!selection || !range) {
-          console.error("[LoadFast] No selection range found");
-          return {
-            success: false,
-            method: "x",
-            error: new Error("No selection range found"),
-          };
-        }
-
-        // Create and dispatch beforeinput event
-        const beforeInputEvent = new InputEvent("beforeinput", {
-          inputType: "insertText",
-          data: text,
-          bubbles: true,
-          cancelable: true,
-        });
-
-        textbox.dispatchEvent(beforeInputEvent);
-
-        if (!beforeInputEvent.defaultPrevented) {
-          // Insert text at current cursor position
-          const textNode = document.createTextNode(text);
-          range.deleteContents();
-          range.insertNode(textNode);
+          // Insert text at cursor position
+          textarea.value =
+            currentValue.slice(0, start) + text + currentValue.slice(end);
 
           // Move cursor to end of inserted text
-          range.setStartAfter(textNode);
-          range.setEndAfter(textNode);
-          selection.removeAllRanges();
-          selection.addRange(range);
+          const newPosition = start + text.length;
+          textarea.selectionStart = newPosition;
+          textarea.selectionEnd = newPosition;
+
+          // Notify the editor
+          textarea.dispatchEvent(new Event("input", { bubbles: true }));
+
+          return { success: true, method: "x" };
+        } else {
+          // Original contenteditable handling
+          const selection = window.getSelection();
+          const range = selection?.getRangeAt(0);
+
+          if (!selection || !range) {
+            console.error("[LoadFast] No selection range found");
+            return {
+              success: false,
+              method: "x",
+              error: new Error("No selection range found"),
+            };
+          }
+
+          // Create and dispatch beforeinput event
+          const beforeInputEvent = new InputEvent("beforeinput", {
+            inputType: "insertText",
+            data: text,
+            bubbles: true,
+            cancelable: true,
+          });
+
+          textbox.dispatchEvent(beforeInputEvent);
+
+          if (!beforeInputEvent.defaultPrevented) {
+            // Insert text at current cursor position
+            const textNode = document.createTextNode(text);
+            range.deleteContents();
+            range.insertNode(textNode);
+
+            // Move cursor to end of inserted text
+            range.setStartAfter(textNode);
+            range.setEndAfter(textNode);
+            selection.removeAllRanges();
+            selection.addRange(range);
+          }
+
+          // Dispatch input event to notify X's editor
+          textbox.dispatchEvent(new Event("input", { bubbles: true }));
+
+          return { success: true, method: "x" };
         }
-
-        console.log("[LoadFast] Text inserted");
-
-        // Dispatch input event to notify X's editor
-        textbox.dispatchEvent(new Event("input", { bubbles: true }));
-
-        return { success: true, method: "x" };
       } catch (e) {
         console.error("[LoadFast] Insertion failed:", e);
         return {
@@ -223,11 +245,26 @@ export class XHandler extends BaseHandler {
   }
 
   private isValidTarget(element: HTMLElement | null): boolean {
-    if (!element) return false;
-    return (
+    if (!element) {
+      console.log("[LoadFast] No active element found");
+      return false;
+    }
+
+    const isValid =
       element.matches(this.selectors.editor) ||
-      element.matches(this.selectors.root)
-    );
+      element.matches(this.selectors.root) ||
+      element.closest(this.selectors.editor) !== null ||
+      element.closest(this.selectors.root) !== null;
+
+    console.log("[LoadFast] Element validation:", {
+      element: element.tagName,
+      attributes: Array.from(element.attributes)
+        .map((attr) => `${attr.name}="${attr.value}"`)
+        .join(", "),
+      isValid,
+    });
+
+    return isValid;
   }
 
   private async checkTriggers(element: HTMLElement): Promise<void> {
@@ -251,67 +288,108 @@ export class XHandler extends BaseHandler {
           console.log("[LoadFast] Found trigger match:", trigger);
 
           try {
-            const selection = window.getSelection();
-            const range = selection?.getRangeAt(0);
+            // Handle TEXTAREA elements differently
+            if (element.tagName === "TEXTAREA") {
+              const textarea = element as HTMLTextAreaElement;
+              const cursorPosition = textarea.selectionStart || 0;
+              const triggerStartPos = cursorPosition - trigger.length;
 
-            if (!selection || !range) {
-              console.error("[LoadFast] No selection range found");
-              continue;
+              if (triggerStartPos < 0) {
+                console.log("[LoadFast] Trigger position out of bounds");
+                continue;
+              }
+
+              const currentText = textarea.value;
+              const beforeTrigger = currentText.slice(0, triggerStartPos);
+              const afterTrigger = currentText.slice(cursorPosition);
+
+              console.log("[LoadFast] Text segments for textarea:", {
+                before: beforeTrigger,
+                after: afterTrigger,
+                triggerStartPos,
+                cursorPosition,
+              });
+
+              // Update textarea value without the trigger
+              textarea.value = beforeTrigger + afterTrigger;
+
+              // Set cursor position after deletion
+              textarea.selectionStart = triggerStartPos;
+              textarea.selectionEnd = triggerStartPos;
+
+              // Insert the snippet content
+              console.log(
+                "[LoadFast] Inserting snippet content in textarea:",
+                content
+              );
+              const insertResult = await this.insertText(
+                element,
+                content as string
+              );
+              console.log("[LoadFast] Insert result:", insertResult);
+
+              // Dispatch input event to notify the editor
+              textarea.dispatchEvent(new Event("input", { bubbles: true }));
+            } else {
+              // Original contenteditable handling
+              const selection = window.getSelection();
+              const range = selection?.getRangeAt(0);
+
+              if (!selection || !range) {
+                console.error("[LoadFast] No selection range found");
+                continue;
+              }
+
+              // Get the text node and its content
+              const textNode = range.startContainer;
+              if (textNode.nodeType !== Node.TEXT_NODE) {
+                console.error("[LoadFast] Not a text node in contenteditable");
+                continue;
+              }
+
+              const currentText = textNode.textContent || "";
+              console.log("[LoadFast] Current text:", currentText);
+
+              // Find the actual trigger position from cursor
+              const cursorPosition = range.startOffset;
+              const triggerStartPos = cursorPosition - trigger.length;
+
+              if (triggerStartPos < 0) {
+                console.log("[LoadFast] Trigger position out of bounds");
+                continue;
+              }
+
+              console.log("[LoadFast] Cursor position:", cursorPosition);
+              console.log(
+                "[LoadFast] Trigger start position:",
+                triggerStartPos
+              );
+
+              // Create new text without the trigger
+              const beforeTrigger = currentText.slice(0, triggerStartPos);
+              const afterTrigger = currentText.slice(cursorPosition);
+
+              console.log("[LoadFast] Text segments:", {
+                before: beforeTrigger,
+                after: afterTrigger,
+                new: beforeTrigger + afterTrigger,
+              });
+
+              // Set up range for deletion
+              range.setStart(textNode, triggerStartPos);
+              range.setEnd(textNode, cursorPosition);
+
+              // Delete the trigger text
+              range.deleteContents();
+
+              // Insert the snippet content
+              console.log("[LoadFast] Inserting snippet content:", content);
+              const insertResult = await this.insertText(
+                element,
+                content as string
+              );
+              console.log("[LoadFast] Insert result:", insertResult);
             }
-
-            // Get the text node and its content
-            const textNode = range.startContainer;
-            if (textNode.nodeType !== Node.TEXT_NODE) {
-              console.error("[LoadFast] Not a text node");
-              continue;
-            }
-
-            const currentText = textNode.textContent || "";
-            console.log("[LoadFast] Current text:", currentText);
-
-            // Find the actual trigger position from cursor
-            const cursorPosition = range.startOffset;
-            const triggerStartPos = cursorPosition - trigger.length;
-
-            if (triggerStartPos < 0) {
-              console.log("[LoadFast] Trigger position out of bounds");
-              continue;
-            }
-
-            console.log("[LoadFast] Cursor position:", cursorPosition);
-            console.log("[LoadFast] Trigger start position:", triggerStartPos);
-
-            // Create new text without the trigger
-            const beforeTrigger = currentText.slice(0, triggerStartPos);
-            const afterTrigger = currentText.slice(cursorPosition);
-            const newText = beforeTrigger + afterTrigger;
-
-            console.log("[LoadFast] Text segments:", {
-              before: beforeTrigger,
-              after: afterTrigger,
-              new: newText,
-            });
-
-            // Set up range for deletion
-            range.setStart(textNode, triggerStartPos);
-            range.setEnd(textNode, cursorPosition);
-
-            // Delete the trigger text
-            range.deleteContents();
-
-            // Verify deletion
-            console.log(
-              "[LoadFast] Content after deletion:",
-              element.textContent
-            );
-
-            // Insert the snippet content at the current position
-            console.log("[LoadFast] Inserting snippet content:", content);
-            const insertResult = await this.insertText(
-              element,
-              content as string
-            );
-            console.log("[LoadFast] Insert result:", insertResult);
           } catch (error) {
             console.error(
               "[LoadFast] Error during trigger replacement:",
