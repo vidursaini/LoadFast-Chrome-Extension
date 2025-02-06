@@ -94,21 +94,30 @@ export class XHandler extends BaseHandler {
       }
 
       console.log("[LoadFast] Attempting to insert text:", text);
+      const hasHTMLTags = /<[a-z][\s\S]*>/i.test(text);
 
       try {
         // Handle TEXTAREA elements differently
         if (textbox.tagName === "TEXTAREA") {
+          // For textareas, we need to convert HTML to plain text with X's formatting
           const textarea = textbox as HTMLTextAreaElement;
           const start = textarea.selectionStart || 0;
           const end = textarea.selectionEnd || 0;
           const currentValue = textarea.value;
 
+          // Convert HTML to X's formatted text
+          const formattedText = hasHTMLTags
+            ? this.convertHtmlToPlainText(text)
+            : text;
+
           // Insert text at cursor position
           textarea.value =
-            currentValue.slice(0, start) + text + currentValue.slice(end);
+            currentValue.slice(0, start) +
+            formattedText +
+            currentValue.slice(end);
 
           // Move cursor to end of inserted text
-          const newPosition = start + text.length;
+          const newPosition = start + formattedText.length;
           textarea.selectionStart = newPosition;
           textarea.selectionEnd = newPosition;
 
@@ -117,7 +126,7 @@ export class XHandler extends BaseHandler {
 
           return { success: true, method: "x" };
         } else {
-          // Original contenteditable handling
+          // Original contenteditable handling with rich text support
           const selection = window.getSelection();
           const range = selection?.getRangeAt(0);
 
@@ -130,10 +139,15 @@ export class XHandler extends BaseHandler {
             };
           }
 
+          // Convert HTML to X's formatted text
+          const formattedText = hasHTMLTags
+            ? this.convertHtmlToPlainText(text)
+            : text;
+
           // Create and dispatch beforeinput event
           const beforeInputEvent = new InputEvent("beforeinput", {
             inputType: "insertText",
-            data: text,
+            data: formattedText,
             bubbles: true,
             cancelable: true,
           });
@@ -142,7 +156,7 @@ export class XHandler extends BaseHandler {
 
           if (!beforeInputEvent.defaultPrevented) {
             // Insert text at current cursor position
-            const textNode = document.createTextNode(text);
+            const textNode = document.createTextNode(formattedText);
             range.deleteContents();
             range.insertNode(textNode);
 
@@ -172,10 +186,106 @@ export class XHandler extends BaseHandler {
     }
   }
 
-  private convertHtmlToPlainText(htmlElement: HTMLElement): string {
-    // Preserve basic formatting with spaces and line breaks
-    const text = htmlElement.innerText || htmlElement.textContent || "";
-    return text.replace(/\n\s*\n/g, "\n\n").trim();
+  private convertHtmlToPlainText(html: string): string {
+    // Create a temporary div to parse HTML
+    const tempDiv = document.createElement("div");
+    tempDiv.innerHTML = html;
+
+    // Track if we're at the start of a new line
+    let isStartOfLine = true;
+    let lastNodeWasBlock = false;
+
+    // Replace common HTML elements with X's formatting
+    const processNode = (node: Node): string => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const text = node.textContent || "";
+        isStartOfLine = text.endsWith("\n");
+        lastNodeWasBlock = false;
+        return text;
+      }
+
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        const element = node as HTMLElement;
+        let text = "";
+        let addNewline = false;
+
+        // Process child nodes
+        for (const child of Array.from(element.childNodes)) {
+          text += processNode(child);
+        }
+
+        // Add X's specific formatting
+        switch (element.tagName.toLowerCase()) {
+          case "p":
+            addNewline = true;
+            text =
+              (isStartOfLine ? "" : "\n") +
+              text +
+              (text.endsWith("\n") ? "" : "\n");
+            break;
+          case "br":
+            text = "\n";
+            break;
+          case "div":
+            addNewline = true;
+            text = (isStartOfLine ? "" : "\n") + text;
+            break;
+          case "li":
+            text = "• " + text + "\n";
+            break;
+          case "strong":
+          case "b":
+          case "em":
+          case "i":
+          case "u":
+            // Just return the text without formatting
+            text = text.trim();
+            break;
+          case "h1":
+          case "h2":
+          case "h3":
+            addNewline = true;
+            text =
+              (isStartOfLine ? "" : "\n") +
+              text +
+              (text.endsWith("\n") ? "" : "\n");
+            break;
+          case "blockquote":
+            text = "> " + text + "\n";
+            break;
+          case "pre":
+          case "code":
+            text = text.trim();
+            break;
+        }
+
+        lastNodeWasBlock = addNewline;
+        isStartOfLine = text.endsWith("\n");
+        return text;
+      }
+
+      return "";
+    };
+
+    // Process the HTML and clean up newlines
+    let plainText = processNode(tempDiv)
+      .replace(/\n{3,}/g, "\n\n") // Replace 3+ newlines with 2
+      .replace(/^\n+/, "") // Remove leading newlines
+      .replace(/\n+$/, "") // Remove trailing newlines
+      .trim();
+
+    // Ensure single newline between elements
+    plainText = plainText
+      .split("\n")
+      .reduce((lines, line) => {
+        if (lines.length === 0 || line.trim()) {
+          lines.push(line);
+        }
+        return lines;
+      }, [] as string[])
+      .join("\n");
+
+    return plainText;
   }
 
   private async dispatchXEvents(
