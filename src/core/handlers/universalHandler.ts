@@ -5,7 +5,7 @@ import { EditorCapabilities } from "../detection/capabilities";
 
 export class UniversalHandler extends BaseHandler {
   protected config: SiteConfig;
-  protected selectors: Record<string, string>;
+  protected selectors: string[];
   private static instance: UniversalHandler | null = null;
   private _isInitialized: boolean = false;
   private triggerBuffer: string = "";
@@ -258,39 +258,149 @@ export class UniversalHandler extends BaseHandler {
 
   async insertText(
     element: HTMLElement,
-    text: string
+    text: string,
+    options?: { format?: string }
   ): Promise<InsertionResult> {
     try {
-      const eventDelay = this.config.eventDelay || 10;
+      const eventDelay = this.config.insertionDelay || 10;
+      const hasHTMLTags = /<[a-z][\s\S]*>/i.test(text);
+      const format = options?.format || (hasHTMLTags ? "html" : "plainText");
 
-      // Regular handling for all sites
+      // Force focus and clear any existing selection
+      element.focus();
+      const selection = window.getSelection();
+      if (selection && selection.rangeCount > 0) {
+        selection.getRangeAt(0).deleteContents();
+      }
+
       if (
         element instanceof HTMLInputElement ||
         element instanceof HTMLTextAreaElement
       ) {
+        // Input/textarea elements don't support HTML, fallback to plain text
         const start = element.selectionStart || 0;
         const end = element.selectionEnd || 0;
-        element.setRangeText(text, start, end, "end");
-        await this.dispatchUniversalEvents(element, text, eventDelay);
+        const plainText = hasHTMLTags
+          ? text
+              .replace(/<br\s*\/?>/gi, "\n")
+              .replace(/<\/(?:p|div)>/gi, "\n")
+              .replace(/<[^>]*>/g, "")
+              .replace(/\n{3,}/g, "\n\n")
+              .trim()
+          : text;
+        element.setRangeText(plainText, start, end, "end");
+        await this.dispatchUniversalEvents(element, plainText, eventDelay);
         return { success: true, method: "universal-input" };
       }
 
       if (element.isContentEditable) {
-        const selection = window.getSelection();
-        const range = selection?.getRangeAt(0);
+        // Clear any placeholder text
+        const currentContent = element.textContent?.trim() || "";
+        const placeholderPatterns = [
+          /^Ask /i,
+          /^What's on your mind/i,
+          /^Write/i,
+          /^Send/i,
+          /^Type/i,
+        ];
 
-        if (range) {
-          const textNode = document.createTextNode(text);
+        if (
+          placeholderPatterns.some((pattern) => pattern.test(currentContent))
+        ) {
+          element.innerHTML = "";
+        }
+
+        // Get fresh selection
+        const range = selection?.getRangeAt(0);
+        if (!range) {
+          throw new Error("No selection range found");
+        }
+
+        if (format === "html") {
+          const hostname = window.location.hostname;
+          const isClaudeEditor = hostname.includes("claude.ai");
+          const isChatGPTEditor = hostname.includes("chat.openai.com");
+
+          // Clear existing content
           range.deleteContents();
-          range.insertNode(textNode);
-          range.setStartAfter(textNode);
-          range.setEndAfter(textNode);
+
+          if (isClaudeEditor || isChatGPTEditor) {
+            // Split text into paragraphs, preserving original structure
+            const paragraphs = text
+              .split(/<\/p>\s*<p[^>]*>/)
+              .map((p) => p.replace(/<p[^>]*>|<\/p>/g, ""))
+              .map((p) => p.replace(/<[^>]*>/g, ""))
+              .filter((p) => p.trim());
+
+            console.log("[LoadFast] Processing paragraphs:", paragraphs);
+
+            // Insert paragraphs with proper spacing
+            paragraphs.forEach((paragraph, index) => {
+              // Create text node for paragraph content
+              const textNode = document.createTextNode(paragraph);
+              range.insertNode(textNode);
+              range.collapse(false);
+
+              // Add appropriate spacing between paragraphs
+              if (index < paragraphs.length - 1) {
+                const br1 = document.createElement("br");
+                const br2 = document.createElement("br");
+                range.insertNode(br1);
+                range.insertNode(br2);
+                range.collapse(false);
+              }
+            });
+          } else {
+            // Keep existing Gemini implementation
+            const processedText = text
+              .replace(/<p>/gi, "<div>")
+              .replace(/<\/p>/gi, "</div>")
+              .replace(/(<\/div>)\s*(<div>)/g, "</div><div>")
+              .replace(/(<div>)\s*(<\/div>)/g, "<div><br></div>");
+
+            const tempDiv = document.createElement("div");
+            tempDiv.innerHTML = processedText;
+
+            const fragment = document.createDocumentFragment();
+            Array.from(tempDiv.childNodes).forEach((node) => {
+              fragment.appendChild(node.cloneNode(true));
+            });
+
+            range.insertNode(fragment);
+          }
+
+          // Ensure cursor is at the end
+          range.collapse(false);
           selection?.removeAllRanges();
           selection?.addRange(range);
 
-          await this.dispatchUniversalEvents(element, text, eventDelay);
-          return { success: true, method: "universal-contenteditable" };
+          // Clean up
+          element.normalize();
+        } else {
+          // Plain text insertion with preserved line breaks
+          const lines = text.split(/\r?\n/);
+          lines.forEach((line, index) => {
+            const textNode = document.createTextNode(line);
+            range.insertNode(textNode);
+            if (index < lines.length - 1) {
+              range.insertNode(document.createElement("br"));
+              if (index < lines.length - 2) {
+                range.insertNode(document.createElement("br"));
+              }
+            }
+            range.collapse(false);
+          });
         }
+
+        // Dispatch events with delay
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        await this.dispatchUniversalEvents(element, text, eventDelay);
+
+        return {
+          success: true,
+          method:
+            format === "html" ? "universal-html" : "universal-contenteditable",
+        };
       }
 
       return {
@@ -316,7 +426,11 @@ export class UniversalHandler extends BaseHandler {
         bubbles: true,
         cancelable: true,
       }),
-      new Event("input", { bubbles: true }),
+      new InputEvent("input", {
+        inputType: "insertText",
+        data: text,
+        bubbles: true,
+      }),
       new Event("change", { bubbles: true }),
     ];
 

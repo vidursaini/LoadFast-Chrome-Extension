@@ -13,7 +13,7 @@ import { ClipboardData } from "../../worker/clipboard/manager";
 
 export abstract class BaseHandler {
   protected config: SiteConfig;
-  protected selectors: Record<string, string>;
+  protected selectors: string[];
   protected capabilities: EditorCapabilities;
   protected clipboardManager: ClipboardManager;
   protected clipboardFallback: ClipboardFallback;
