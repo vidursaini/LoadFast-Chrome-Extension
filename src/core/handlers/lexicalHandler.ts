@@ -30,7 +30,7 @@ export class LexicalHandler extends BaseHandler {
   };
 
   private constructor() {
-    const lexicalCapabilities: Partial<EditorCapabilities> = {
+    const lexicalCapabilities: EditorCapabilities = {
       supportsClipboard: true,
       supportsDirectInsertion: true,
       supportsKeyboardEvents: true,
@@ -198,20 +198,19 @@ export class LexicalHandler extends BaseHandler {
             // Wait a bit after deletion
             await new Promise((resolve) => setTimeout(resolve, 20));
 
-            // Insert the content character by character
-            for (const char of content) {
-              const inputEvent = new InputEvent("beforeinput", {
-                inputType: "insertText",
-                data: char,
-                bubbles: true,
-                cancelable: true,
-              });
-              element.dispatchEvent(inputEvent);
+            // Check if content looks like HTML
+            const contentStr = content as string;
+            const hasHTMLTags = /<[a-z][\s\S]*>/i.test(contentStr);
 
-              document.execCommand("insertText", false, char);
+            // Use insertText with appropriate format
+            const insertResult = await this.insertText(element, contentStr, {
+              format: hasHTMLTags ? "html" : "plainText",
+            });
 
-              // Small delay between characters
-              await new Promise((resolve) => setTimeout(resolve, 5));
+            if (!insertResult.success) {
+              throw new Error(
+                "Failed to insert text: " + insertResult.error?.message
+              );
             }
 
             console.log("[LoadFast] Text insertion completed");
@@ -323,5 +322,113 @@ export class LexicalHandler extends BaseHandler {
       }
       resolve();
     });
+  }
+
+  public async insertText(
+    element: HTMLElement,
+    text: string,
+    options?: { format?: string }
+  ): Promise<InsertionResult> {
+    try {
+      if (!element || !element.isContentEditable) {
+        throw new Error("Invalid editor element");
+      }
+
+      // Focus the editor first
+      element.focus();
+
+      if (options?.format === "html") {
+        // Convert HTML to plain text with line breaks
+        const tempDiv = document.createElement("div");
+        tempDiv.innerHTML = text;
+
+        // Process the content with proper line breaks
+        const processContent = (node: Node): string => {
+          if (node.nodeType === Node.TEXT_NODE) {
+            return node.textContent || "";
+          }
+
+          if (node.nodeType === Node.ELEMENT_NODE) {
+            const el = node as HTMLElement;
+            const tag = el.tagName.toLowerCase();
+
+            // Handle different tags
+            if (tag === "p") {
+              const content = Array.from(el.childNodes)
+                .map((child) => processContent(child))
+                .join("");
+              return "\n" + content + "\n";
+            } else if (tag === "br") {
+              return "\n";
+            } else if (tag === "div") {
+              const content = Array.from(el.childNodes)
+                .map((child) => processContent(child))
+                .join("");
+              return content + "\n";
+            }
+
+            // For other tags, just get their text content
+            return Array.from(el.childNodes)
+              .map((child) => processContent(child))
+              .join("");
+          }
+
+          return "";
+        };
+
+        // Process the content
+        let processedText = Array.from(tempDiv.childNodes)
+          .map((node) => processContent(node))
+          .join("")
+          .replace(/\n\n+/g, "\n\n") // Replace multiple newlines with double newline
+          .trim();
+
+        // Insert the processed text using keyboard events
+        for (const char of processedText) {
+          if (char === "\n") {
+            // Simulate Enter key press for line breaks
+            const enterEvent = new KeyboardEvent("keydown", {
+              key: "Enter",
+              code: "Enter",
+              keyCode: 13,
+              which: 13,
+              bubbles: true,
+              cancelable: true,
+            });
+            element.dispatchEvent(enterEvent);
+            await new Promise((resolve) => setTimeout(resolve, 10));
+          } else {
+            // Insert regular characters
+            const inputEvent = new InputEvent("beforeinput", {
+              inputType: "insertText",
+              data: char,
+              bubbles: true,
+              cancelable: true,
+            });
+            element.dispatchEvent(inputEvent);
+            document.execCommand("insertText", false, char);
+            await new Promise((resolve) => setTimeout(resolve, 5));
+          }
+        }
+      } else {
+        // Plain text insertion
+        document.execCommand("insertText", false, text);
+      }
+
+      // Dispatch a final update event
+      element.dispatchEvent(new Event("input", { bubbles: true }));
+
+      return {
+        success: true,
+        method: options?.format === "html" ? "html" : "contenteditable",
+      };
+    } catch (error) {
+      console.error("[LoadFast] Error inserting text:", error);
+      return {
+        success: false,
+        method: "contenteditable",
+        error: error instanceof Error ? error : new Error("Unknown error"),
+      };
+    }
   }
 }
