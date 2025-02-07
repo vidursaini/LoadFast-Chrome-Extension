@@ -280,33 +280,30 @@ export class RedditHandler extends BaseHandler {
         elementType: element.tagName,
         text,
         buffer: this.triggerBuffer,
+        isHTML: /<[a-z][\s\S]*>/i.test(text),
       });
 
-      // Get the Lexical editor
+      const savedBuffer = this.triggerBuffer;
+      const isHTML = /<[a-z][\s\S]*>/i.test(text);
+
+      // Get the Lexical editor for rich text handling
       const lexicalEditor = await this.findLexicalEditor(element);
 
       if (lexicalEditor) {
         return new Promise((resolve) => {
-          const oldBuffer = this.triggerBuffer;
-
           lexicalEditor.update(() => {
             try {
-              // Get root and selection
-              const root = lexicalEditor.getRootElement();
+              // Get selection
               const selection = lexicalEditor.getSelection();
 
               if (!selection) {
                 console.warn("[LoadFast] No selection in Lexical editor");
-                this.triggerBuffer = oldBuffer;
+                this.triggerBuffer = savedBuffer;
                 resolve({ success: false, method: "reddit-lexical" });
                 return;
               }
 
-              // Create DOM parser for HTML content
-              const parser = new DOMParser();
-              const doc = parser.parseFromString(text, "text/html");
-
-              // Delete trigger text
+              // Delete trigger text if it exists
               if (this.triggerBuffer) {
                 const triggerLength = this.triggerBuffer.length;
                 selection.anchor.offset = Math.max(
@@ -317,24 +314,80 @@ export class RedditHandler extends BaseHandler {
                 selection.insertText("");
               }
 
-              // Insert the parsed HTML content
-              doc.body.childNodes.forEach((node) => {
-                if (node.nodeType === Node.ELEMENT_NODE) {
-                  const el = node as Element;
-                  if (el.tagName === "P") {
-                    const textNode = lexicalEditor.createTextNode(
-                      el.textContent || ""
-                    );
+              if (isHTML) {
+                // Handle HTML content
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(text, "text/html");
+
+                // First, convert HTML to lines of text
+                const lines: string[] = [];
+                const processNodeToLines = (node: Node) => {
+                  if (node.nodeType === Node.ELEMENT_NODE) {
+                    const el = node as Element;
+
+                    if (el.tagName.toLowerCase() === "p") {
+                      // Add paragraph text as a new line
+                      if (el.textContent) {
+                        lines.push(el.textContent.trim());
+                      }
+                    } else if (el.tagName.toLowerCase() === "br") {
+                      // Add empty line for explicit line breaks
+                      lines.push("");
+                    } else {
+                      // Process other elements' children
+                      el.childNodes.forEach((child) =>
+                        processNodeToLines(child)
+                      );
+                    }
+                  } else if (
+                    node.nodeType === Node.TEXT_NODE &&
+                    node.textContent?.trim()
+                  ) {
+                    // Add non-empty text nodes as lines
+                    lines.push(node.textContent.trim());
+                  }
+                };
+
+                // Process all nodes to get lines
+                doc.body.childNodes.forEach((node) => processNodeToLines(node));
+
+                // Insert each line with proper spacing
+                lines.forEach((line, index) => {
+                  if (line) {
+                    const textNode = lexicalEditor.createTextNode(line);
                     selection.insertNodes([textNode]);
                   }
-                }
-              });
+
+                  // Add double line break after each line except the last
+                  if (index < lines.length - 1) {
+                    const lineBreak1 = lexicalEditor.createLineBreakNode();
+                    const lineBreak2 = lexicalEditor.createLineBreakNode();
+                    selection.insertNodes([lineBreak1, lineBreak2]);
+                  }
+                });
+              } else {
+                // Handle plain text, preserving any \n as double line breaks
+                const lines = text.split("\n");
+                lines.forEach((line, index) => {
+                  if (line) {
+                    const textNode = lexicalEditor.createTextNode(line);
+                    selection.insertNodes([textNode]);
+                  }
+
+                  // Add double line break after each line except the last
+                  if (index < lines.length - 1) {
+                    const lineBreak1 = lexicalEditor.createLineBreakNode();
+                    const lineBreak2 = lexicalEditor.createLineBreakNode();
+                    selection.insertNodes([lineBreak1, lineBreak2]);
+                  }
+                });
+              }
 
               this.triggerBuffer = "";
               resolve({ success: true, method: "reddit-lexical" });
             } catch (error) {
               console.error("[LoadFast] Lexical insertion error:", error);
-              this.triggerBuffer = oldBuffer;
+              this.triggerBuffer = savedBuffer;
               resolve({
                 success: false,
                 method: "reddit-lexical",
@@ -345,8 +398,10 @@ export class RedditHandler extends BaseHandler {
         });
       }
 
-      // Fallback to direct insertion
-      return this.tryDirectInsertion(element, text);
+      // If no Lexical editor, try direct insertion
+      return isHTML
+        ? this.tryRichTextInsertion(element, text)
+        : this.tryDirectInsertion(element, text);
     } catch (error) {
       console.error("[LoadFast] Insertion failed:", error);
       return { success: false, method: "reddit", error: error as Error };
@@ -392,7 +447,8 @@ export class RedditHandler extends BaseHandler {
     element: HTMLElement,
     text: string
   ): Promise<void> {
-    const eventDelay = this.config.eventDelay || 10; // Use config delay or fallback
+    const DEFAULT_EVENT_DELAY = 10;
+    const eventDelay = DEFAULT_EVENT_DELAY;
 
     console.log("[LoadFast] Dispatching enhanced events");
 
@@ -480,7 +536,7 @@ export class RedditHandler extends BaseHandler {
         textToInsert: text,
       });
 
-      const oldBuffer = this.triggerBuffer;
+      const savedBuffer = this.triggerBuffer;
 
       // Get selection
       const selection = window.getSelection();
@@ -544,7 +600,7 @@ export class RedditHandler extends BaseHandler {
       return { success: true, method: "reddit-direct-execCommand" };
     } catch (error) {
       console.error("[LoadFast] Direct insertion failed:", error);
-      this.triggerBuffer = oldBuffer;
+      this.triggerBuffer = savedBuffer;
       return { success: false, method: "reddit-direct", error: error as Error };
     }
   }
@@ -869,6 +925,126 @@ export class RedditHandler extends BaseHandler {
       console.log(`[LoadFast] [Check ${checkId}] Check completed`, {
         finalBuffer: this.triggerBuffer,
       });
+    }
+  }
+
+  private async tryRichTextInsertion(
+    element: HTMLElement,
+    html: string
+  ): Promise<InsertionResult> {
+    try {
+      console.log("[LoadFast] Starting tryRichTextInsertion", {
+        hasBuffer: !!this.triggerBuffer,
+        bufferContent: this.triggerBuffer,
+        htmlContent: html,
+        elementType: element.tagName,
+        elementClasses: element.className,
+      });
+
+      const savedBuffer = this.triggerBuffer;
+
+      // Get selection
+      const selection = window.getSelection();
+      if (!selection) {
+        console.error("[LoadFast] No selection found");
+        throw new Error("No valid selection");
+      }
+
+      // Get the current cursor position
+      const range = selection.getRangeAt(0);
+      if (!range) {
+        console.error("[LoadFast] No range found");
+        throw new Error("No valid range");
+      }
+
+      // Delete trigger text if it exists
+      if (this.triggerBuffer) {
+        const textNode = range.startContainer;
+        const endPos = range.startOffset;
+        const startPos = endPos - this.triggerBuffer.length;
+
+        // Set the selection to cover exactly the trigger text
+        selection.setBaseAndExtent(textNode, startPos, textNode, endPos);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        document.execCommand("delete", false);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        selection.collapseToEnd();
+      }
+
+      // Create temporary container and parse HTML
+      const tempDiv = document.createElement("div");
+      tempDiv.innerHTML = html;
+
+      // Convert HTML to text with proper line breaks
+      const convertHtmlToText = (node: Node): string[] => {
+        if (node.nodeType === Node.TEXT_NODE) {
+          // Return text content as a single line
+          return [node.textContent?.trim() || ""];
+        }
+
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          const el = node as Element;
+          const tagName = el.tagName.toLowerCase();
+
+          // Collect text from all child nodes
+          const childLines: string[] = [];
+          el.childNodes.forEach((child) => {
+            childLines.push(...convertHtmlToText(child));
+          });
+
+          // Handle specific tags
+          if (tagName === "p") {
+            // Return paragraph content as a single line
+            return [childLines.join(" ")];
+          } else if (tagName === "br") {
+            // Return empty line for br tags
+            return [""];
+          } else if (tagName === "div") {
+            // Return div content as a single line
+            return [childLines.join(" ")];
+          }
+
+          // For other elements, return their content as is
+          return childLines;
+        }
+
+        return [];
+      };
+
+      // Get all lines of text
+      const lines = convertHtmlToText(tempDiv)
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0);
+
+      console.log("[LoadFast] Extracted lines:", {
+        lines,
+        count: lines.length,
+      });
+
+      // Insert each line with proper spacing
+      for (let i = 0; i < lines.length; i++) {
+        // Insert the line
+        document.execCommand("insertText", false, lines[i]);
+
+        // Add line breaks between paragraphs
+        if (i < lines.length - 1) {
+          // Press Enter twice for paragraph break
+          document.execCommand("insertParagraph", false);
+          document.execCommand("insertParagraph", false);
+        }
+      }
+
+      this.triggerBuffer = "";
+      console.log("[LoadFast] Rich text insertion complete");
+      return { success: true, method: "reddit-rich-text" };
+    } catch (error) {
+      console.error("[LoadFast] Rich text insertion failed:", error);
+      this.triggerBuffer = savedBuffer;
+      return {
+        success: false,
+        method: "reddit-rich-text",
+        error: error as Error,
+      };
     }
   }
 }
