@@ -320,11 +320,12 @@ export class UniversalHandler extends BaseHandler {
           const hostname = window.location.hostname;
           const isClaudeEditor = hostname.includes("claude.ai");
           const isChatGPTEditor = hostname.includes("chat.openai.com");
+          const isGeminiEditor = hostname.includes("gemini");
 
           // Clear existing content
           range.deleteContents();
 
-          if (isClaudeEditor || isChatGPTEditor) {
+          if (isClaudeEditor || isChatGPTEditor || isGeminiEditor) {
             // Split text into paragraphs, preserving original structure
             const paragraphs = text
               .split(/<\/p>\s*<p[^>]*>/)
@@ -332,40 +333,57 @@ export class UniversalHandler extends BaseHandler {
               .map((p) => p.replace(/<[^>]*>/g, ""))
               .filter((p) => p.trim());
 
-            console.log("[LoadFast] Processing paragraphs:", paragraphs);
+            console.log(
+              "[LoadFast] Processing paragraphs for AI editor:",
+              paragraphs
+            );
 
             // Insert paragraphs with proper spacing
             paragraphs.forEach((paragraph, index) => {
-              // Create text node for paragraph content
-              const textNode = document.createTextNode(paragraph);
-              range.insertNode(textNode);
-              range.collapse(false);
-
-              // Add appropriate spacing between paragraphs
-              if (index < paragraphs.length - 1) {
-                const br1 = document.createElement("br");
-                const br2 = document.createElement("br");
-                range.insertNode(br1);
-                range.insertNode(br2);
+              if (paragraph.trim()) {
+                const textNode = document.createTextNode(paragraph);
+                range.insertNode(textNode);
                 range.collapse(false);
+
+                // Add line breaks between paragraphs
+                if (index < paragraphs.length - 1) {
+                  const br = document.createElement("br");
+                  range.insertNode(br);
+                  if (!isGeminiEditor) {
+                    // Gemini needs only single line breaks
+                    const br2 = document.createElement("br");
+                    range.insertNode(br2);
+                  }
+                  range.collapse(false);
+                }
               }
             });
           } else {
-            // Keep existing Gemini implementation
+            // Improved HTML insertion for general case
             const processedText = text
               .replace(/<p>/gi, "<div>")
               .replace(/<\/p>/gi, "</div>")
               .replace(/(<\/div>)\s*(<div>)/g, "</div><div>")
               .replace(/(<div>)\s*(<\/div>)/g, "<div><br></div>");
 
+            const sanitizedHtml = processedText
+              .replace(/\n/g, "") // Remove newlines that might interfere
+              .trim();
+
+            // Create temporary container and insert HTML
             const tempDiv = document.createElement("div");
-            tempDiv.innerHTML = processedText;
+            tempDiv.innerHTML = sanitizedHtml;
 
+            // Insert each node while preserving HTML structure
             const fragment = document.createDocumentFragment();
-            Array.from(tempDiv.childNodes).forEach((node) => {
-              fragment.appendChild(node.cloneNode(true));
-            });
+            while (tempDiv.firstChild) {
+              fragment.appendChild(tempDiv.firstChild);
+            }
 
+            // Clear any existing content in the range
+            range.deleteContents();
+
+            // Insert the fragment with HTML structure
             range.insertNode(fragment);
           }
 

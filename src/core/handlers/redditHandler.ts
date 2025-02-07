@@ -53,7 +53,9 @@ export class RedditHandler extends BaseHandler {
   private isCheckingTriggers: boolean = false;
 
   public override get isInitialized(): boolean {
-    return this._isInitialized;
+    return (
+      this._isInitialized && window.location.hostname.includes("reddit.com")
+    );
   }
 
   public override set isInitialized(value: boolean) {
@@ -88,7 +90,7 @@ export class RedditHandler extends BaseHandler {
   }
 
   constructor() {
-    const redditCapabilities: Partial<EditorCapabilities> = {
+    const redditCapabilities: EditorCapabilities = {
       supportsClipboard: true,
       supportsDirectInsertion: true,
       supportsKeyboardEvents: true,
@@ -100,7 +102,7 @@ export class RedditHandler extends BaseHandler {
       hasCustomPaste: true,
     };
 
-    super(redditCapabilities);
+    super(redditCapabilities as EditorCapabilities);
 
     // Initialize config after super() call
     this.config = getSiteConfig(window.location.hostname);
@@ -115,9 +117,18 @@ export class RedditHandler extends BaseHandler {
       return;
     }
 
-    // Prevent UniversalHandler from initializing on Reddit
+    // Set data-handler attribute only if we're on Reddit
     if (window.location.hostname.includes("reddit.com")) {
+      // Remove any existing handler attribute first
+      const existingHandler =
+        document.documentElement.getAttribute("data-handler");
+      if (existingHandler && existingHandler !== "reddit") {
+        console.log("[LoadFast] Removing existing handler:", existingHandler);
+        document.documentElement.removeAttribute("data-handler");
+      }
+      // Set Reddit handler
       document.documentElement.setAttribute("data-handler", "reddit");
+      console.log("[LoadFast] Set handler to reddit");
     }
 
     // Set instance and initialize
@@ -151,6 +162,8 @@ export class RedditHandler extends BaseHandler {
       console.error("[LoadFast] Error initializing RedditHandler:", error);
       this._isInitialized = false;
       RedditHandler.instance = null;
+      // Remove data-handler attribute if initialization fails
+      document.documentElement.removeAttribute("data-handler");
       throw error;
     }
   }
@@ -1046,5 +1059,27 @@ export class RedditHandler extends BaseHandler {
         error: error as Error,
       };
     }
+  }
+
+  public cleanup(): void {
+    if (this.observer) {
+      this.observer.disconnect();
+      this.observer = null;
+    }
+
+    // Remove event listeners
+    document.removeEventListener("keydown", this.boundHandleKeydown, true);
+    document.removeEventListener("input", this.boundHandleInput, true);
+
+    // Remove data-handler attribute
+    if (document.documentElement.getAttribute("data-handler") === "reddit") {
+      document.documentElement.removeAttribute("data-handler");
+    }
+
+    this.buffer = "";
+    this.isProcessing = false;
+    this._isInitialized = false;
+    RedditHandler.instance = null;
+    super.cleanup();
   }
 }
