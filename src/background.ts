@@ -48,6 +48,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     });
     return true; // Keep message channel open for async response
   }
+
+  if (message.type === "STORE_AUTH_TOKEN") {
+    chrome.storage.sync.set({ authToken: message.token }, () => {
+      if (chrome.runtime.lastError) {
+        console.error("Error storing auth token:", chrome.runtime.lastError);
+        sendResponse({ success: false, error: chrome.runtime.lastError });
+      } else {
+        console.log("Auth token stored successfully");
+        sendResponse({ success: true });
+      }
+    });
+    return true;
+  }
 });
 
 // Handle text insertion messages

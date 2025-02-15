@@ -55,6 +55,8 @@ import DOMPurify from "dompurify";
 import { v4 as uuidv4 } from "uuid";
 import { stripHtmlTags } from "./lib/utils";
 import { sanitizeHtml } from "./utils/htmlUtils";
+import { getAuthState, verifyAuthToken } from "./lib/auth";
+import { config } from "./config";
 
 interface Snippet {
   id: string;
@@ -103,11 +105,20 @@ const isDuplicateTrigger = (
   );
 };
 
+// Get the base URL based on environment
+const getBaseUrl = () => {
+  if (process.env.NODE_ENV === "development") {
+    return "http://localhost:3000";
+  }
+  return "https://your-domain.com";
+};
+
 export default function TextExpander() {
   const [snippets, setSnippets] = useState<Snippet[]>([]);
   const [filter, setFilter] = useState("all");
   const [selectedSnippet, setSelectedSnippet] = useState<Snippet | null>(null);
   const [isAddingSnippet, setIsAddingSnippet] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [newSnippet, setNewSnippet] = useState({
     trigger: "",
     content: "",
@@ -129,6 +140,7 @@ export default function TextExpander() {
 
   useEffect(() => {
     loadSnippets();
+    checkAuthState();
   }, []);
 
   useEffect(() => {
@@ -193,6 +205,23 @@ export default function TextExpander() {
       remainingSnippets: 512 - snippetCount,
       remainingSpace: `${((100 * 1024 - totalSize) / 1024).toFixed(2)}KB`,
     });
+  };
+
+  const checkAuthState = async () => {
+    const { isAuthenticated } = await getAuthState();
+    setIsAuthenticated(isAuthenticated);
+  };
+
+  const handleAddClick = async () => {
+    const isValid = await verifyAuthToken();
+    if (!isValid) {
+      // Redirect to web app for subscription using config
+      chrome.tabs.create({
+        url: `${config.baseUrl}/#pricing`,
+      });
+      return;
+    }
+    setIsAddingSnippet(true);
   };
 
   const handleAddSnippet = async () => {
@@ -407,12 +436,25 @@ export default function TextExpander() {
             className="w-full pl-9 pr-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </div>
-        <button
-          className="p-2 border bg-blue-500 text-white hover:bg-blue-500/90 rounded-lg"
-          onClick={() => setIsAddingSnippet(true)}
-        >
-          <Plus className="h-5 w-5" />
-        </button>
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="default"
+                size="icon"
+                className="ml-2"
+                onClick={handleAddClick}
+              >
+                <Plus className="h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {isAuthenticated
+                ? "Add new snippet"
+                : "Subscribe to add snippets"}
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
         <button className="p-2 border hover:bg-gray-100 rounded-lg">
           <Settings className="h-5 w-5" />
         </button>
