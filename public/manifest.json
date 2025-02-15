@@ -32,5 +32,8 @@
       "run_at": "document_idle",
       "all_frames": true
     }
-  ]
+  ],
+  "externally_connectable": {
+    "matches": ["http://localhost:3000/*", "https://loadfast.store/*"]
+  }
 }

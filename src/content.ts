@@ -3,6 +3,7 @@ import { TextBuffer } from "./content/textBuffer";
 import { HandlerManager } from "./core/handlers/handlerManager";
 import { BaseHandler } from "./core/handlers/baseHandler";
 import { RichTextFormatter } from "./core/formatting/types/RichTextFormatter";
+import { config } from "./config";
 import {
   FormatOptions,
   FormatType,
@@ -14,6 +15,71 @@ const INITIALIZATION_KEY = "loadfast_initialized_" + window.location.href;
 let currentHandler: BaseHandler | null = null;
 let reinjectTimer: number | null = null;
 let inputStream: string[] = [];
+
+// Add this after imports
+function isSuccessPage() {
+  return (
+    window.location.pathname.includes("/success") ||
+    window.location.pathname.includes("/thank-you") ||
+    window.location.search.includes("success=true")
+  );
+}
+
+// Initialize message listener immediately
+console.log("[LoadFast] Content script starting...");
+console.log("[LoadFast] Allowed origins:", config.allowedOrigins);
+console.log("[LoadFast] Debug mode:", config.debug);
+console.log("[LoadFast] Current page is success page:", isSuccessPage());
+
+// Set up message listener before anything else
+window.addEventListener("message", (event) => {
+  if (config.debug) {
+    console.log("[LoadFast Debug] Received event:", {
+      origin: event.origin,
+      data: event.data,
+      location: window.location.href,
+      allowedOrigins: config.allowedOrigins,
+      isAllowedOrigin: config.allowedOrigins.includes(event.origin),
+    });
+  }
+
+  // Only accept messages from allowed origins
+  if (!config.allowedOrigins.includes(event.origin)) {
+    console.log(
+      "[LoadFast] Ignoring message from unauthorized origin:",
+      event.origin,
+      "Allowed origins:",
+      config.allowedOrigins
+    );
+    return;
+  }
+
+  console.log("[LoadFast] Received message from website:", event.data);
+
+  if (event.data.type === "EXTENSION_AUTH") {
+    console.log(
+      "[LoadFast] Received auth token. Token length:",
+      event.data.token?.length
+    );
+    chrome.runtime.sendMessage(
+      {
+        type: "STORE_AUTH_TOKEN",
+        token: event.data.token,
+      },
+      (response) => {
+        console.log("[LoadFast] Token storage response:", response);
+        if (response?.success) {
+          console.log("[LoadFast] Token stored successfully, reloading popup");
+          chrome.runtime.sendMessage({ type: "RELOAD_POPUP" });
+        } else {
+          console.error("[LoadFast] Failed to store token:", response?.error);
+        }
+      }
+    );
+  }
+});
+
+console.log("[LoadFast] Message listener initialized");
 
 // Function to cleanup existing handler and stream
 function cleanupExistingHandler() {
@@ -117,15 +183,14 @@ function resetStreamTimer() {
 
 // Main initialization function
 async function initializeContentScript() {
-  // Check if already initialized for this page
   if (isInitialized) {
     console.log("[LoadFast] Content script already initialized for this page");
     return;
   }
 
   try {
-    // Set initialization flag
     isInitialized = true;
+    console.log("[LoadFast] Content script loaded and listening for messages");
 
     // Store initialization state
     sessionStorage.setItem(INITIALIZATION_KEY, "true");
@@ -137,11 +202,15 @@ async function initializeContentScript() {
 
     if (!response?.success) {
       console.error("[LoadFast] Failed to initialize content script");
+      isInitialized = false;
       return;
     }
 
-    // Initialize your handlers here
-    console.log("[LoadFast] Content script initialized successfully");
+    // Initialize handlers and setup observers
+    setupDynamicContentObserver();
+    setupInputListeners();
+
+    console.log("[LoadFast] Content script initialization complete");
   } catch (error) {
     console.error(
       "[LoadFast] Error during content script initialization:",
@@ -152,13 +221,11 @@ async function initializeContentScript() {
   }
 }
 
-// Check for existing initialization
-if (sessionStorage.getItem(INITIALIZATION_KEY)) {
-  console.log(
-    "[LoadFast] Content script already initialized for this page, skipping"
-  );
-} else {
+// Only initialize if not already initialized
+if (!sessionStorage.getItem(INITIALIZATION_KEY)) {
   initializeContentScript();
+} else {
+  console.log("[LoadFast] Content script already initialized for this page");
 }
 
 // Add cleanup on page unload
