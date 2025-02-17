@@ -3,7 +3,6 @@ import {
   InsertOptions,
   InsertionResult,
 } from "../formatting/types/FormattingTypes";
-import { BaseHandler } from "./baseHandler";
 import { EditorCapabilities } from "../detection/capabilities";
 
 export class GoogleDocsHandler extends BaseHandler {
@@ -13,7 +12,7 @@ export class GoogleDocsHandler extends BaseHandler {
   private isProcessing: boolean = false;
   private boundHandleKeydown: (event: KeyboardEvent) => void;
   private boundHandleInput: (event: Event) => void;
-  private isInitialized: boolean = false;
+  protected isInitialized: boolean = false;
   private activeFrame: HTMLIFrameElement | null = null;
   private static isInitializedForFrame = new WeakMap<
     HTMLIFrameElement,
@@ -282,16 +281,16 @@ export class GoogleDocsHandler extends BaseHandler {
     try {
       this.isProcessing = true;
       const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || {};
+      const snippets = result.snippets || [];
 
       console.log("[LoadFast] Checking triggers:", {
         buffer: this.buffer,
         snippets,
       });
 
-      for (const [trigger, content] of Object.entries(snippets)) {
-        if (this.buffer.endsWith(trigger)) {
-          console.log("[LoadFast] Trigger matched:", trigger);
+      for (const snippet of snippets) {
+        if (this.buffer.endsWith(snippet.trigger)) {
+          console.log("[LoadFast] Trigger matched:", snippet.trigger);
 
           const editor = this.getActiveEditor();
           if (!editor) {
@@ -302,10 +301,10 @@ export class GoogleDocsHandler extends BaseHandler {
           await this.ensureEditorReady(editor);
 
           // First, explicitly delete the trigger text
-          console.log("[LoadFast] Deleting trigger text:", trigger);
+          console.log("[LoadFast] Deleting trigger text:", snippet.trigger);
 
           // Simulate Backspace key presses for each character in the trigger
-          for (let i = 0; i < trigger.length; i++) {
+          for (let i = 0; i < snippet.trigger.length; i++) {
             // Dispatch keydown event
             editor.dispatchEvent(
               new KeyboardEvent("keydown", {
@@ -341,9 +340,11 @@ export class GoogleDocsHandler extends BaseHandler {
             await new Promise((resolve) => setTimeout(resolve, 5));
           }
 
+          // Wait a bit after deletion
+          await new Promise((resolve) => setTimeout(resolve, 20));
+
           // Check if content contains HTML tags
-          const contentStr = content as string;
-          const hasHTMLTags = /<[a-z][\s\S]*>/i.test(contentStr);
+          const hasHTMLTags = /<[a-z][\s\S]*>/i.test(snippet.content);
           const options: InsertOptions = {
             format: hasHTMLTags ? "html" : "plainText",
           };
@@ -351,20 +352,23 @@ export class GoogleDocsHandler extends BaseHandler {
           console.log("[LoadFast] Content analysis:", {
             hasHTMLTags,
             format: options.format,
-            content: contentStr,
+            content: snippet.content,
           });
 
           // Then proceed with insertion using proper format
           let success = await this.tryClipboardPaste(
             editor,
-            contentStr,
+            snippet.content,
             options
           );
           if (!success) {
-            success = await this.tryInputEvent(editor, contentStr);
+            success = await this.tryInputEvent(editor, snippet.content);
           }
           if (!success) {
-            success = await this.tryCharacterSimulation(editor, contentStr);
+            success = await this.tryCharacterSimulation(
+              editor,
+              snippet.content
+            );
           }
 
           if (success) {

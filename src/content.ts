@@ -9,6 +9,16 @@ import {
   FormatType,
 } from "./core/formatting/types/FormattingTypes";
 
+// Add this interface at the top of the file
+interface Snippet {
+  id: string;
+  trigger: string;
+  content: string;
+  category: string;
+  type: "text" | "code" | "template" | "message";
+  isFavorite: boolean;
+}
+
 // Track initialization and stream state
 let isInitialized = false;
 const INITIALIZATION_KEY = "loadfast_initialized_" + window.location.href;
@@ -593,3 +603,27 @@ export class ContentScript {
 
 // Create single instance
 const contentScript = new ContentScript();
+
+// Add a function to get snippets that ensures array format
+async function getSnippets(): Promise<Snippet[]> {
+  try {
+    return new Promise((resolve) => {
+      chrome.runtime.sendMessage({ type: "GET_SNIPPETS" }, (response) => {
+        if (chrome.runtime.lastError) {
+          console.error(
+            "[LoadFast] Error getting snippets:",
+            chrome.runtime.lastError
+          );
+          resolve([]);
+        } else {
+          const snippets = response.snippets || [];
+          console.log("[LoadFast] Retrieved snippets:", snippets);
+          resolve(snippets);
+        }
+      });
+    });
+  } catch (error) {
+    console.error("[LoadFast] Error getting snippets:", error);
+    return [];
+  }
+}

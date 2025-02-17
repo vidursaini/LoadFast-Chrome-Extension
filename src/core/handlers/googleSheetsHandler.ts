@@ -146,7 +146,63 @@ export class GoogleSheetsHandler extends BaseHandler {
   }
 
   private async checkTriggers(): Promise<void> {
-    // Similar to GoogleDocsHandler checkTriggers implementation
+    if (this.isProcessing) {
+      console.log("[LoadFast] Already checking triggers, skipping");
+      return;
+    }
+
+    try {
+      this.isProcessing = true;
+      console.log("[LoadFast] Checking triggers with buffer:", this.buffer);
+
+      const result = await chrome.storage.sync.get(["snippets"]);
+      const snippets = result.snippets || [];
+
+      console.log("[LoadFast] Retrieved snippets:", snippets);
+
+      for (const snippet of snippets) {
+        if (this.buffer.endsWith(snippet.trigger)) {
+          console.log("[LoadFast] Trigger matched:", {
+            trigger: snippet.trigger,
+            content: snippet.content,
+          });
+
+          const activeCell = document.activeElement as HTMLElement;
+          if (!activeCell || !this.isValidEditor(activeCell)) {
+            console.log("[LoadFast] No valid active cell found");
+            continue;
+          }
+
+          // Delete trigger text
+          const deleteSuccess = await this.deleteTriggerWord(
+            activeCell,
+            snippet.trigger
+          );
+          console.log("[LoadFast] Trigger deletion result:", deleteSuccess);
+
+          if (deleteSuccess) {
+            const hasHTMLTags = /<[a-z][\s\S]*>/i.test(snippet.content);
+
+            const insertResult = await this.insertText(
+              activeCell,
+              snippet.content,
+              {
+                format: hasHTMLTags ? "html" : "plainText",
+              }
+            );
+
+            console.log("[LoadFast] Insertion result:", insertResult);
+          }
+
+          this.buffer = "";
+          break;
+        }
+      }
+    } catch (error) {
+      console.error("[LoadFast] Error in checkTriggers:", error);
+    } finally {
+      this.isProcessing = false;
+    }
   }
 }
 

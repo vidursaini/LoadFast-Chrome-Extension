@@ -57,6 +57,7 @@ import { stripHtmlTags } from "./lib/utils";
 import { sanitizeHtml } from "./utils/htmlUtils";
 import { getAuthState, verifyAuthToken, clearAuthState } from "./lib/auth";
 import { config } from "./config";
+import { snippetService } from "./lib/snippetService";
 
 interface Snippet {
   id: string;
@@ -278,22 +279,21 @@ export default function TextExpander() {
 
   const loadSnippets = async () => {
     try {
+      // First try to get snippets from chrome.storage.sync
       const result = await chrome.storage.sync.get(["snippets"]);
-      const snippetsObj = result.snippets || {};
+      const localSnippets = result.snippets || [];
+      setSnippets(localSnippets);
 
-      // Convert object format to array format for UI
-      const snippetsArray = Object.entries(snippetsObj).map(
-        ([trigger, content]) => ({
-          id: crypto.randomUUID(),
-          trigger,
-          content,
-          category: "templates", // Default category
-          type: "text",
-          isFavorite: false,
-        })
-      );
-
-      setSnippets(snippetsArray as SnippetType[]);
+      // Then try to sync with backend if authenticated
+      const authState = await getAuthState();
+      if (authState.token) {
+        await snippetService.syncSnippets();
+        // Reload snippets from storage after sync
+        const { snippets: updatedSnippets } = await chrome.storage.sync.get(
+          "snippets"
+        );
+        setSnippets(updatedSnippets || []);
+      }
     } catch (error) {
       console.error("Error loading snippets:", error);
     }
@@ -384,7 +384,6 @@ export default function TextExpander() {
 
   const handleAddSnippet = async () => {
     try {
-      // Check for duplicate trigger
       if (isDuplicateTrigger(newSnippet.trigger, snippets)) {
         setTriggerError(
           "This trigger word already exists. Please use a different trigger."
@@ -392,31 +391,18 @@ export default function TextExpander() {
         return;
       }
 
-      const result = await chrome.storage.sync.get(["snippets"]);
-      const currentSnippets = result.snippets || {};
+      // Create snippet in backend and sync with extension storage
+      const createdSnippet = await snippetService.createSnippet({
+        trigger: newSnippet.trigger,
+        content: DOMPurify.sanitize(newSnippet.content),
+        category: newSnippet.category,
+        type: newSnippet.type,
+        isFavorite: newSnippet.isFavorite,
+      });
 
-      // Make sure content is properly sanitized before saving
-      const sanitizedContent = DOMPurify.sanitize(newSnippet.content);
-
-      // Add new snippet to storage format
-      const updatedSnippets = {
-        ...currentSnippets,
-        [newSnippet.trigger]: sanitizedContent,
-      };
-
-      await chrome.storage.sync.set({ snippets: updatedSnippets });
-
-      // Update local state with array format
-      setSnippets((prev) => [
-        ...prev,
-        {
-          id: crypto.randomUUID(),
-          ...newSnippet,
-        },
-      ]);
-
+      setSnippets((prev) => [...prev, createdSnippet]);
       setIsAddingSnippet(false);
-      setTriggerError(""); // Clear any error
+      setTriggerError("");
       setNewSnippet({
         trigger: "",
         content: "",
@@ -430,13 +416,20 @@ export default function TextExpander() {
   };
 
   const handleToggleFavorite = async (snippetId: string) => {
-    const updatedSnippets = snippets.map((s) =>
-      s.id === snippetId ? { ...s, isFavorite: !s.isFavorite } : s
-    );
-
     try {
-      await chrome.storage.sync.set({ snippets: updatedSnippets });
-      setSnippets(updatedSnippets);
+      const snippet = snippets.find((s) => s.id === snippetId);
+      if (!snippet) return;
+
+      const updatedSnippet = {
+        ...snippet,
+        isFavorite: !snippet.isFavorite,
+      };
+
+      await snippetService.updateSnippet(updatedSnippet);
+
+      setSnippets((prev) =>
+        prev.map((s) => (s.id === snippetId ? updatedSnippet : s))
+      );
     } catch (error) {
       console.error("Error updating favorite:", error);
     }
@@ -475,7 +468,6 @@ export default function TextExpander() {
     try {
       if (!editingSnippet) return;
 
-      // Check for duplicate trigger
       if (
         isDuplicateTrigger(editingSnippet.trigger, snippets, editingSnippet.id)
       ) {
@@ -485,24 +477,15 @@ export default function TextExpander() {
         return;
       }
 
-      const result = await chrome.storage.sync.get(["snippets"]);
-      const currentSnippets = result.snippets || {};
+      // Update snippet in backend and sync with extension storage
+      const updatedSnippet = await snippetService.updateSnippet(editingSnippet);
 
-      // Update storage format
-      const updatedSnippets = {
-        ...currentSnippets,
-        [editingSnippet.trigger]: editingSnippet.content,
-      };
-
-      await chrome.storage.sync.set({ snippets: updatedSnippets });
-
-      // Update local state
       setSnippets((prev) =>
-        prev.map((s) => (s.id === editingSnippet.id ? editingSnippet : s))
+        prev.map((s) => (s.id === updatedSnippet.id ? updatedSnippet : s))
       );
 
       setIsEditingSnippet(false);
-      setTriggerError(""); // Clear any error
+      setTriggerError("");
       setEditingSnippet(null);
     } catch (error) {
       console.error("Error updating snippet:", error);
@@ -511,14 +494,19 @@ export default function TextExpander() {
 
   const handleDeleteSnippet = async () => {
     if (!editingSnippet) return;
-    const updatedSnippets = snippets.filter(
-      (snippet) => snippet.id !== editingSnippet.id
-    );
 
-    await chrome.storage.sync.set({ snippets: updatedSnippets });
-    setSnippets(updatedSnippets);
-    setIsEditingSnippet(false);
-    setEditingSnippet(null);
+    try {
+      await snippetService.deleteSnippet(editingSnippet.id);
+
+      setSnippets((prev) =>
+        prev.filter((snippet) => snippet.id !== editingSnippet.id)
+      );
+
+      setIsEditingSnippet(false);
+      setEditingSnippet(null);
+    } catch (error) {
+      console.error("Error deleting snippet:", error);
+    }
   };
 
   const checkSnippets = async () => {
@@ -916,18 +904,7 @@ export default function TextExpander() {
       </div>
 
       {/* Bottom Stats and Dashboard Button */}
-      <div className="px-4 py-2 border-t flex justify-between items-center">
-        <div className="flex items-center gap-4 text-xs text-gray-500">
-          <div className="flex items-center gap-1">
-            <div className="w-2 h-2 rounded-full bg-blue-500"></div>
-            {storageStats.totalSnippets}/512 snippets
-          </div>
-          <div className="flex items-center gap-1">
-            <div className="w-2 h-2 rounded-full bg-green-500"></div>
-            {storageStats.usedSpace} used / {storageStats.remainingSpace}{" "}
-            remaining
-          </div>
-        </div>
+      <div className="px-4 py-2 border-t flex justify-end items-center">
         <button className="bg-blue-500 text-white px-2 py-1 rounded text-xs hover:bg-blue-600 flex items-center gap-1">
           Dashboard
           <ExternalLink className="h-3 w-3" />

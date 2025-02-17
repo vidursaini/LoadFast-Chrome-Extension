@@ -173,15 +173,15 @@ export class LexicalHandler extends BaseHandler {
     try {
       this.isProcessing = true;
       const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || {};
+      const snippets = result.snippets || [];
 
-      for (const [trigger, content] of Object.entries(snippets)) {
-        if (this.triggerBuffer.endsWith(trigger)) {
-          console.log("[LoadFast] Trigger matched:", trigger);
+      for (const snippet of snippets) {
+        if (this.triggerBuffer.endsWith(snippet.trigger)) {
+          console.log("[LoadFast] Trigger matched:", snippet.trigger);
 
           try {
             // First, simulate backspace events to delete the trigger
-            for (let i = 0; i < trigger.length; i++) {
+            for (let i = 0; i < snippet.trigger.length; i++) {
               const backspaceEvent = new KeyboardEvent("keydown", {
                 key: "Backspace",
                 code: "Backspace",
@@ -199,13 +199,16 @@ export class LexicalHandler extends BaseHandler {
             await new Promise((resolve) => setTimeout(resolve, 20));
 
             // Check if content looks like HTML
-            const contentStr = content as string;
-            const hasHTMLTags = /<[a-z][\s\S]*>/i.test(contentStr);
+            const hasHTMLTags = /<[a-z][\s\S]*>/i.test(snippet.content);
 
             // Use insertText with appropriate format
-            const insertResult = await this.insertText(element, contentStr, {
-              format: hasHTMLTags ? "html" : "plainText",
-            });
+            const insertResult = await this.insertText(
+              element,
+              snippet.content,
+              {
+                format: hasHTMLTags ? "html" : "plainText",
+              }
+            );
 
             if (!insertResult.success) {
               throw new Error(

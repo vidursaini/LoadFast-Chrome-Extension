@@ -228,27 +228,33 @@ export class GmailHandler extends BaseHandler {
       console.log("[LoadFast] Checking triggers with buffer:", this.buffer);
 
       const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || {};
+      const snippets = result.snippets || [];
 
       console.log("[LoadFast] Retrieved snippets:", snippets);
 
-      for (const [trigger, content] of Object.entries(snippets)) {
-        if (this.buffer.endsWith(trigger)) {
+      for (const snippet of snippets) {
+        if (this.buffer.endsWith(snippet.trigger)) {
           console.log("[LoadFast] Trigger matched:", {
-            trigger,
-            content,
+            trigger: snippet.trigger,
+            content: snippet.content,
           });
 
-          const deleteSuccess = await this.deleteTriggerWord(element, trigger);
+          const deleteSuccess = await this.deleteTriggerWord(
+            element,
+            snippet.trigger
+          );
           console.log("[LoadFast] Trigger deletion result:", deleteSuccess);
 
           if (deleteSuccess) {
-            const contentStr = content as string;
-            const hasHTMLTags = /<[a-z][\s\S]*>/i.test(contentStr);
+            const hasHTMLTags = /<[a-z][\s\S]*>/i.test(snippet.content);
 
-            const insertResult = await this.insertText(element, contentStr, {
-              format: hasHTMLTags ? "html" : "plainText",
-            });
+            const insertResult = await this.insertText(
+              element,
+              snippet.content,
+              {
+                format: hasHTMLTags ? "html" : "plainText",
+              }
+            );
 
             console.log("[LoadFast] Insertion result:", insertResult);
           }

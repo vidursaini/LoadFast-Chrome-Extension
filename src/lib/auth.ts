@@ -95,7 +95,7 @@ export async function checkAuthStatus(): Promise<boolean> {
   }
 }
 
-export async function authenticateExtension(): Promise<void> {
+export async function authenticateExtension(): Promise<boolean> {
   try {
     console.log("[LoadFast] Authenticating extension...");
     const response = await fetch(
@@ -143,6 +143,8 @@ export async function authenticateExtension(): Promise<void> {
         type: "UPDATE_AUTH_STATUS",
         isAuthenticated: true,
       });
+
+      return true;
     } else {
       console.log("[LoadFast] No token received from server");
       await clearAuthState();
@@ -150,6 +152,7 @@ export async function authenticateExtension(): Promise<void> {
         type: "UPDATE_AUTH_STATUS",
         isAuthenticated: false,
       });
+      return false;
     }
   } catch (error) {
     console.error("[LoadFast] Authentication error:", error);
@@ -158,7 +161,7 @@ export async function authenticateExtension(): Promise<void> {
       type: "UPDATE_AUTH_STATUS",
       isAuthenticated: false,
     });
-    throw error;
+    return false;
   }
 }
 

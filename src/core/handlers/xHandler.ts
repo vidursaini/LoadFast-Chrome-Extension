@@ -391,18 +391,18 @@ export class XHandler extends BaseHandler {
       );
 
       const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || {};
+      const snippets = result.snippets || [];
 
-      for (const [trigger, content] of Object.entries(snippets)) {
-        if (this.triggerBuffer.endsWith(trigger)) {
-          console.log("[LoadFast] Found trigger match:", trigger);
+      for (const snippet of snippets) {
+        if (this.triggerBuffer.endsWith(snippet.trigger)) {
+          console.log("[LoadFast] Found trigger match:", snippet.trigger);
 
           try {
             // Handle TEXTAREA elements differently
             if (element.tagName === "TEXTAREA") {
               const textarea = element as HTMLTextAreaElement;
               const cursorPosition = textarea.selectionStart || 0;
-              const triggerStartPos = cursorPosition - trigger.length;
+              const triggerStartPos = cursorPosition - snippet.trigger.length;
 
               if (triggerStartPos < 0) {
                 console.log("[LoadFast] Trigger position out of bounds");
@@ -430,11 +430,11 @@ export class XHandler extends BaseHandler {
               // Insert the snippet content
               console.log(
                 "[LoadFast] Inserting snippet content in textarea:",
-                content
+                snippet.content
               );
               const insertResult = await this.insertText(
                 element,
-                content as string
+                snippet.content
               );
               console.log("[LoadFast] Insert result:", insertResult);
 
@@ -462,7 +462,7 @@ export class XHandler extends BaseHandler {
 
               // Find the actual trigger position from cursor
               const cursorPosition = range.startOffset;
-              const triggerStartPos = cursorPosition - trigger.length;
+              const triggerStartPos = cursorPosition - snippet.trigger.length;
 
               if (triggerStartPos < 0) {
                 console.log("[LoadFast] Trigger position out of bounds");
@@ -493,10 +493,13 @@ export class XHandler extends BaseHandler {
               range.deleteContents();
 
               // Insert the snippet content
-              console.log("[LoadFast] Inserting snippet content:", content);
+              console.log(
+                "[LoadFast] Inserting snippet content:",
+                snippet.content
+              );
               const insertResult = await this.insertText(
                 element,
-                content as string
+                snippet.content
               );
               console.log("[LoadFast] Insert result:", insertResult);
             }

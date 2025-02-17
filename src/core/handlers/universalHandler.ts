@@ -110,16 +110,24 @@ export class UniversalHandler extends BaseHandler {
       );
 
       const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || {};
+      const snippets = result.snippets || [];
       console.log("[LoadFast] Loaded snippets:", snippets);
 
-      for (const [trigger, content] of Object.entries(snippets)) {
-        if (this.triggerBuffer.endsWith(trigger)) {
+      // Loop through snippets array
+      for (const snippet of snippets) {
+        console.log(
+          "[LoadFast] Checking trigger:",
+          snippet.trigger,
+          "against buffer:",
+          this.triggerBuffer
+        );
+
+        if (this.triggerBuffer.endsWith(snippet.trigger)) {
           console.log(
             "[LoadFast] Found matching trigger:",
-            trigger,
+            snippet.trigger,
             "for content:",
-            content
+            snippet.content
           );
 
           // Get the active element again to ensure it's current
@@ -133,7 +141,7 @@ export class UniversalHandler extends BaseHandler {
           console.log("[LoadFast] Starting trigger deletion...");
           const deleteSuccess = await this.deleteTriggerWord(
             activeElement,
-            trigger
+            snippet.trigger
           );
           console.log("[LoadFast] Trigger deletion result:", deleteSuccess);
 
@@ -142,15 +150,11 @@ export class UniversalHandler extends BaseHandler {
             console.log("[LoadFast] Starting snippet insertion...");
             const insertResult = await this.insertText(
               activeElement,
-              content as string
+              snippet.content
             );
             console.log(
               "[LoadFast] Snippet insertion completed:",
               insertResult
-            );
-          } else {
-            console.log(
-              "[LoadFast] Skipping insertion due to deletion failure"
             );
           }
 

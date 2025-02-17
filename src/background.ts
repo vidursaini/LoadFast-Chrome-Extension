@@ -4,58 +4,107 @@ import {
   checkAuthStatus,
   verifyToken,
 } from "./lib/auth";
+import { snippetService } from "./lib/snippetService";
 
 console.log("[LoadFast] Background script starting...");
 console.log("[LoadFast] Debug mode:", config.debug);
 
 // Initialize authentication on startup
-authenticateExtension().catch((error) => {
-  console.error("[LoadFast] Initial authentication failed:", error);
-});
+authenticateExtension()
+  .then(async (isAuthenticated) => {
+    if (isAuthenticated) {
+      // After successful authentication, sync snippets
+      try {
+        await snippetService.syncSnippets();
+      } catch (error) {
+        console.error("[LoadFast] Initial sync failed:", error);
+      }
+    }
+  })
+  .catch((error) => {
+    console.error("[LoadFast] Initial authentication failed:", error);
+  });
 
-// Check auth status periodically (every 5 minutes)
-setInterval(checkAuthStatus, 5 * 60 * 1000);
+// Check auth status and sync snippets periodically (every 5 minutes)
+setInterval(async () => {
+  const isAuthenticated = await checkAuthStatus();
+  if (isAuthenticated) {
+    try {
+      await snippetService.syncSnippets();
+    } catch (error) {
+      console.error("[LoadFast] Periodic sync failed:", error);
+    }
+  }
+}, 5 * 60 * 1000);
 
 // Listen for storage changes
 chrome.storage.onChanged.addListener((changes, namespace) => {
   if (namespace === "local" && changes.token) {
     console.log("[LoadFast] Auth token changed, checking status...");
-    checkAuthStatus();
+    checkAuthStatus().then(async (isAuthenticated) => {
+      if (isAuthenticated) {
+        try {
+          await snippetService.syncSnippets();
+        } catch (error) {
+          console.error("[LoadFast] Sync after token change failed:", error);
+        }
+      }
+    });
   }
 });
 
-// Default snippets
-const DEFAULT_SNIPPETS = {
-  ".hi": "test",
-  hello: "Hello world",
-  "@thanks": "Thank you for your help!",
-};
+// Default snippets for new installations
+const DEFAULT_SNIPPETS = [
+  {
+    id: crypto.randomUUID(),
+    trigger: ".hi",
+    content: "test",
+    category: "Templates",
+    type: "text" as const,
+    isFavorite: false,
+  },
+  {
+    id: crypto.randomUUID(),
+    trigger: "hello",
+    content: "Hello world",
+    category: "Messages",
+    type: "text" as const,
+    isFavorite: false,
+  },
+  {
+    id: crypto.randomUUID(),
+    trigger: "@thanks",
+    content: "Thank you for your help!",
+    category: "Messages",
+    type: "text" as const,
+    isFavorite: false,
+  },
+];
 
 // Initialize storage with default snippets on installation
 chrome.runtime.onInstalled.addListener(async (details) => {
   console.log("[LoadFast] Extension installed/updated:", details.reason);
 
   try {
-    // Check existing snippets
-    const result = await chrome.storage.sync.get(["snippets"]);
-
-    if (details.reason === "install" || !result.snippets) {
+    if (details.reason === "install") {
       console.log("[LoadFast] Initializing extension storage...");
-      await chrome.storage.sync.set({
-        snippets: DEFAULT_SNIPPETS,
-      });
+      await chrome.storage.sync.set({ snippets: DEFAULT_SNIPPETS });
       console.log("[LoadFast] Storage initialized successfully");
 
       // Perform initial authentication
-      await authenticateExtension();
-    } else {
-      // On update, merge with existing snippets
-      const updatedSnippets = {
-        ...DEFAULT_SNIPPETS,
-        ...result.snippets,
-      };
-      await chrome.storage.sync.set({ snippets: updatedSnippets });
-      console.log("[LoadFast] Storage updated successfully");
+      const isAuthenticated = await authenticateExtension();
+
+      // If authenticated, sync the default snippets to backend
+      if (isAuthenticated) {
+        try {
+          for (const snippet of DEFAULT_SNIPPETS) {
+            await snippetService.createSnippet(snippet);
+          }
+          console.log("[LoadFast] Default snippets synced to backend");
+        } catch (error) {
+          console.error("[LoadFast] Error syncing default snippets:", error);
+        }
+      }
     }
   } catch (error) {
     console.error("[LoadFast] Error managing storage:", error);
@@ -84,6 +133,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === "GET_SNIPPETS") {
+    console.log("[LoadFast] Received GET_SNIPPETS request");
     chrome.storage.sync.get(["snippets"], (result) => {
       if (chrome.runtime.lastError) {
         console.error(
@@ -91,10 +141,29 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           chrome.runtime.lastError
         );
         sendResponse({ error: chrome.runtime.lastError });
-      } else {
-        console.log("[LoadFast] Sending snippets to content script");
-        sendResponse({ snippets: result.snippets || {} });
+        return;
       }
+
+      // Ensure snippets are always returned as an array
+      let snippets = Array.isArray(result.snippets) ? result.snippets : [];
+
+      // Log the actual snippets for debugging
+      console.log("[LoadFast] Raw snippets from storage:", result.snippets);
+      console.log("[LoadFast] Processed snippets array:", snippets);
+
+      // If no snippets found, initialize with default snippets
+      if (snippets.length === 0) {
+        snippets = DEFAULT_SNIPPETS;
+        // Store default snippets
+        chrome.storage.sync.set({ snippets: DEFAULT_SNIPPETS });
+        console.log(
+          "[LoadFast] No snippets found, using defaults:",
+          DEFAULT_SNIPPETS
+        );
+      }
+
+      console.log("[LoadFast] Sending snippets to content script:", snippets);
+      sendResponse({ snippets: snippets });
     });
     return true;
   }
@@ -122,7 +191,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           console.log("[LoadFast] Auth token stored successfully");
           // Verify the token immediately after storing
           verifyToken(message.token).then((isValid) => {
-            sendResponse({ success: isValid });
+            if (isValid) {
+              // If token is valid, sync snippets
+              snippetService
+                .syncSnippets()
+                .then(() => sendResponse({ success: true }))
+                .catch((error) => {
+                  console.error(
+                    "[LoadFast] Error syncing after token store:",
+                    error
+                  );
+                  sendResponse({ success: true }); // Still return success as auth worked
+                });
+            } else {
+              sendResponse({ success: isValid });
+            }
           });
         }
       }

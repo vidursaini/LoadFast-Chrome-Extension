@@ -886,31 +886,28 @@ export class RedditHandler extends BaseHandler {
       this.isProcessing = true;
 
       const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || {};
+      const snippets = result.snippets || [];
 
       console.log(`[LoadFast] [Check ${checkId}] Retrieved snippets:`, {
-        snippetCount: Object.keys(snippets).length,
+        snippetCount: snippets.length,
         currentBuffer: this.triggerBuffer,
       });
 
-      if (!this.triggerBuffer || Object.keys(snippets).length === 0) {
+      if (!this.triggerBuffer || snippets.length === 0) {
         console.log(
           `[LoadFast] [Check ${checkId}] No buffer or snippets, exiting`
         );
         return;
       }
 
-      for (const [trigger, content] of Object.entries(snippets)) {
-        if (this.triggerBuffer.endsWith(trigger)) {
+      for (const snippet of snippets) {
+        if (this.triggerBuffer.endsWith(snippet.trigger)) {
           console.log(`[LoadFast] [Check ${checkId}] Found matching trigger:`, {
-            trigger,
+            trigger: snippet.trigger,
             bufferContent: this.triggerBuffer,
           });
 
-          const insertResult = await this.insertText(
-            element,
-            content as string
-          );
+          const insertResult = await this.insertText(element, snippet.content);
 
           console.log(`[LoadFast] [Check ${checkId}] Insertion result:`, {
             success: insertResult.success,

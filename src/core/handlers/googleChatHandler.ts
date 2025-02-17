@@ -298,21 +298,21 @@ export class GoogleChatHandler extends BaseHandler {
   private async checkTriggers(text: string): Promise<void> {
     try {
       const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || {};
+      const snippets = result.snippets || [];
 
-      for (const [trigger, content] of Object.entries(snippets)) {
-        if (text.endsWith(trigger)) {
-          console.log("[LoadFast] Trigger matched:", trigger);
+      for (const snippet of snippets) {
+        if (text.endsWith(snippet.trigger)) {
+          console.log("[LoadFast] Trigger matched:", snippet.trigger);
 
           // Remove the trigger from the stream
-          this.inputStream = this.inputStream.slice(0, -trigger.length);
+          this.inputStream = this.inputStream.slice(0, -snippet.trigger.length);
 
           // Delete the trigger text
-          await this.deleteText(trigger.length);
+          await this.deleteText(snippet.trigger.length);
 
           // Insert the snippet
           if (this.currentEditor) {
-            await this.insertText(this.currentEditor, content as string);
+            await this.insertText(this.currentEditor, snippet.content);
           }
 
           this.clearStream("trigger matched");
