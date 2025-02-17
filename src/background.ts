@@ -1,7 +1,28 @@
 import { config } from "./config";
+import {
+  authenticateExtension,
+  checkAuthStatus,
+  verifyToken,
+} from "./lib/auth";
 
 console.log("[LoadFast] Background script starting...");
 console.log("[LoadFast] Debug mode:", config.debug);
+
+// Initialize authentication on startup
+authenticateExtension().catch((error) => {
+  console.error("[LoadFast] Initial authentication failed:", error);
+});
+
+// Check auth status periodically (every 5 minutes)
+setInterval(checkAuthStatus, 5 * 60 * 1000);
+
+// Listen for storage changes
+chrome.storage.onChanged.addListener((changes, namespace) => {
+  if (namespace === "local" && changes.token) {
+    console.log("[LoadFast] Auth token changed, checking status...");
+    checkAuthStatus();
+  }
+});
 
 // Default snippets
 const DEFAULT_SNIPPETS = {
@@ -24,6 +45,9 @@ chrome.runtime.onInstalled.addListener(async (details) => {
         snippets: DEFAULT_SNIPPETS,
       });
       console.log("[LoadFast] Storage initialized successfully");
+
+      // Perform initial authentication
+      await authenticateExtension();
     } else {
       // On update, merge with existing snippets
       const updatedSnippets = {
@@ -52,6 +76,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     });
   }
 
+  if (message.type === "CHECK_AUTH_STATUS") {
+    checkAuthStatus().then((isAuthenticated) => {
+      sendResponse({ isAuthenticated });
+    });
+    return true;
+  }
+
   if (message.type === "GET_SNIPPETS") {
     chrome.storage.sync.get(["snippets"], (result) => {
       if (chrome.runtime.lastError) {
@@ -74,35 +105,41 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       console.log("[LoadFast Debug] Token length:", message.token?.length);
     }
 
-    chrome.storage.sync.set({ authToken: message.token }, () => {
-      if (chrome.runtime.lastError) {
-        console.error(
-          "[LoadFast] Error storing token:",
-          chrome.runtime.lastError
-        );
-        sendResponse({ success: false, error: chrome.runtime.lastError });
-      } else {
-        console.log("[LoadFast] Auth token stored successfully");
-        sendResponse({ success: true });
+    chrome.storage.local.set(
+      {
+        token: message.token,
+        isAuthenticated: true,
+        lastRefresh: Date.now(),
+      },
+      () => {
+        if (chrome.runtime.lastError) {
+          console.error(
+            "[LoadFast] Error storing token:",
+            chrome.runtime.lastError
+          );
+          sendResponse({ success: false, error: chrome.runtime.lastError });
+        } else {
+          console.log("[LoadFast] Auth token stored successfully");
+          // Verify the token immediately after storing
+          verifyToken(message.token).then((isValid) => {
+            sendResponse({ success: isValid });
+          });
+        }
       }
-    });
-    return true; // Keep message channel open for async response
+    );
+    return true;
   }
 
   if (message.type === "VERIFY_AUTH") {
-    chrome.storage.sync.get(["authToken"], (result) => {
-      if (config.debug) {
-        console.log("[LoadFast Debug] Verify auth result:", {
-          hasToken: !!result.authToken,
-          tokenLength: result.authToken?.length,
-        });
-      }
-      sendResponse({
-        isAuthenticated: !!result.authToken,
-        token: result.authToken,
+    checkAuthStatus()
+      .then((isAuthenticated) => {
+        sendResponse({ isAuthenticated });
+      })
+      .catch((error) => {
+        console.error("[LoadFast] Error verifying auth:", error);
+        sendResponse({ isAuthenticated: false });
       });
-    });
-    return true; // Keep message channel open for async response
+    return true;
   }
 
   if (message.type === "INIT_CONTENT_SCRIPT") {

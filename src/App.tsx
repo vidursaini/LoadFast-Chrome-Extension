@@ -119,6 +119,7 @@ export default function TextExpander() {
   const [selectedSnippet, setSelectedSnippet] = useState<Snippet | null>(null);
   const [isAddingSnippet, setIsAddingSnippet] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [hasAccess, setHasAccess] = useState(false);
   const [newSnippet, setNewSnippet] = useState({
     trigger: "",
     content: "",
@@ -140,7 +141,8 @@ export default function TextExpander() {
 
   useEffect(() => {
     loadSnippets();
-    checkAuthState();
+    checkInitialAuthStatus();
+    setupAuthListener();
   }, []);
 
   useEffect(() => {
@@ -207,21 +209,50 @@ export default function TextExpander() {
     });
   };
 
-  const checkAuthState = async () => {
-    const { isAuthenticated } = await getAuthState();
-    setIsAuthenticated(isAuthenticated);
+  const checkInitialAuthStatus = async () => {
+    try {
+      // Request auth status check from background script
+      chrome.runtime.sendMessage({ type: "CHECK_AUTH_STATUS" }, (response) => {
+        console.log("[LoadFast] Initial auth status:", response);
+        if (response?.isAuthenticated) {
+          setIsAuthenticated(true);
+          setHasAccess(true);
+        }
+      });
+    } catch (error) {
+      console.error("[LoadFast] Error checking initial auth status:", error);
+    }
+  };
+
+  const setupAuthListener = () => {
+    // Listen for auth status updates from background script
+    chrome.runtime.onMessage.addListener((message) => {
+      if (message.type === "UPDATE_AUTH_STATUS") {
+        console.log("[LoadFast] Received auth status update:", message);
+        setIsAuthenticated(message.isAuthenticated);
+        setHasAccess(message.isAuthenticated); // Since we verify hasAccess in the token verification
+      }
+    });
   };
 
   const handleAddClick = async () => {
-    const isValid = await verifyAuthToken();
-    if (!isValid) {
-      // Redirect to web app for subscription using config
-      chrome.tabs.create({
-        url: `${config.baseUrl}/#pricing`,
+    if (!isAuthenticated || !hasAccess) {
+      // Request a fresh auth check before redirecting
+      chrome.runtime.sendMessage({ type: "CHECK_AUTH_STATUS" }, (response) => {
+        if (!response?.isAuthenticated) {
+          console.log(
+            "[LoadFast] User not authenticated, redirecting to pricing"
+          );
+          chrome.tabs.create({
+            url: `${config.baseUrl}/#pricing`,
+          });
+        } else {
+          setIsAddingSnippet(true);
+        }
       });
-      return;
+    } else {
+      setIsAddingSnippet(true);
     }
-    setIsAddingSnippet(true);
   };
 
   const handleAddSnippet = async () => {
@@ -442,14 +473,19 @@ export default function TextExpander() {
               <Button
                 variant="default"
                 size="icon"
-                className="ml-2"
+                className={cn(
+                  "ml-2",
+                  (!isAuthenticated || !hasAccess) &&
+                    "opacity-50 cursor-not-allowed"
+                )}
                 onClick={handleAddClick}
+                disabled={!isAuthenticated || !hasAccess}
               >
                 <Plus className="h-4 w-4" />
               </Button>
             </TooltipTrigger>
             <TooltipContent>
-              {isAuthenticated
+              {isAuthenticated && hasAccess
                 ? "Add new snippet"
                 : "Subscribe to add snippets"}
             </TooltipContent>
