@@ -55,7 +55,7 @@ import DOMPurify from "dompurify";
 import { v4 as uuidv4 } from "uuid";
 import { stripHtmlTags } from "./lib/utils";
 import { sanitizeHtml } from "./utils/htmlUtils";
-import { getAuthState, verifyAuthToken } from "./lib/auth";
+import { getAuthState, verifyAuthToken, clearAuthState } from "./lib/auth";
 import { config } from "./config";
 
 interface Snippet {
@@ -111,6 +111,133 @@ const getBaseUrl = () => {
     return "http://localhost:3000";
   }
   return "https://your-domain.com";
+};
+
+// Add ButtonAccount component
+const ButtonAccount = () => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    // Get initial user data
+    chrome.storage.local.get(["userEmail"], (result) => {
+      if (result.userEmail) {
+        setUserEmail(result.userEmail);
+      }
+    });
+
+    // Listen for auth updates
+    const handleAuthUpdate = (changes: {
+      [key: string]: chrome.storage.StorageChange;
+    }) => {
+      if (changes.userEmail) {
+        setUserEmail(changes.userEmail.newValue);
+      }
+    };
+
+    chrome.storage.local.onChanged.addListener(handleAuthUpdate);
+    return () => {
+      chrome.storage.local.onChanged.removeListener(handleAuthUpdate);
+    };
+  }, []);
+
+  const handleSignOut = async () => {
+    setIsLoading(true);
+    try {
+      await clearAuthState();
+      setIsOpen(false);
+      // Redirect to homepage
+      chrome.tabs.create({ url: `${config.baseUrl}` });
+    } catch (error) {
+      console.error("Error signing out:", error);
+    }
+    setIsLoading(false);
+  };
+
+  const handleBilling = () => {
+    chrome.tabs.create({ url: `${config.baseUrl}/#pricing` });
+    setIsOpen(false);
+  };
+
+  return (
+    <div className="relative">
+      <button
+        onClick={() => setIsOpen(!isOpen)}
+        className="flex items-center gap-2 p-2 hover:bg-gray-100 rounded-lg transition-colors"
+      >
+        {userEmail ? (
+          <span className="w-6 h-6 bg-blue-500 text-white flex justify-center items-center rounded-full text-sm font-medium">
+            {userEmail.charAt(0).toUpperCase()}
+          </span>
+        ) : (
+          <span className="w-6 h-6 bg-gray-200 flex justify-center items-center rounded-full">
+            <Settings className="h-4 w-4 text-gray-600" />
+          </span>
+        )}
+        {isLoading && (
+          <div className="w-4 h-4 border-2 border-gray-300 border-t-blue-500 rounded-full animate-spin" />
+        )}
+      </button>
+
+      {isOpen && (
+        <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none z-50">
+          <div className="p-1">
+            {userEmail && (
+              <div className="px-4 py-2 text-sm text-gray-700 border-b">
+                Signed in as
+                <br />
+                <strong>{userEmail}</strong>
+              </div>
+            )}
+            <div className="py-1">
+              <button
+                onClick={handleBilling}
+                className="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 20 20"
+                  fill="currentColor"
+                  className="w-5 h-5"
+                >
+                  <path
+                    fillRule="evenodd"
+                    d="M2.5 4A1.5 1.5 0 001 5.5V6h18v-.5A1.5 1.5 0 0017.5 4h-15zM19 8.5H1v6A1.5 1.5 0 002.5 16h15a1.5 1.5 0 001.5-1.5v-6zM3 13.25a.75.75 0 01.75-.75h1.5a.75.75 0 010 1.5h-1.5a.75.75 0 01-.75-.75zm4.75-.75a.75.75 0 000 1.5h3.5a.75.75 0 000-1.5h-3.5z"
+                    clipRule="evenodd"
+                  />
+                </svg>
+                Billing
+              </button>
+              <button
+                onClick={handleSignOut}
+                className="flex w-full items-center gap-2 px-4 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 20 20"
+                  fill="currentColor"
+                  className="w-5 h-5"
+                >
+                  <path
+                    fillRule="evenodd"
+                    d="M3 4.25A2.25 2.25 0 015.25 2h5.5A2.25 2.25 0 0113 4.25v2a.75.75 0 01-1.5 0v-2a.75.75 0 00-.75-.75h-5.5a.75.75 0 00-.75.75v11.5c0 .414.336.75.75.75h5.5a.75.75 0 00.75-.75v-2a.75.75 0 011.5 0v2A2.25 2.25 0 0110.75 18h-5.5A2.25 2.25 0 013 15.75V4.25z"
+                    clipRule="evenodd"
+                  />
+                  <path
+                    fillRule="evenodd"
+                    d="M6 10a.75.75 0 01.75-.75h9.546l-1.048-.943a.75.75 0 111.004-1.114l2.5 2.25a.75.75 0 010 1.114l-2.5 2.25a.75.75 0 11-1.004-1.114l1.048-.943H6.75A.75.75 0 016 10z"
+                    clipRule="evenodd"
+                  />
+                </svg>
+                Sign out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 };
 
 export default function TextExpander() {
@@ -475,8 +602,9 @@ export default function TextExpander() {
                 size="icon"
                 className={cn(
                   "ml-2",
-                  (!isAuthenticated || !hasAccess) &&
-                    "opacity-50 cursor-not-allowed"
+                  isAuthenticated && hasAccess
+                    ? "!bg-blue-500 !text-white hover:!bg-blue-600"
+                    : "!bg-gray-300 !text-gray-400 cursor-not-allowed"
                 )}
                 onClick={handleAddClick}
                 disabled={!isAuthenticated || !hasAccess}
@@ -491,9 +619,7 @@ export default function TextExpander() {
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
-        <button className="p-2 border hover:bg-gray-100 rounded-lg">
-          <Settings className="h-5 w-5" />
-        </button>
+        <ButtonAccount />
       </div>
 
       {/* Add Snippet Dialog */}
