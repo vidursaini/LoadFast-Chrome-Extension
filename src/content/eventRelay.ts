@@ -20,7 +20,7 @@ export interface PlatformUpdateEvent {
 
 // Get the allowed origins based on environment
 const getAllowedOrigins = () => {
-  const origins = ["https://your-domain.com"];
+  const origins = ["https://loadfast.store"];
   if (process.env.NODE_ENV === "development") {
     origins.push("http://localhost:3000");
   }

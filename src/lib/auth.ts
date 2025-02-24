@@ -7,7 +7,7 @@ const getBaseUrl = () => {
     return "http://localhost:3000";
   }
   // In production, use your actual domain
-  return "https://your-domain.com";
+  return "https://loadfast.store";
 };
 
 export interface AuthState {

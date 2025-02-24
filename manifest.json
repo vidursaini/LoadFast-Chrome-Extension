@@ -34,5 +34,8 @@
   },
   "action": {
     "default_popup": "popup.html"
+  },
+  "externally_connectable": {
+    "matches": ["http://localhost:3000/*", "https://loadfast.store/*"]
   }
 }

@@ -111,7 +111,7 @@ const getBaseUrl = () => {
   if (process.env.NODE_ENV === "development") {
     return "http://localhost:3000";
   }
-  return "https://your-domain.com";
+  return "https://loadfast.store";
 };
 
 // Add ButtonAccount component
@@ -904,8 +904,13 @@ export default function TextExpander() {
       </div>
 
       {/* Bottom Stats and Dashboard Button */}
-      <div className="px-4 py-2 border-t flex justify-end items-center">
-        <button className="bg-blue-500 text-white px-2 py-1 rounded text-xs hover:bg-blue-600 flex items-center gap-1">
+      <div className="px-4 py-2 border-t flex justify-between items-center">
+        <button
+          onClick={() =>
+            chrome.tabs.create({ url: `${config.baseUrl}/dashboard` })
+          }
+          className="bg-blue-500 text-white px-2 py-1 rounded text-xs hover:bg-blue-600 flex items-center gap-1"
+        >
           Dashboard
           <ExternalLink className="h-3 w-3" />
         </button>

@@ -1,11 +1,14 @@
 // You can toggle this during development
-export const isDevelopment = true;
+export const isDevelopment = false;
 
 // Debug mode for logging
-export const isDebug = true;
+export const isDebug = false;
 
 export const config = {
-  baseUrl: isDevelopment ? "http://localhost:3000" : "https://loadfast.store",
+  baseUrl:
+    process.env.NODE_ENV === "development"
+      ? "http://localhost:3000"
+      : "https://loadfast.store",
   allowedOrigins: isDevelopment
     ? ["http://localhost:3000", "https://loadfast.store"]
     : ["https://loadfast.store"],
