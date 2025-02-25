@@ -17,6 +17,7 @@ import {
   Bot,
   LucideIcon,
 } from "lucide-react";
+import { getAuthState } from "./lib/auth";
 
 import { cn } from "./lib/utils";
 import { Button } from "./components/ui/button";
@@ -55,7 +56,7 @@ import DOMPurify from "dompurify";
 import { v4 as uuidv4 } from "uuid";
 import { stripHtmlTags } from "./lib/utils";
 import { sanitizeHtml } from "./utils/htmlUtils";
-import { getAuthState, verifyAuthToken, clearAuthState } from "./lib/auth";
+import { verifyAuthToken, clearAuthState } from "./lib/auth";
 import { config } from "./config";
 import { snippetService } from "./lib/snippetService";
 
@@ -115,10 +116,17 @@ const getBaseUrl = () => {
 };
 
 // Add ButtonAccount component
-const ButtonAccount = () => {
+const ButtonAccount = ({
+  onLoadSnippets,
+}: {
+  onLoadSnippets: () => Promise<void>;
+}) => {
   const [isOpen, setIsOpen] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [showTokenInput, setShowTokenInput] = useState(false);
+  const [manualToken, setManualToken] = useState("");
+  const { toast } = useToast();
 
   useEffect(() => {
     // Get initial user data
@@ -161,6 +169,54 @@ const ButtonAccount = () => {
     setIsOpen(false);
   };
 
+  const handleManualTokenSubmit = async () => {
+    if (!manualToken.trim()) {
+      toast({
+        title: "Error",
+        description: "Please enter a token",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      // Store and verify the token
+      chrome.runtime.sendMessage(
+        {
+          type: "STORE_AUTH_TOKEN",
+          token: manualToken.trim(),
+        },
+        async (response) => {
+          if (response?.success) {
+            toast({
+              title: "Success",
+              description: "Token verified and stored successfully",
+            });
+            setShowTokenInput(false);
+            setManualToken("");
+            // Reload snippets after token update
+            await onLoadSnippets();
+          } else {
+            toast({
+              title: "Error",
+              description: "Invalid token. Please check and try again.",
+              variant: "destructive",
+            });
+          }
+        }
+      );
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to store token. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   return (
     <div className="relative">
       <button
@@ -182,7 +238,7 @@ const ButtonAccount = () => {
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none z-50">
+        <div className="absolute right-0 mt-2 w-72 bg-white rounded-xl shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none z-50">
           <div className="p-1">
             {userEmail && (
               <div className="px-4 py-2 text-sm text-gray-700 border-b">
@@ -210,9 +266,50 @@ const ButtonAccount = () => {
                 </svg>
                 Billing
               </button>
+
+              {/* Manual Token Entry Section */}
+              <div className="px-4 py-2 border-t">
+                <button
+                  onClick={() => setShowTokenInput(!showTokenInput)}
+                  className="flex w-full items-center gap-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg px-0 py-2"
+                >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 20 20"
+                    fill="currentColor"
+                    className="w-5 h-5"
+                  >
+                    <path
+                      fillRule="evenodd"
+                      d="M4.5 2A2.5 2.5 0 002 4.5v11A2.5 2.5 0 004.5 18h11a2.5 2.5 0 002.5-2.5v-11A2.5 2.5 0 0015.5 2h-11zm3.75 7a.75.75 0 000 1.5h3.5a.75.75 0 000-1.5h-3.5z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                  Enter Token Manually
+                </button>
+                {showTokenInput && (
+                  <div className="mt-2 space-y-2">
+                    <input
+                      type="text"
+                      value={manualToken}
+                      onChange={(e) => setManualToken(e.target.value)}
+                      placeholder="Enter your permanent token"
+                      className="w-full px-3 py-1.5 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                    <button
+                      onClick={handleManualTokenSubmit}
+                      disabled={isLoading}
+                      className="w-full px-3 py-1.5 text-sm bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors disabled:bg-blue-300"
+                    >
+                      {isLoading ? "Verifying..." : "Submit Token"}
+                    </button>
+                  </div>
+                )}
+              </div>
+
               <button
                 onClick={handleSignOut}
-                className="flex w-full items-center gap-2 px-4 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg"
+                className="flex w-full items-center gap-2 px-4 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg mt-1"
               >
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
@@ -338,16 +435,17 @@ export default function TextExpander() {
 
   const checkInitialAuthStatus = async () => {
     try {
-      // Request auth status check from background script
-      chrome.runtime.sendMessage({ type: "CHECK_AUTH_STATUS" }, (response) => {
-        console.log("[LoadFast] Initial auth status:", response);
-        if (response?.isAuthenticated) {
-          setIsAuthenticated(true);
-          setHasAccess(true);
-        }
-      });
+      const authState = await getAuthState();
+      setIsAuthenticated(authState.isAuthenticated);
+      setHasAccess(!!authState.hasAccess);
+
+      if (authState.isAuthenticated) {
+        await loadSnippets();
+      }
     } catch (error) {
       console.error("[LoadFast] Error checking initial auth status:", error);
+      setIsAuthenticated(false);
+      setHasAccess(false);
     }
   };
 
@@ -607,7 +705,7 @@ export default function TextExpander() {
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
-        <ButtonAccount />
+        <ButtonAccount onLoadSnippets={loadSnippets} />
       </div>
 
       {/* Add Snippet Dialog */}
