@@ -20,9 +20,10 @@
   "commands": {
     "_execute_action": {
       "suggested_key": {
-        "default": "Ctrl+Shift+Y",
-        "mac": "Command+Shift+Y"
-      }
+        "default": "Alt+L",
+        "mac": "Alt+L"
+      },
+      "description": "Open the extension popup"
     }
   },
   "action": {

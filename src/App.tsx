@@ -56,7 +56,7 @@ import DOMPurify from "dompurify";
 import { v4 as uuidv4 } from "uuid";
 import { stripHtmlTags } from "./lib/utils";
 import { sanitizeHtml } from "./utils/htmlUtils";
-import { verifyAuthToken, clearAuthState } from "./lib/auth";
+import { verifyToken, clearAuthState } from "./lib/auth";
 import { config } from "./config";
 import { snippetService } from "./lib/snippetService";
 
@@ -1012,6 +1012,12 @@ export default function TextExpander() {
           Dashboard
           <ExternalLink className="h-3 w-3" />
         </button>
+        <div className="text-xs text-gray-500 flex items-center">
+          <span className="mr-1">Shortcut:</span>
+          <kbd className="px-1.5 py-0.5 bg-gray-100 border border-gray-300 rounded text-gray-700 font-mono">
+            {navigator.platform.includes("Mac") ? "⌥" : "Alt"}+L
+          </kbd>
+        </div>
       </div>
 
       {/* Edit Snippet Dialog */}
