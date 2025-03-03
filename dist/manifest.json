@@ -8,9 +8,7 @@
     "clipboardWrite",
     "clipboardRead",
     "activeTab",
-    "tabs",
-    "scripting",
-    "webNavigation"
+    "tabs"
   ],
   "host_permissions": ["<all_urls>"],
   "action": {
