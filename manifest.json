@@ -1,13 +1,18 @@
 {
   "manifest_version": 3,
-  "name": "Text Expander",
-  "version": "1.0",
-  "description": "Expand text snippets as you type",
-  "permissions": ["storage", "activeTab", "clipboardRead", "clipboardWrite"],
+  "name": "LoadFast: Lightning-Fast Text Expansion",
+  "version": "1.0.2",
+  "description": "The best text expander for Chrome. Expand text with lightning speed. Insert snippets and templates with ease.",
+  "permissions": [
+    "storage",
+    "clipboardWrite",
+    "clipboardRead",
+    "activeTab",
+    "tabs"
+  ],
   "host_permissions": ["<all_urls>"],
   "background": {
-    "service_worker": "background.js",
-    "type": "module"
+    "service_worker": "background.js"
   },
   "content_scripts": [
     {
@@ -27,7 +32,7 @@
     }
   },
   "action": {
-    "default_popup": "popup.html"
+    "default_popup": "popup/index.html"
   },
   "externally_connectable": {
     "matches": ["http://localhost:3000/*", "https://loadfast.store/*"]

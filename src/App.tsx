@@ -976,15 +976,30 @@ export default function TextExpander() {
                     {selectedSnippet.category}
                   </span>
                 </div>
-                <button
-                  onClick={() => {
-                    setEditingSnippet(selectedSnippet);
-                    setIsEditingSnippet(true);
-                  }}
-                  className="text-gray-500 hover:text-blue-500"
-                >
-                  <Pencil className="h-5 w-5" />
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => handleToggleFavorite(selectedSnippet.id)}
+                    className="text-gray-500 hover:text-yellow-400"
+                  >
+                    <Star
+                      className={cn(
+                        "h-5 w-5 transition-colors",
+                        selectedSnippet.isFavorite
+                          ? "text-yellow-400 fill-yellow-400"
+                          : "text-gray-400 hover:text-yellow-400"
+                      )}
+                    />
+                  </button>
+                  <button
+                    onClick={() => {
+                      setEditingSnippet(selectedSnippet);
+                      setIsEditingSnippet(true);
+                    }}
+                    className="text-gray-500 hover:text-blue-500"
+                  >
+                    <Pencil className="h-5 w-5" />
+                  </button>
+                </div>
               </div>
               <div
                 className="prose prose-sm p-4 bg-gray-50 rounded-lg"
@@ -1024,7 +1039,27 @@ export default function TextExpander() {
       {isEditingSnippet && editingSnippet && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center">
           <div className="bg-white rounded-lg w-[500px] p-6">
-            <h2 className="text-xl font-semibold">Edit Snippet</h2>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-xl font-semibold">Edit Snippet</h2>
+              <button
+                onClick={() =>
+                  setEditingSnippet({
+                    ...editingSnippet,
+                    isFavorite: !editingSnippet.isFavorite,
+                  })
+                }
+                className="hover:bg-transparent"
+              >
+                <Star
+                  className={cn(
+                    "h-5 w-5 transition-colors",
+                    editingSnippet.isFavorite
+                      ? "text-yellow-400 fill-yellow-400"
+                      : "text-gray-400 hover:text-yellow-400"
+                  )}
+                />
+              </button>
+            </div>
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium mb-1">
