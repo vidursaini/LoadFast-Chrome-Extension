@@ -11,6 +11,7 @@ import { RichTextFormatter } from "../formatting/types/RichTextFormatter";
 import { FormatType } from "../formatting/types/FormattingTypes";
 import { GmailHandler } from "./gmailHandler";
 import { GoogleChatHandler } from "./googleChatHandler";
+import { DiscordHandler } from "./discordHandler";
 
 interface HandlerRegistration {
   handler: {
@@ -45,6 +46,14 @@ export class HandlerManager {
         const xHandler = XHandler.getInstance();
         if (xHandler) {
           xHandler.initialize();
+        }
+      } else if (hostname.includes("discord.com")) {
+        console.log(
+          "[LoadFast] Initializing DiscordHandler for discord.com..."
+        );
+        const discordHandler = DiscordHandler.getInstance();
+        if (discordHandler) {
+          discordHandler.initialize();
         }
       } else {
         console.log("[LoadFast] Initializing UniversalHandler...");
@@ -82,6 +91,17 @@ export class HandlerManager {
       this.registerHandler(
         "x.com",
         XHandler as unknown as {
+          getInstance(): BaseHandler;
+          name: string;
+        },
+        10,
+        ["plainText", "html"]
+      );
+
+      // Add Discord handler with high priority
+      this.registerHandler(
+        "discord.com",
+        DiscordHandler as unknown as {
           getInstance(): BaseHandler;
           name: string;
         },
@@ -229,13 +249,6 @@ export class HandlerManager {
       const HandlerClass = registration.handler;
       const handlerName = HandlerClass.name;
 
-      // If it's UniversalHandler, make sure we initialize it
-      if (handlerName === "UniversalHandler") {
-        const universal = UniversalHandler.getInstance();
-        universal.initialize(); // Make sure it's initialized
-        return universal;
-      }
-
       console.log(`[LoadFast] Found handler: ${handlerName} for URL: ${url}`);
 
       // Return existing instance if available
@@ -244,10 +257,13 @@ export class HandlerManager {
         return existingInstance;
       }
 
+      // Clean up any existing handlers before initializing a new one
+      this.cleanupExistingHandlers(handlerName);
+
       // Get instance using getInstance()
       const instance = HandlerClass.getInstance();
 
-      // Initialize non-UniversalHandler instances
+      // Initialize the handler
       if (handlerName !== "UniversalHandler") {
         const initialized = instance.initialize();
         if (!initialized) {
@@ -259,6 +275,9 @@ export class HandlerManager {
             UniversalHandler.getInstance()
           );
         }
+      } else {
+        // If it's UniversalHandler, make sure we initialize it
+        instance.initialize();
       }
 
       // Store and return the new instance
@@ -273,6 +292,25 @@ export class HandlerManager {
       );
     } finally {
       this.isInitializingHandler = false;
+    }
+  }
+
+  private cleanupExistingHandlers(exceptHandlerName: string): void {
+    console.log(
+      `[LoadFast] Cleaning up existing handlers except ${exceptHandlerName}`
+    );
+
+    // Clean up all existing handlers
+    for (const [name, handler] of this.handlerInstances.entries()) {
+      if (
+        name !== exceptHandlerName &&
+        handler &&
+        typeof handler.cleanup === "function"
+      ) {
+        console.log(`[LoadFast] Cleaning up handler: ${name}`);
+        handler.cleanup();
+        this.handlerInstances.delete(name);
+      }
     }
   }
 

@@ -12,6 +12,7 @@ export enum EditorType {
   UniversalHandler = "universalHandler",
   Gmail = "gmail",
   GoogleChat = "googleChat",
+  Discord = "discord",
 }
 
 export interface EditorInfo {
@@ -22,6 +23,18 @@ export interface EditorInfo {
 
 export class EditorDetector {
   detect(element: HTMLElement): EditorInfo {
+    // Check for Discord editor
+    if (
+      window.location.hostname.includes("discord.com") &&
+      (element.matches('[role="textbox"]') ||
+        element.matches('[contenteditable="true"]') ||
+        element.matches('[class*="slateTextArea"]') ||
+        element.matches('[class*="editor"]') ||
+        element.closest('[class*="slateContainer"]'))
+    ) {
+      return { type: EditorType.Discord };
+    }
+
     // Add Google Chat detection before Gmail detection
     if (
       window.location.href.match(

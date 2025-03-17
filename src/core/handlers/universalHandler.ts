@@ -4,8 +4,8 @@ import { getSiteConfig, SiteConfig } from "../../config/siteConfig";
 import { EditorCapabilities } from "../detection/capabilities";
 
 export class UniversalHandler extends BaseHandler {
-  protected config: SiteConfig;
-  protected selectors: string[];
+  protected config: SiteConfig = getSiteConfig(window.location.hostname);
+  protected selectors: string[] = [];
   private static instance: UniversalHandler | null = null;
   private _isInitialized: boolean = false;
   private triggerBuffer: string = "";
@@ -34,8 +34,14 @@ export class UniversalHandler extends BaseHandler {
     };
 
     super(universalCapabilities);
+
+    // Update config and selectors after super() call
     this.config = getSiteConfig(window.location.hostname);
     this.selectors = this.config.selectors;
+
+    // Set data-handler attribute
+    document.documentElement.setAttribute("data-handler", "universal");
+    console.log("[LoadFast] Set handler to universal");
   }
 
   public initialize(): boolean {
@@ -55,6 +61,31 @@ export class UniversalHandler extends BaseHandler {
       this._isInitialized = false;
       return false;
     }
+  }
+
+  public cleanup(): void {
+    console.log("[LoadFast] Cleaning up UniversalHandler");
+
+    // Remove keyboard event listener
+    if (this.handleKeyDown) {
+      document.removeEventListener("keydown", this.handleKeyDown);
+      this.handleKeyDown = null;
+    }
+
+    // Reset state
+    this.triggerBuffer = "";
+    this.isProcessing = false;
+    this._isInitialized = false;
+
+    // Remove data-handler attribute if it's set to universal
+    if (document.documentElement.getAttribute("data-handler") === "universal") {
+      document.documentElement.removeAttribute("data-handler");
+    }
+
+    // Call parent cleanup
+    super.cleanup();
+
+    console.log("[LoadFast] UniversalHandler cleaned up");
   }
 
   private setupKeyboardListener(): void {

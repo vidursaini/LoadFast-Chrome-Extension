@@ -31,6 +31,23 @@ export const siteConfigs: Record<string, SiteConfig> = {
       useNativeInsertion: false,
     },
   },
+  "discord.com": {
+    editorType: EditorType.Discord,
+    selectors: [
+      '[role="textbox"]',
+      '[contenteditable="true"]',
+      '[class*="slateTextArea"]',
+      '[class*="editor"]',
+    ],
+    insertionDelay: 10,
+    maxRetries: 3,
+    customEvents: ["input", "change", "beforeinput"],
+    features: {
+      supportsRichText: true,
+      requiresFocus: true,
+      useNativeInsertion: true,
+    },
+  },
   "reddit.com": {
     editorType: EditorType.Reddit,
     selectors: [
