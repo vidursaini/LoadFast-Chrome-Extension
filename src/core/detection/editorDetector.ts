@@ -14,6 +14,8 @@ export enum EditorType {
   GoogleChat = "googleChat",
   Discord = "discord",
   WhatsApp = "whatsapp",
+  ChatGpt = "chatGpt",
+  Gemini = "gemini",
 }
 
 export interface EditorInfo {
@@ -24,6 +26,26 @@ export interface EditorInfo {
 
 export class EditorDetector {
   detect(element: HTMLElement): EditorInfo {
+    // Check for ChatGPT editor
+    if (
+      (window.location.hostname.includes("chat.openai.com") ||
+        window.location.hostname.includes("chatgpt.com")) &&
+      (element.matches('[role="textbox"]') ||
+        element.matches('[contenteditable="true"]'))
+    ) {
+      return { type: EditorType.ChatGpt };
+    }
+
+    // Check for Gemini editor
+    if (
+      (window.location.hostname.includes("gemini.google.com") ||
+        window.location.hostname.includes("bard.google.com")) &&
+      (element.matches('[role="textbox"]') ||
+        element.matches('[contenteditable="true"]'))
+    ) {
+      return { type: EditorType.Gemini };
+    }
+
     // Check for WhatsApp editor
     if (
       window.location.hostname.includes("web.whatsapp.com") &&

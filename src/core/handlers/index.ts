@@ -10,7 +10,8 @@ export { HandlerManager } from "./handlerManager";
 export { GmailHandler } from "./gmailHandler";
 export { GoogleChatHandler } from "./googleChatHandler";
 export { DiscordHandler } from "./discordHandler";
-export { WhatsAppHandler } from "./whatsappHandler";
+export { ChatGptHandler } from "./chatGptHandler";
+export { GeminiHandler } from "./geminiHandler";
 
 import { EditorType } from "../detection/editorDetector";
 import { BaseHandler } from "./baseHandler";
@@ -24,14 +25,15 @@ import { RedditHandler } from "./redditHandler";
 import { GmailHandler } from "./gmailHandler";
 import { GoogleChatHandler } from "./googleChatHandler";
 import { DiscordHandler } from "./discordHandler";
-import { WhatsAppHandler } from "./whatsappHandler";
+import { ChatGptHandler } from "./chatGptHandler";
+import { GeminiHandler } from "./geminiHandler";
 
 export function getHandler(type: EditorType): BaseHandler {
   switch (type) {
     case EditorType.Lexical:
-      return new LexicalHandler();
+      return LexicalHandler.getInstance();
     case EditorType.X:
-      return new XHandler();
+      return XHandler.getInstance();
     case EditorType.GoogleDocs:
       return GoogleDocsHandler.getInstance();
     case EditorType.GoogleSheets:
@@ -39,7 +41,7 @@ export function getHandler(type: EditorType): BaseHandler {
     case EditorType.Reddit:
       return new RedditHandler();
     case EditorType.Universal:
-      return new UniversalHandler();
+      return UniversalHandler.getInstance();
     case EditorType.Gmail:
       return GmailHandler.getInstance();
     case EditorType.GoogleChat:
@@ -47,7 +49,11 @@ export function getHandler(type: EditorType): BaseHandler {
     case EditorType.Discord:
       return DiscordHandler.getInstance();
     case EditorType.WhatsApp:
-      return WhatsAppHandler.getInstance();
+      return LexicalHandler.getInstance();
+    case EditorType.ChatGpt:
+      return ChatGptHandler.getInstance();
+    case EditorType.Gemini:
+      return GeminiHandler.getInstance();
     default:
       return new MonitoringHandler();
   }

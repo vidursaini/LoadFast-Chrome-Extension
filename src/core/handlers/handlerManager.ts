@@ -12,6 +12,8 @@ import { FormatType } from "../formatting/types/FormattingTypes";
 import { GmailHandler } from "./gmailHandler";
 import { GoogleChatHandler } from "./googleChatHandler";
 import { DiscordHandler } from "./discordHandler";
+import { ChatGptHandler } from "./chatGptHandler";
+import { GeminiHandler } from "./geminiHandler";
 
 interface HandlerRegistration {
   handler: {
@@ -63,6 +65,24 @@ export class HandlerManager {
         if (lexicalHandler) {
           lexicalHandler.initialize();
         }
+      } else if (
+        hostname.includes("chat.openai.com") ||
+        hostname.includes("chatgpt.com")
+      ) {
+        console.log("[LoadFast] Initializing ChatGptHandler...");
+        const chatGptHandler = ChatGptHandler.getInstance();
+        if (chatGptHandler) {
+          chatGptHandler.initialize();
+        }
+      } else if (
+        hostname.includes("gemini.google.com") ||
+        hostname.includes("bard.google.com")
+      ) {
+        console.log("[LoadFast] Initializing GoogleChatHandler for Gemini...");
+        const googleChatHandler = GoogleChatHandler.getInstance();
+        if (googleChatHandler) {
+          googleChatHandler.initialize();
+        }
       } else {
         console.log("[LoadFast] Initializing UniversalHandler...");
         const universalHandler = UniversalHandler.getInstance();
@@ -92,6 +112,48 @@ export class HandlerManager {
           name: string;
         },
         100,
+        ["plainText", "html"]
+      );
+
+      // Register ChatGPT handler for OpenAI platforms
+      this.registerHandler(
+        "chat.openai.com",
+        ChatGptHandler as unknown as {
+          getInstance(): BaseHandler;
+          name: string;
+        },
+        20,
+        ["plainText", "html"]
+      );
+
+      this.registerHandler(
+        "chatgpt.com",
+        ChatGptHandler as unknown as {
+          getInstance(): BaseHandler;
+          name: string;
+        },
+        20,
+        ["plainText", "html"]
+      );
+
+      // Register Gemini handler for Google platforms
+      this.registerHandler(
+        "gemini.google.com",
+        GoogleChatHandler as unknown as {
+          getInstance(): BaseHandler;
+          name: string;
+        },
+        20,
+        ["plainText", "html"]
+      );
+
+      this.registerHandler(
+        "bard.google.com",
+        GoogleChatHandler as unknown as {
+          getInstance(): BaseHandler;
+          name: string;
+        },
+        20,
         ["plainText", "html"]
       );
 

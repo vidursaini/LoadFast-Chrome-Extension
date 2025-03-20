@@ -119,6 +119,17 @@ export class UniversalHandler extends BaseHandler {
   private isValidTarget(element: HTMLElement | null): boolean {
     if (!element) return false;
 
+    // Skip AI Assistant websites
+    const hostname = window.location.hostname;
+    const isChatGpt =
+      hostname.includes("chat.openai.com") || hostname.includes("chatgpt.com");
+
+    const isGemini =
+      hostname.includes("gemini.google.com") ||
+      hostname.includes("bard.google.com");
+
+    if (isChatGpt || isGemini) return false;
+
     // Regular checks for all sites
     return (
       element instanceof HTMLInputElement ||
@@ -354,13 +365,11 @@ export class UniversalHandler extends BaseHandler {
         if (format === "html") {
           const hostname = window.location.hostname;
           const isClaudeEditor = hostname.includes("claude.ai");
-          const isChatGPTEditor = hostname.includes("chat.openai.com");
-          const isGeminiEditor = hostname.includes("gemini");
 
           // Clear existing content
           range.deleteContents();
 
-          if (isClaudeEditor || isChatGPTEditor || isGeminiEditor) {
+          if (isClaudeEditor) {
             // Split text into paragraphs, preserving original structure
             const paragraphs = text
               .split(/<\/p>\s*<p[^>]*>/)
@@ -369,7 +378,7 @@ export class UniversalHandler extends BaseHandler {
               .filter((p) => p.trim());
 
             console.log(
-              "[LoadFast] Processing paragraphs for AI editor:",
+              "[LoadFast] Processing paragraphs for Claude editor:",
               paragraphs
             );
 
@@ -384,11 +393,8 @@ export class UniversalHandler extends BaseHandler {
                 if (index < paragraphs.length - 1) {
                   const br = document.createElement("br");
                   range.insertNode(br);
-                  if (!isGeminiEditor) {
-                    // Gemini needs only single line breaks
-                    const br2 = document.createElement("br");
-                    range.insertNode(br2);
-                  }
+                  const br2 = document.createElement("br");
+                  range.insertNode(br2);
                   range.collapse(false);
                 }
               }

@@ -19,6 +19,8 @@ export class GoogleChatHandler extends BaseHandler {
   private findEditorInterval: number | null = null;
   private findEditorAttempts: number = 0;
   private readonly MAX_FIND_ATTEMPTS = 10;
+  private buffer: string = "";
+  private isProcessing: boolean = false;
 
   constructor() {
     super({
@@ -49,7 +51,22 @@ export class GoogleChatHandler extends BaseHandler {
     }
 
     try {
-      console.log("[LoadFast] Starting Google Chat handler");
+      // Detect if we're on Gemini
+      const hostname = window.location.hostname;
+      const isGemini =
+        hostname.includes("gemini.google.com") ||
+        hostname.includes("bard.google.com");
+
+      if (isGemini) {
+        console.log("[LoadFast] Starting Google Chat handler for Gemini");
+        // Set data-handler attribute if not already set
+        if (!document.documentElement.getAttribute("data-handler")) {
+          document.documentElement.setAttribute("data-handler", "gemini");
+          console.log("[LoadFast] Set handler to gemini");
+        }
+      } else {
+        console.log("[LoadFast] Starting Google Chat handler");
+      }
 
       // Start periodic checking for editor
       this.startEditorDetection();
@@ -146,13 +163,28 @@ export class GoogleChatHandler extends BaseHandler {
   }
 
   private findEditorElement(): HTMLElement | null {
+    const isGemini =
+      window.location.hostname.includes("gemini.google.com") ||
+      window.location.hostname.includes("bard.google.com");
+    const prefix = isGemini ? "[LoadFast] Gemini" : "[LoadFast]";
+
     // Try direct selectors first
     const directSelectors = [
       '[jsname="yrriRe"]',
       '[contenteditable="true"][role="textbox"]',
       ".KRoqRc.editable",
       '[aria-label="Message"][contenteditable="true"]',
+      // Gemini-specific selectors
+      '.ql-editor[contenteditable="true"]',
+      ".ql-container .ql-editor",
+      '[aria-label="Enter a prompt here"][contenteditable="true"]',
+      '[data-placeholder="Ask Gemini"][contenteditable="true"]',
+      '[aria-multiline="true"][role="textbox"]',
     ];
+
+    console.log(
+      `${prefix} Searching for editor with ${directSelectors.length} selectors`
+    );
 
     for (const selector of directSelectors) {
       const element = document.querySelector(selector);
@@ -160,7 +192,34 @@ export class GoogleChatHandler extends BaseHandler {
         element instanceof HTMLElement &&
         this.isValidEditorElement(element)
       ) {
+        console.log(`${prefix} Found editor with selector:`, selector);
         return element;
+      }
+    }
+
+    // If on Gemini, try additional search strategies
+    if (isGemini) {
+      console.log(
+        "[LoadFast] Gemini: Trying additional editor search strategies"
+      );
+
+      // Try finding any contenteditable div inside the Gemini interface
+      const mainContainer = document.querySelector(
+        ".chat-container, .conversational-interface, .main-interface, .input-area"
+      );
+      if (mainContainer) {
+        const editors = mainContainer.querySelectorAll(
+          '[contenteditable="true"]'
+        );
+        for (const editor of editors) {
+          if (
+            editor instanceof HTMLElement &&
+            this.isValidEditorElement(editor)
+          ) {
+            console.log("[LoadFast] Gemini: Found editor in main container");
+            return editor;
+          }
+        }
       }
     }
 
@@ -205,27 +264,35 @@ export class GoogleChatHandler extends BaseHandler {
       rect.width > 0 &&
       rect.height > 0;
 
+    // Check if this is a Gemini editor
+    const isGemini =
+      window.location.hostname.includes("gemini.google.com") ||
+      window.location.hostname.includes("bard.google.com");
+
+    const isGeminiEditor =
+      element.classList.contains("ql-editor") ||
+      element.closest(".ql-editor") ||
+      element.closest(".ql-container") ||
+      element.hasAttribute("data-placeholder") ||
+      element.getAttribute("aria-label") === "Enter a prompt here";
+
     const isEditable =
       element.isContentEditable ||
       element.getAttribute("g_editable") === "true" ||
-      element.getAttribute("role") === "textbox";
+      element.getAttribute("role") === "textbox" ||
+      isGeminiEditor;
 
     const isNotDisabled =
       element.getAttribute("aria-disabled") !== "true" &&
       !element.hasAttribute("disabled");
 
-    const isInViewport =
-      rect.top >= 0 &&
-      rect.left >= 0 &&
-      rect.bottom <=
-        (window.innerHeight || document.documentElement.clientHeight) &&
-      rect.right <= (window.innerWidth || document.documentElement.clientWidth);
-
     if (isVisible && isEditable && isNotDisabled) {
-      console.log("[LoadFast] Found valid editor element:", {
+      const prefix = isGemini ? "[LoadFast] Gemini" : "[LoadFast]";
+      console.log(`${prefix} Found valid editor element:`, {
         tag: element.tagName,
         id: element.id,
         classes: element.className,
+        isGeminiEditor: isGeminiEditor,
         rect: rect,
       });
       return true;
@@ -292,35 +359,68 @@ export class GoogleChatHandler extends BaseHandler {
     console.log("[LoadFast] Current stream:", currentText);
 
     // Check for triggers
-    this.checkTriggers(currentText);
+    this.checkTriggers();
   }
 
-  private async checkTriggers(text: string): Promise<void> {
+  public async checkTriggers() {
+    if (this.isProcessing) {
+      return;
+    }
+
+    this.isProcessing = true;
+    const isGemini =
+      window.location.hostname.includes("gemini") ||
+      window.location.hostname.includes("bard");
+    const prefix = isGemini ? "[LoadFast] Gemini" : "[LoadFast]";
+
     try {
+      console.log(`${prefix}: Checking triggers with buffer: '${this.buffer}'`);
+
+      // Load snippets directly from Chrome storage
       const result = await chrome.storage.sync.get(["snippets"]);
       const snippets = result.snippets || [];
+      console.log(`${prefix}: Loaded snippets count: ${snippets.length}`);
 
       for (const snippet of snippets) {
-        if (text.endsWith(snippet.trigger)) {
-          console.log("[LoadFast] Trigger matched:", snippet.trigger);
+        console.log(
+          `${prefix}: Checking snippet: ${snippet.id}, trigger: '${snippet.trigger}'`
+        );
+        if (this.buffer.endsWith(snippet.trigger)) {
+          console.log(
+            `${prefix}: Found matching trigger: '${snippet.trigger}' for snippet: ${snippet.id}`
+          );
+          console.log(
+            `${prefix}: Content length: ${
+              snippet.content.length
+            }, has HTML: ${/<[a-z][\s\S]*>/i.test(snippet.content)}`
+          );
 
-          // Remove the trigger from the stream
-          this.inputStream = this.inputStream.slice(0, -snippet.trigger.length);
+          // Delete the trigger word
+          const triggerLength = snippet.trigger.length;
+          const deleteSuccess = await this.deleteText(triggerLength);
+          console.log(`${prefix}: Delete result: ${deleteSuccess}`);
 
-          // Delete the trigger text
-          await this.deleteText(snippet.trigger.length);
+          // Reset the buffer after deletion
+          this.buffer = "";
 
-          // Insert the snippet
-          if (this.currentEditor) {
-            await this.insertText(this.currentEditor, snippet.content);
+          if (deleteSuccess) {
+            // Insert the snippet content
+            const insertResult = await this.insertText(
+              this.currentEditor!,
+              snippet.content
+            );
+            console.log(
+              `${prefix}: Insert result: ${insertResult.success}, method: ${insertResult.method}`
+            );
           }
 
-          this.clearStream("trigger matched");
           break;
         }
       }
     } catch (error) {
-      console.error("[LoadFast] Error checking triggers:", error);
+      console.error(`${prefix}: Error checking triggers:`, error);
+    } finally {
+      this.isProcessing = false;
     }
   }
 
@@ -334,45 +434,98 @@ export class GoogleChatHandler extends BaseHandler {
     });
   }
 
-  private handleKeyPress(event: KeyboardEvent): void {
+  /**
+   * Handle key press events for building the buffer
+   */
+  private handleKeyPress(event: KeyboardEvent) {
+    const isGemini =
+      window.location.hostname.includes("gemini") ||
+      window.location.hostname.includes("bard");
+    const prefix = isGemini ? "[LoadFast] Gemini" : "[LoadFast]";
+
+    // Set current editor
     const target = event.target as HTMLElement;
-    if (!this.isValidEditor(target)) return;
-
-    console.log("[LoadFast] Key pressed:", {
-      key: event.key,
-      code: event.code,
-      isComposing: event.isComposing,
-    });
-
-    if (event.isComposing) return; // Skip composition events
-
-    if (event.key.length === 1) {
-      const isWhitespace = /\s/.test(event.key);
-      this.addToStream(event.key, isWhitespace);
-    } else if (event.key === "Backspace") {
-      if (this.inputStream.length > 0) {
-        this.inputStream.pop();
-        console.log(
-          "[LoadFast] Stream after backspace:",
-          this.inputStream.join("")
-        );
-      }
-    } else if (event.key === "Enter" || event.key === "Escape") {
-      this.clearStream(event.key);
+    if (this.isValidEditorElement(target)) {
+      this.currentEditor = target;
+    } else {
+      return; // Not a valid editor, ignore
     }
+
+    if (event.key === "Backspace") {
+      // Handle backspace by removing the last character from the buffer
+      if (this.buffer.length > 0) {
+        this.buffer = this.buffer.substring(0, this.buffer.length - 1);
+        console.log(`${prefix}: Buffer after backspace: '${this.buffer}'`);
+      }
+      return;
+    }
+
+    if (event.key === "Enter" || event.key === "Escape") {
+      // Reset buffer on Enter or Escape
+      console.log(`${prefix}: Buffer reset due to ${event.key}`);
+      this.buffer = "";
+      return;
+    }
+
+    // Check if the event has a valid key that we want to track
+    if (
+      !event.key ||
+      event.key.length !== 1 ||
+      event.ctrlKey ||
+      event.metaKey
+    ) {
+      return;
+    }
+
+    // Update the buffer with the pressed key
+    this.buffer += event.key;
+    console.log(`${prefix}: Buffer updated: '${this.buffer}'`);
+
+    // Truncate buffer to maximum length (50 characters should be enough for any trigger)
+    if (this.buffer.length > 50) {
+      this.buffer = this.buffer.substring(this.buffer.length - 50);
+    }
+
+    // Check for trigger words
+    this.checkTriggers();
   }
 
-  private handleInput(event: Event): void {
-    const target = event.target as HTMLElement;
-    console.log("[LoadFast] Input event:", {
-      target: target.tagName,
-      contentEditable: target.contentEditable,
-      isEditor: this.isValidEditor(target),
-    });
+  /**
+   * Handle input events (needed for mobile and composition events)
+   */
+  private handleInput(event: Event) {
+    const isGemini =
+      window.location.hostname.includes("gemini") ||
+      window.location.hostname.includes("bard");
+    const prefix = isGemini ? "[LoadFast] Gemini" : "[LoadFast]";
 
-    if (this.isValidEditor(target)) {
+    // Set current editor if valid
+    const target = event.target as HTMLElement;
+    if (this.isValidEditorElement(target)) {
       this.currentEditor = target;
+    } else {
+      return; // Not a valid editor, ignore
     }
+
+    if (!this.currentEditor) {
+      return;
+    }
+
+    // Get the current text content
+    const currentText = this.currentEditor.textContent || "";
+
+    // Update the buffer with the latest content
+    // For simplicity, just use the last 50 characters
+    if (currentText.length > 50) {
+      this.buffer = currentText.substring(currentText.length - 50);
+    } else {
+      this.buffer = currentText;
+    }
+
+    console.log(`${prefix}: Buffer updated from input event: '${this.buffer}'`);
+
+    // Check for trigger words
+    this.checkTriggers();
   }
 
   private handleCompositionEnd(event: CompositionEvent): void {
@@ -381,7 +534,7 @@ export class GoogleChatHandler extends BaseHandler {
   }
 
   private isValidEditor(element: HTMLElement): boolean {
-    // Direct match
+    // Direct match for Google Chat
     if (
       element.matches('div[aria-label="Message"]') ||
       element.matches('div[contenteditable="true"]') ||
@@ -395,109 +548,140 @@ export class GoogleChatHandler extends BaseHandler {
       return this.isValidEditorElement(element);
     }
 
+    // Direct match for Gemini
+    if (
+      element.matches(".ql-editor") ||
+      element.matches(".ql-container .ql-editor") ||
+      element.matches('[aria-label="Enter a prompt here"]') ||
+      element.matches('[data-placeholder="Ask Gemini"]') ||
+      element.matches('[aria-multiline="true"][role="textbox"]')
+    ) {
+      return this.isValidEditorElement(element);
+    }
+
     // Check if element is the current editor
     if (this.currentEditor && element === this.currentEditor) {
       return true;
     }
 
-    // Check parent elements
-    const parent = element.closest(
+    // Check parent elements for Google Chat
+    const chatParent = element.closest(
       'div[aria-label="Message"], div[contenteditable="true"], [jsname="yrriRe"], [g_editable="true"], [role="textbox"], .editable, .KRoqRc, .hj99tb'
     );
-    if (parent instanceof HTMLElement) {
-      return this.isValidEditorElement(parent);
+    if (chatParent instanceof HTMLElement) {
+      return this.isValidEditorElement(chatParent);
+    }
+
+    // Check parent elements for Gemini
+    const geminiParent = element.closest(
+      '.ql-editor, .ql-container .ql-editor, [aria-label="Enter a prompt here"], [data-placeholder="Ask Gemini"], [aria-multiline="true"][role="textbox"]'
+    );
+    if (geminiParent instanceof HTMLElement) {
+      return this.isValidEditorElement(geminiParent);
     }
 
     return false;
   }
 
+  /**
+   * Insert text at the current position in the editor
+   */
   public async insertText(
     element: HTMLElement,
     text: string,
     options?: InsertOptions
   ): Promise<InsertionResult> {
     try {
-      console.log("[LoadFast] Attempting to insert text:", text);
+      if (!text) {
+        console.log("[LoadFast] No text to insert");
+        return {
+          success: false,
+          method: "multi-strategy-insertion",
+          error: new Error("No text to insert"),
+        };
+      }
 
-      const editor = this.currentEditor || element;
-      if (!editor) {
-        throw new Error("No editor found");
+      const isGemini =
+        window.location.hostname.includes("gemini") ||
+        window.location.hostname.includes("bard");
+      const prefix = isGemini ? "[LoadFast] Gemini" : "[LoadFast]";
+
+      // 1. Check if text has HTML tags
+      const hasHTMLTags = /<[a-z][\s\S]*>/i.test(text);
+      console.log(
+        `${prefix}: Inserting text, length=${text.length}, hasHTML=${hasHTMLTags}`
+      );
+
+      let processedText = text;
+
+      // Process HTML content if we're on Gemini
+      if (hasHTMLTags) {
+        processedText = this.processHtmlContent(text, isGemini);
       }
 
       // Focus the editor
+      const editor = this.currentEditor || element;
       editor.focus();
       await new Promise((resolve) => setTimeout(resolve, 50));
 
-      // Try multiple insertion strategies
       let success = false;
 
-      // Strategy 1: execCommand
+      // 2. Try execCommand "insertText" approach
       try {
-        success = document.execCommand("insertText", false, text);
-        if (success) {
-          console.log("[LoadFast] Inserted text using execCommand");
-        }
+        success = document.execCommand("insertText", false, processedText);
+        console.log(`${prefix}: insertText using execCommand: ${success}`);
       } catch (e) {
-        console.log("[LoadFast] execCommand failed:", e);
+        console.log(`${prefix}: execCommand failed:`, e);
       }
 
-      // Strategy 2: Selection API
+      // 3. If execCommand fails, try using the Selection API
       if (!success) {
-        try {
-          const selection = window.getSelection();
-          if (selection && selection.rangeCount > 0) {
-            const range = selection.getRangeAt(0);
-            range.deleteContents();
-            range.insertNode(document.createTextNode(text));
-            range.collapse(false);
-            success = true;
-            console.log("[LoadFast] Inserted text using Selection API");
-          }
-        } catch (e) {
-          console.log("[LoadFast] Selection API failed:", e);
+        const selection = window.getSelection();
+        if (selection && selection.rangeCount > 0) {
+          const range = selection.getRangeAt(0);
+          range.deleteContents();
+
+          // Create text node with processed content
+          const textNode = document.createTextNode(processedText);
+          range.insertNode(textNode);
+
+          // Set selection after inserted text
+          range.setStartAfter(textNode);
+          range.setEndAfter(textNode);
+          selection.removeAllRanges();
+          selection.addRange(range);
+
+          console.log(`${prefix}: insertText using Selection API`);
+          success = true;
+        } else {
+          console.log(`${prefix}: No valid selection found`);
         }
       }
 
-      // Strategy 3: Direct textContent manipulation
+      // 4. If both approaches fail, try directly modifying the editor
       if (!success) {
-        try {
-          const originalContent = editor.textContent || "";
-          const selection = window.getSelection();
-          const position = selection?.rangeCount
-            ? selection.getRangeAt(0).startOffset
-            : originalContent.length;
+        if (editor && editor.isContentEditable) {
+          // Insert text at cursor position
+          editor.focus();
+          document.execCommand("insertText", false, processedText);
 
-          editor.textContent =
-            originalContent.slice(0, position) +
-            text +
-            originalContent.slice(position);
+          // Dispatch input event to notify editor of changes
+          const inputEvent = new InputEvent("input", {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            data: processedText,
+          });
+          editor.dispatchEvent(inputEvent);
+
+          console.log(`${prefix}: insertText by direct editor modification`);
           success = true;
-          console.log("[LoadFast] Inserted text using direct manipulation");
-        } catch (e) {
-          console.log("[LoadFast] Direct manipulation failed:", e);
+        } else {
+          console.log(`${prefix}: No valid editor found`);
         }
       }
 
       if (success) {
-        // Fire simulated events
-        editor.dispatchEvent(
-          new InputEvent("beforeinput", {
-            inputType: "insertText",
-            data: text,
-            bubbles: true,
-            cancelable: true,
-          })
-        );
-
-        editor.dispatchEvent(
-          new InputEvent("input", {
-            inputType: "insertText",
-            data: text,
-            bubbles: true,
-            cancelable: true,
-          })
-        );
-
         return {
           success: true,
           method: "multi-strategy-insertion",
@@ -505,57 +689,82 @@ export class GoogleChatHandler extends BaseHandler {
       }
 
       throw new Error("All insertion strategies failed");
-    } catch (error) {
-      console.error("[LoadFast] Error inserting text:", error);
+    } catch (e) {
+      console.error("[LoadFast] Error inserting text:", e);
       return {
         success: false,
         method: "multi-strategy-insertion",
-        error:
-          error instanceof Error ? error : new Error("Unknown error occurred"),
+        error: e instanceof Error ? e : new Error("Unknown error occurred"),
       };
     }
   }
 
-  private async deleteText(length: number): Promise<boolean> {
-    if (!this.currentEditor) return false;
+  /**
+   * Delete text from the editor
+   */
+  public deleteText(triggerLength: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      try {
+        const isGemini =
+          window.location.hostname.includes("gemini") ||
+          window.location.hostname.includes("bard");
+        const prefix = isGemini ? "[LoadFast] Gemini" : "[LoadFast]";
 
-    try {
-      const selection = window.getSelection();
-      if (!selection || !selection.rangeCount) return false;
+        console.log(`${prefix}: Deleting ${triggerLength} characters`);
 
-      const range = selection.getRangeAt(0);
-      const start = range.startOffset - length;
+        if (!this.currentEditor) {
+          console.log(`${prefix}: No current editor found`);
+          resolve(false);
+          return;
+        }
 
-      // Create a new range for deletion
-      const deleteRange = document.createRange();
-      deleteRange.setStart(range.startContainer, Math.max(0, start));
-      deleteRange.setEnd(range.startContainer, range.startOffset);
+        // Focus the editor
+        this.currentEditor.focus();
 
-      // Delete the content
-      deleteRange.deleteContents();
+        // Get the current selection
+        const selection = window.getSelection();
+        if (!selection || selection.rangeCount === 0) {
+          console.log(`${prefix}: No selection found`);
+          resolve(false);
+          return;
+        }
 
-      // Fire input events
-      this.currentEditor.dispatchEvent(
-        new InputEvent("beforeinput", {
-          inputType: "deleteContentBackward",
+        const range = selection.getRangeAt(0);
+        const editor = this.currentEditor;
+
+        // Create a new range for deletion
+        const deleteRange = document.createRange();
+        deleteRange.setStart(
+          range.startContainer,
+          range.startOffset - triggerLength
+        );
+        deleteRange.setEnd(range.startContainer, range.startOffset);
+
+        // Delete the content
+        selection.removeAllRanges();
+        selection.addRange(deleteRange);
+
+        // Use execCommand for deletion
+        const success = document.execCommand("delete", false);
+        console.log(`${prefix}: Deletion result: ${success}`);
+
+        // Dispatch input event to notify the editor of the change
+        const inputEvent = new InputEvent("input", {
           bubbles: true,
           cancelable: true,
-        })
-      );
+          composed: true,
+        });
+        editor.dispatchEvent(inputEvent);
 
-      this.currentEditor.dispatchEvent(
-        new InputEvent("input", {
-          inputType: "deleteContentBackward",
-          bubbles: true,
-          cancelable: true,
-        })
-      );
+        // Restore focus to editor
+        editor.focus();
 
-      return true;
-    } catch (error) {
-      console.error("[LoadFast] Error deleting text:", error);
-      return false;
-    }
+        resolve(success);
+      } catch (error) {
+        console.error("[LoadFast] Error deleting text:", error);
+        resolve(false);
+      }
+    });
   }
 
   cleanup(): void {
@@ -586,8 +795,56 @@ export class GoogleChatHandler extends BaseHandler {
       this.currentEditor = null;
     }
 
+    // Clean up Gemini data-handler if present
+    if (document.documentElement.getAttribute("data-handler") === "gemini") {
+      document.documentElement.removeAttribute("data-handler");
+      console.log("[LoadFast] Removed Gemini data-handler attribute");
+    }
+
     this._isInitialized = false;
     this.inputStream = [];
     console.log("[LoadFast] Handler cleaned up");
+  }
+
+  /**
+   * Process HTML content for insertion, ensuring it's properly formatted
+   * particularly for Gemini which can't handle HTML tags directly
+   */
+  private processHtmlContent(content: string, isGemini: boolean): string {
+    // If content doesn't have HTML tags or we're not on Gemini, return as is
+    if (!/<[a-z][\s\S]*>/i.test(content) || !isGemini) {
+      return content;
+    }
+
+    const prefix = isGemini ? "[LoadFast] Gemini" : "[LoadFast]";
+    console.log(`${prefix}: Processing HTML content for insertion`);
+
+    // Extract text from HTML paragraphs
+    let paragraphs: string[] = [];
+
+    // Handle <p> tags
+    if (content.includes("<p>") || content.includes("</p>")) {
+      paragraphs = content
+        .split(/<\/p>\s*<p[^>]*>/)
+        .map((p) => p.replace(/<p[^>]*>|<\/p>/g, ""))
+        .map((p) => p.replace(/<[^>]*>/g, ""))
+        .filter((p) => p.trim());
+    } else {
+      // Handle <br> and <div> tags
+      paragraphs = content
+        .split(/<br\s*\/?>|<\/div>\s*<div[^>]*>/)
+        .map((p) => p.replace(/<div[^>]*>|<\/div>/g, ""))
+        .map((p) => p.replace(/<[^>]*>/g, ""))
+        .filter((p) => p.trim());
+    }
+
+    // Join paragraphs with double newlines to preserve paragraph breaks
+    const processed = paragraphs.join("\n\n");
+    console.log(
+      `${prefix}: Processed HTML content:`,
+      processed.length > 100 ? processed.substring(0, 97) + "..." : processed
+    );
+
+    return processed;
   }
 }
