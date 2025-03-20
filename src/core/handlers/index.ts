@@ -10,6 +10,7 @@ export { HandlerManager } from "./handlerManager";
 export { GmailHandler } from "./gmailHandler";
 export { GoogleChatHandler } from "./googleChatHandler";
 export { DiscordHandler } from "./discordHandler";
+export { WhatsAppHandler } from "./whatsappHandler";
 
 import { EditorType } from "../detection/editorDetector";
 import { BaseHandler } from "./baseHandler";
@@ -23,6 +24,7 @@ import { RedditHandler } from "./redditHandler";
 import { GmailHandler } from "./gmailHandler";
 import { GoogleChatHandler } from "./googleChatHandler";
 import { DiscordHandler } from "./discordHandler";
+import { WhatsAppHandler } from "./whatsappHandler";
 
 export function getHandler(type: EditorType): BaseHandler {
   switch (type) {
@@ -44,6 +46,8 @@ export function getHandler(type: EditorType): BaseHandler {
       return GoogleChatHandler.getInstance();
     case EditorType.Discord:
       return DiscordHandler.getInstance();
+    case EditorType.WhatsApp:
+      return WhatsAppHandler.getInstance();
     default:
       return new MonitoringHandler();
   }

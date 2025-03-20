@@ -31,6 +31,27 @@ export const siteConfigs: Record<string, SiteConfig> = {
       useNativeInsertion: false,
     },
   },
+  "web.whatsapp.com": {
+    editorType: EditorType.Lexical,
+    selectors: [
+      'div[contenteditable="true"][role="textbox"]',
+      'div[contenteditable="true"]',
+      'div[data-tab="1"][role="textbox"]',
+      'div[data-testid="conversation-compose-box-input"]',
+      'div.selectable-text[contenteditable="true"]',
+      'div.copyable-text[contenteditable="true"]',
+      'div.selectable-text.copyable-text[spellcheck="true"]',
+      'div[role="textbox"].focused',
+    ],
+    insertionDelay: 50,
+    maxRetries: 3,
+    customEvents: ["input", "change", "beforeinput"],
+    features: {
+      supportsRichText: false,
+      requiresFocus: true,
+      useNativeInsertion: true,
+    },
+  },
   "discord.com": {
     editorType: EditorType.Discord,
     selectors: [

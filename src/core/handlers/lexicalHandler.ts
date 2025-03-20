@@ -12,8 +12,11 @@ export class LexicalHandler extends BaseHandler {
   private triggerBuffer: string = "";
   private isProcessing: boolean = false;
   private handleKeyDown: ((event: KeyboardEvent) => void) | null = null;
+  private handleInput: ((event: Event) => void) | null = null;
   private lastDeletion: number | null = null;
   private readonly deletionTimeout = 100; // ms
+  private platform: "facebook" | "messenger" | "whatsapp" | "unknown" =
+    "unknown";
 
   public static readonly SELECTORS = {
     EDITOR: [
@@ -26,6 +29,14 @@ export class LexicalHandler extends BaseHandler {
       'div[role="textbox"][contenteditable="true"]',
       'div[aria-label="What\'s on your mind?"]',
       'div[aria-label="Write a comment"]',
+      // WhatsApp Web selectors
+      'div.selectable-text[contenteditable="true"]',
+      'div.copyable-text[contenteditable="true"]',
+      'div[data-tab="1"][role="textbox"]',
+      'div[data-tab="10"][role="textbox"]',
+      'div.selectable-text.copyable-text[spellcheck="true"]',
+      'div[contenteditable="true"][data-lexical-editor="true"]',
+      'div[role="textbox"].focused',
     ],
   };
 
@@ -64,15 +75,27 @@ export class LexicalHandler extends BaseHandler {
       const hostname = window.location.hostname.toLowerCase();
       if (
         !hostname.includes("facebook.com") &&
-        !hostname.includes("messenger.com")
+        !hostname.includes("messenger.com") &&
+        !hostname.includes("web.whatsapp.com")
       ) {
         console.log(
-          "[LoadFast] Not on Facebook/Messenger, skipping LexicalHandler"
+          "[LoadFast] Not on a supported site, skipping LexicalHandler"
         );
         return false;
       }
 
-      console.log("[LoadFast] Initializing LexicalHandler for Facebook...");
+      // Determine platform
+      if (hostname.includes("facebook.com")) {
+        this.platform = "facebook";
+      } else if (hostname.includes("messenger.com")) {
+        this.platform = "messenger";
+      } else if (hostname.includes("web.whatsapp.com")) {
+        this.platform = "whatsapp";
+      }
+
+      console.log(
+        "[LoadFast] Initializing LexicalHandler for " + this.platform
+      );
 
       // Setup keyboard listener first
       this.setupKeyboardListener();
@@ -114,10 +137,20 @@ export class LexicalHandler extends BaseHandler {
       document.removeEventListener("keydown", this.handleKeyDown, true);
       this.handleKeyDown = null;
     }
+
+    // Remove input event listener for WhatsApp if present
+    if (this.platform === "whatsapp" && this.handleInput) {
+      document.removeEventListener("input", this.handleInput, true);
+      this.handleInput = null;
+    }
+
     this._isInitialized = false;
     this.triggerBuffer = "";
     this.isProcessing = false;
     this.lastDeletion = null;
+    this.platform = "unknown";
+
+    console.log("[LoadFast] LexicalHandler cleaned up");
   }
 
   private setupKeyboardListener() {
@@ -127,6 +160,16 @@ export class LexicalHandler extends BaseHandler {
     this.handleKeyDown = async (event: KeyboardEvent) => {
       const activeElement = document.activeElement;
       if (!this.isLexicalEditor(activeElement as HTMLElement)) return;
+
+      // For WhatsApp, log additional details
+      if (this.platform === "whatsapp") {
+        console.log(
+          "[LoadFast] WhatsApp keydown event:",
+          event.key,
+          "Current buffer:",
+          this.triggerBuffer
+        );
+      }
 
       if (event.key.length === 1 || event.key === ".") {
         this.triggerBuffer += event.key;
@@ -150,7 +193,31 @@ export class LexicalHandler extends BaseHandler {
     };
 
     document.addEventListener("keydown", this.handleKeyDown, true);
-    console.log("[LoadFast] Set up Lexical keyboard listener");
+
+    // WhatsApp also needs input event handling
+    if (this.platform === "whatsapp") {
+      document.addEventListener(
+        "input",
+        (event) => {
+          const element = event.target as HTMLElement;
+          if (this.isLexicalEditor(element)) {
+            // Keep last 30 chars of content in buffer
+            this.triggerBuffer = (element.textContent || "").slice(-30);
+            console.log(
+              "[LoadFast] Buffer updated from input:",
+              this.triggerBuffer
+            );
+            this.checkTriggers(element);
+          }
+        },
+        true
+      );
+    }
+
+    console.log(
+      "[LoadFast] Set up Lexical keyboard listener for",
+      this.platform
+    );
   }
 
   private isLexicalEditor(element: HTMLElement | null): boolean {
@@ -162,6 +229,7 @@ export class LexicalHandler extends BaseHandler {
         element: element.tagName,
         class: element.className,
         role: element.getAttribute("role"),
+        platform: this.platform,
       });
     }
     return isMatch;
@@ -175,28 +243,45 @@ export class LexicalHandler extends BaseHandler {
       const result = await chrome.storage.sync.get(["snippets"]);
       const snippets = result.snippets || [];
 
+      console.log("[LoadFast] Checking triggers on platform:", this.platform);
+
       for (const snippet of snippets) {
         if (this.triggerBuffer.endsWith(snippet.trigger)) {
           console.log("[LoadFast] Trigger matched:", snippet.trigger);
 
           try {
-            // First, simulate backspace events to delete the trigger
-            for (let i = 0; i < snippet.trigger.length; i++) {
-              const backspaceEvent = new KeyboardEvent("keydown", {
-                key: "Backspace",
-                code: "Backspace",
-                keyCode: 8,
-                which: 8,
-                bubbles: true,
-                cancelable: true,
-              });
-              element.dispatchEvent(backspaceEvent);
-              // Small delay between backspaces
-              await new Promise((resolve) => setTimeout(resolve, 5));
+            let deletionSuccess = false;
+
+            // WhatsApp requires special handling
+            if (this.platform === "whatsapp") {
+              // For WhatsApp, we need more aggressive deletion
+              deletionSuccess = await this.safeDelete(element, snippet.trigger);
+            } else {
+              // For Facebook/Messenger, use backspace simulation
+              // First, simulate backspace events to delete the trigger
+              for (let i = 0; i < snippet.trigger.length; i++) {
+                const backspaceEvent = new KeyboardEvent("keydown", {
+                  key: "Backspace",
+                  code: "Backspace",
+                  keyCode: 8,
+                  which: 8,
+                  bubbles: true,
+                  cancelable: true,
+                });
+                element.dispatchEvent(backspaceEvent);
+                // Small delay between backspaces
+                await new Promise((resolve) => setTimeout(resolve, 5));
+              }
+              deletionSuccess = true;
             }
 
             // Wait a bit after deletion
             await new Promise((resolve) => setTimeout(resolve, 20));
+
+            if (!deletionSuccess) {
+              console.log("[LoadFast] Deletion failed, skipping insertion");
+              continue;
+            }
 
             // Check if content looks like HTML
             const hasHTMLTags = /<[a-z][\s\S]*>/i.test(snippet.content);
@@ -244,6 +329,65 @@ export class LexicalHandler extends BaseHandler {
   ): Promise<boolean> {
     if (this.isRecentlyDeleted()) return false;
 
+    console.log(
+      "[LoadFast] Safe delete called for platform:",
+      this.platform,
+      "trigger:",
+      triggerWord
+    );
+
+    // Special WhatsApp handling
+    if (this.platform === "whatsapp") {
+      try {
+        // Get current content
+        const content = element.textContent || "";
+
+        // Check if the trigger is actually at the end
+        if (!content.endsWith(triggerWord)) {
+          console.log("[LoadFast] WhatsApp: Trigger not at end of content");
+          return false;
+        }
+
+        // New content without the trigger
+        const newContent = content.substring(
+          0,
+          content.length - triggerWord.length
+        );
+        console.log(
+          "[LoadFast] WhatsApp: Content before:",
+          content,
+          "After:",
+          newContent
+        );
+
+        // Clear and set new content directly
+        element.innerHTML = "";
+        const textNode = document.createTextNode(newContent);
+        element.appendChild(textNode);
+
+        // Dispatch events to ensure WhatsApp picks up the change
+        element.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        element.dispatchEvent(new Event("change", { bubbles: true }));
+
+        // Set cursor to end
+        const selection = window.getSelection();
+        if (selection) {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          range.collapse(false); // to end
+          selection.removeAllRanges();
+          selection.addRange(range);
+        }
+
+        this.lastDeletion = Date.now();
+        return true;
+      } catch (error) {
+        console.error("[LoadFast] WhatsApp deletion failed:", error);
+        return false;
+      }
+    }
+
+    // Standard handling for other platforms
     const selection = window.getSelection();
     if (!selection || !selection.rangeCount) return false;
 
@@ -339,6 +483,63 @@ export class LexicalHandler extends BaseHandler {
 
       // Focus the editor first
       element.focus();
+
+      console.log(
+        "[LoadFast] Inserting text on platform:",
+        this.platform,
+        "format:",
+        options?.format
+      );
+
+      // WhatsApp-specific handling
+      if (this.platform === "whatsapp") {
+        try {
+          // Try first with execCommand
+          const beforeContent = element.textContent || "";
+
+          document.execCommand("insertText", false, text);
+
+          // Verify text was inserted
+          const afterContent = element.textContent || "";
+          const expectedContent = beforeContent + text;
+
+          if (afterContent === expectedContent) {
+            console.log(
+              "[LoadFast] WhatsApp insertion succeeded with execCommand"
+            );
+            return { success: true, method: "execCommand" };
+          }
+
+          console.log(
+            "[LoadFast] WhatsApp execCommand failed, trying direct insertion"
+          );
+
+          // Try direct content manipulation
+          element.innerHTML = "";
+          const textNode = document.createTextNode(expectedContent);
+          element.appendChild(textNode);
+
+          // Dispatch events
+          element.dispatchEvent(new InputEvent("input", { bubbles: true }));
+          element.dispatchEvent(new Event("change", { bubbles: true }));
+
+          // Set cursor to end
+          const selection = window.getSelection();
+          if (selection) {
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            range.collapse(false); // to end
+            selection.removeAllRanges();
+            selection.addRange(range);
+          }
+
+          console.log("[LoadFast] WhatsApp direct insertion completed");
+          return { success: true, method: "direct" };
+        } catch (error) {
+          console.error("[LoadFast] WhatsApp insertion failed:", error);
+          throw error;
+        }
+      }
 
       if (options?.format === "html") {
         // Convert HTML to plain text with line breaks

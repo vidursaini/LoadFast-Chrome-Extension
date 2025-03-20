@@ -55,6 +55,14 @@ export class HandlerManager {
         if (discordHandler) {
           discordHandler.initialize();
         }
+      } else if (hostname.includes("web.whatsapp.com")) {
+        console.log(
+          "[LoadFast] Initializing LexicalHandler for WhatsApp Web..."
+        );
+        const lexicalHandler = LexicalHandler.getInstance();
+        if (lexicalHandler) {
+          lexicalHandler.initialize();
+        }
       } else {
         console.log("[LoadFast] Initializing UniversalHandler...");
         const universalHandler = UniversalHandler.getInstance();
@@ -85,6 +93,17 @@ export class HandlerManager {
         },
         100,
         ["plainText", "html"]
+      );
+
+      // Replace WhatsApp handler with Lexical handler
+      this.registerHandler(
+        "web.whatsapp.com",
+        LexicalHandler as unknown as {
+          getInstance(): BaseHandler;
+          name: string;
+        },
+        10,
+        ["lexical", "html"]
       );
 
       // Add X.com handler with high priority

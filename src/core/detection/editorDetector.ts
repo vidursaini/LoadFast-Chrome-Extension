@@ -13,6 +13,7 @@ export enum EditorType {
   Gmail = "gmail",
   GoogleChat = "googleChat",
   Discord = "discord",
+  WhatsApp = "whatsapp",
 }
 
 export interface EditorInfo {
@@ -23,6 +24,19 @@ export interface EditorInfo {
 
 export class EditorDetector {
   detect(element: HTMLElement): EditorInfo {
+    // Check for WhatsApp editor
+    if (
+      window.location.hostname.includes("web.whatsapp.com") &&
+      (element.matches('div[contenteditable="true"][role="textbox"]') ||
+        element.matches('div.selectable-text[contenteditable="true"]') ||
+        element.matches('div.copyable-text[contenteditable="true"]') ||
+        element.matches('div[data-tab="1"][role="textbox"]') ||
+        element.matches('div[data-tab="10"][role="textbox"]'))
+    ) {
+      // Return Lexical type for WhatsApp now
+      return { type: EditorType.Lexical, framework: "Meta" };
+    }
+
     // Check for Discord editor
     if (
       window.location.hostname.includes("discord.com") &&
@@ -63,10 +77,13 @@ export class EditorDetector {
 
     // Check for Lexical editor
     if (
-      element.matches('[data-lexical-editor="true"]') ||
-      element.closest('[data-lexical-editor="true"]')
+      element.getAttribute("data-lexical-editor") === "true" ||
+      element.matches('div[data-lexical-editor="true"]') ||
+      element.closest('[data-lexical-editor="true"]') ||
+      (window.location.hostname.includes("facebook.com") &&
+        element.isContentEditable)
     ) {
-      return { type: EditorType.Lexical };
+      return { type: EditorType.Lexical, framework: "Meta" };
     }
 
     // Check for Draft.js editor
