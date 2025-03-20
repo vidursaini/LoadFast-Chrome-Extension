@@ -16,6 +16,7 @@ export enum EditorType {
   WhatsApp = "whatsapp",
   ChatGpt = "chatGpt",
   Gemini = "gemini",
+  Claude = "claude",
 }
 
 export interface EditorInfo {
@@ -34,6 +35,15 @@ export class EditorDetector {
         element.matches('[contenteditable="true"]'))
     ) {
       return { type: EditorType.ChatGpt };
+    }
+
+    // Check for Claude editor
+    if (
+      window.location.hostname.includes("claude.ai") &&
+      (element.matches('[role="textbox"]') ||
+        element.matches('[contenteditable="true"]'))
+    ) {
+      return { type: EditorType.Claude };
     }
 
     // Check for Gemini editor

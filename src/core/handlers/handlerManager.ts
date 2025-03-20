@@ -14,6 +14,7 @@ import { GoogleChatHandler } from "./googleChatHandler";
 import { DiscordHandler } from "./discordHandler";
 import { ChatGptHandler } from "./chatGptHandler";
 import { GeminiHandler } from "./geminiHandler";
+import { ClaudeHandler } from "./claudeHandler";
 
 interface HandlerRegistration {
   handler: {
@@ -83,6 +84,12 @@ export class HandlerManager {
         if (googleChatHandler) {
           googleChatHandler.initialize();
         }
+      } else if (hostname.includes("claude.ai")) {
+        console.log("[LoadFast] Initializing ClaudeHandler...");
+        const claudeHandler = ClaudeHandler.getInstance();
+        if (claudeHandler) {
+          claudeHandler.initialize();
+        }
       } else {
         console.log("[LoadFast] Initializing UniversalHandler...");
         const universalHandler = UniversalHandler.getInstance();
@@ -129,6 +136,17 @@ export class HandlerManager {
       this.registerHandler(
         "chatgpt.com",
         ChatGptHandler as unknown as {
+          getInstance(): BaseHandler;
+          name: string;
+        },
+        20,
+        ["plainText", "html"]
+      );
+
+      // Register Claude handler
+      this.registerHandler(
+        "claude.ai",
+        ClaudeHandler as unknown as {
           getInstance(): BaseHandler;
           name: string;
         },

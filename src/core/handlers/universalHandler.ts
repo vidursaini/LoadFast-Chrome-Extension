@@ -121,6 +121,7 @@ export class UniversalHandler extends BaseHandler {
 
     // Skip AI Assistant websites
     const hostname = window.location.hostname;
+
     const isChatGpt =
       hostname.includes("chat.openai.com") || hostname.includes("chatgpt.com");
 
@@ -128,7 +129,9 @@ export class UniversalHandler extends BaseHandler {
       hostname.includes("gemini.google.com") ||
       hostname.includes("bard.google.com");
 
-    if (isChatGpt || isGemini) return false;
+    const isClaude = hostname.includes("claude.ai");
+
+    if (isChatGpt || isGemini || isClaude) return false;
 
     // Regular checks for all sites
     return (
@@ -364,7 +367,7 @@ export class UniversalHandler extends BaseHandler {
 
         if (format === "html") {
           const hostname = window.location.hostname;
-          const isClaudeEditor = hostname.includes("claude.ai");
+          const isClaudeEditor = false;
 
           // Clear existing content
           range.deleteContents();
