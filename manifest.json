@@ -11,6 +11,15 @@
     "tabs"
   ],
   "host_permissions": ["<all_urls>"],
+  "action": {
+    "default_popup": "popup/index.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
   "background": {
     "service_worker": "background.js"
   },
@@ -25,14 +34,10 @@
   "commands": {
     "_execute_action": {
       "suggested_key": {
-        "default": "Alt+L",
-        "mac": "Alt+L"
+        "default": "Alt+L"
       },
       "description": "Open the extension popup"
     }
-  },
-  "action": {
-    "default_popup": "popup/index.html"
   },
   "externally_connectable": {
     "matches": ["http://localhost:3000/*", "https://loadfast.store/*"]

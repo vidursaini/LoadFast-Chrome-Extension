@@ -34,8 +34,7 @@
   "commands": {
     "_execute_action": {
       "suggested_key": {
-        "default": "Alt+L",
-        "mac": "Alt+L"
+        "default": "Alt+L"
       },
       "description": "Open the extension popup"
     }
