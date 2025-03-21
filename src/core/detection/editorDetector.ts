@@ -13,7 +13,7 @@ export enum EditorType {
   Gmail = "gmail",
   GoogleChat = "googleChat",
   Discord = "discord",
-  WhatsApp = "whatsapp",
+  WhatsApp = "whatsApp",
   ChatGpt = "chatGpt",
   Gemini = "gemini",
   Claude = "claude",
@@ -65,8 +65,7 @@ export class EditorDetector {
         element.matches('div[data-tab="1"][role="textbox"]') ||
         element.matches('div[data-tab="10"][role="textbox"]'))
     ) {
-      // Return Lexical type for WhatsApp now
-      return { type: EditorType.Lexical, framework: "Meta" };
+      return { type: EditorType.WhatsApp };
     }
 
     // Check for Discord editor

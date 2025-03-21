@@ -13,6 +13,7 @@ export { DiscordHandler } from "./discordHandler";
 export { ChatGptHandler } from "./chatGptHandler";
 export { GeminiHandler } from "./geminiHandler";
 export { ClaudeHandler } from "./claudeHandler";
+export { WhatsAppHandler } from "./whatsAppHandler";
 
 import { EditorType } from "../detection/editorDetector";
 import { BaseHandler } from "./baseHandler";
@@ -29,19 +30,18 @@ import { DiscordHandler } from "./discordHandler";
 import { ChatGptHandler } from "./chatGptHandler";
 import { GeminiHandler } from "./geminiHandler";
 import { ClaudeHandler } from "./claudeHandler";
+import { WhatsAppHandler } from "./whatsAppHandler";
 
 export function getHandler(type: EditorType): BaseHandler {
   switch (type) {
     case EditorType.Lexical:
       return LexicalHandler.getInstance();
     case EditorType.X:
-      return XHandler.getInstance();
+      return XHandler.getInstance() as unknown as BaseHandler;
     case EditorType.GoogleDocs:
       return GoogleDocsHandler.getInstance();
-    case EditorType.GoogleSheets:
-      return GoogleSheetsHandler.getInstance();
     case EditorType.Reddit:
-      return new RedditHandler();
+      return new RedditHandler() as unknown as BaseHandler;
     case EditorType.Universal:
       return UniversalHandler.getInstance();
     case EditorType.Gmail:
@@ -51,7 +51,7 @@ export function getHandler(type: EditorType): BaseHandler {
     case EditorType.Discord:
       return DiscordHandler.getInstance();
     case EditorType.WhatsApp:
-      return LexicalHandler.getInstance();
+      return WhatsAppHandler.getInstance();
     case EditorType.ChatGpt:
       return ChatGptHandler.getInstance();
     case EditorType.Gemini:

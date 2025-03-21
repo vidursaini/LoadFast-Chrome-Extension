@@ -15,6 +15,7 @@ import { DiscordHandler } from "./discordHandler";
 import { ChatGptHandler } from "./chatGptHandler";
 import { GeminiHandler } from "./geminiHandler";
 import { ClaudeHandler } from "./claudeHandler";
+import { WhatsAppHandler } from "./whatsAppHandler";
 
 interface HandlerRegistration {
   handler: {
@@ -60,11 +61,11 @@ export class HandlerManager {
         }
       } else if (hostname.includes("web.whatsapp.com")) {
         console.log(
-          "[LoadFast] Initializing LexicalHandler for WhatsApp Web..."
+          "[LoadFast] Initializing WhatsAppHandler for WhatsApp Web..."
         );
-        const lexicalHandler = LexicalHandler.getInstance();
-        if (lexicalHandler) {
-          lexicalHandler.initialize();
+        const whatsAppHandler = WhatsAppHandler.getInstance();
+        if (whatsAppHandler) {
+          whatsAppHandler.initialize();
         }
       } else if (
         hostname.includes("chat.openai.com") ||
@@ -175,15 +176,15 @@ export class HandlerManager {
         ["plainText", "html"]
       );
 
-      // Replace WhatsApp handler with Lexical handler
+      // Register WhatsApp handler
       this.registerHandler(
         "web.whatsapp.com",
-        LexicalHandler as unknown as {
+        WhatsAppHandler as unknown as {
           getInstance(): BaseHandler;
           name: string;
         },
         10,
-        ["lexical", "html"]
+        ["plainText", "html"]
       );
 
       // Add X.com handler with high priority
