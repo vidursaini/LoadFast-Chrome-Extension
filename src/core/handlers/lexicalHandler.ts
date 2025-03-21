@@ -30,6 +30,7 @@ export class LexicalHandler extends BaseHandler {
       'div[contenteditable="true"][data-lexical-editor="true"]',
       'div[role="textbox"].focused',
     ],
+    PARAGRAPH: ["p.xdj266r", "p.xat24cr"], // Paragraph selectors for Facebook
   };
 
   private constructor() {
@@ -202,6 +203,9 @@ export class LexicalHandler extends BaseHandler {
         if (this.triggerBuffer.endsWith(snippet.trigger)) {
           console.log("[LoadFast] Trigger matched:", snippet.trigger);
 
+          // Clear buffer before processing to prevent duplicates
+          this.triggerBuffer = "";
+
           try {
             let deletionSuccess = false;
 
@@ -230,26 +234,146 @@ export class LexicalHandler extends BaseHandler {
               continue;
             }
 
+            // Ensure cursor is at the current position
+            this.ensureCursorAtCurrentPosition(element);
+
             // Check if content looks like HTML
             const hasHTMLTags = /<[a-z][\s\S]*>/i.test(snippet.content);
 
-            // Use insertText with appropriate format
-            const insertResult = await this.insertText(
-              element,
-              snippet.content,
-              {
-                format: hasHTMLTags ? "html" : "plainText",
-              }
-            );
-
-            if (!insertResult.success) {
-              throw new Error(
-                "Failed to insert text: " + insertResult.error?.message
+            // For HTML content, convert to properly formatted plain text with \r\n line breaks
+            let contentToInsert = snippet.content;
+            if (hasHTMLTags) {
+              contentToInsert = this.convertHtmlToPlainText(snippet.content);
+              console.log(
+                "[LoadFast] Converted HTML to plain text:",
+                contentToInsert
               );
             }
 
-            console.log("[LoadFast] Text insertion completed");
-            this.triggerBuffer = ""; // Clear buffer after successful insertion
+            // Check if this is multi-line content
+            const isMultiLine =
+              contentToInsert.includes("\r\n") ||
+              contentToInsert.includes("\n");
+            console.log("[LoadFast] Content has multiple lines:", isMultiLine);
+
+            // Focus on element
+            element.focus();
+
+            // Try clipboard insertion for better handling of rich text
+            try {
+              // Store original clipboard content to restore later
+              const originalClipboard = await navigator.clipboard
+                .readText()
+                .catch(() => "");
+
+              // Set clipboard to our content
+              await navigator.clipboard.writeText(contentToInsert);
+
+              // Ensure we're still focused
+              element.focus();
+              this.ensureCursorAtCurrentPosition(element);
+
+              // Use paste command
+              document.execCommand("paste");
+
+              // Give time to process the paste operation
+              await new Promise((resolve) => setTimeout(resolve, 50));
+
+              // Restore original clipboard
+              await navigator.clipboard.writeText(originalClipboard);
+
+              console.log("[LoadFast] Inserted content with paste command");
+            } catch (clipboardError) {
+              console.error(
+                "[LoadFast] Clipboard insertion failed:",
+                clipboardError
+              );
+
+              // Fallback to insertText with proper handling of line breaks
+              if (isMultiLine) {
+                // For multi-line content, insert line by line with proper line breaks
+                const lines = contentToInsert.split(/\r?\n/);
+                for (let i = 0; i < lines.length; i++) {
+                  document.execCommand("insertText", false, lines[i]);
+                  if (i < lines.length - 1) {
+                    // Create new line between lines but not after the last line
+                    const enterEvent = new KeyboardEvent("keydown", {
+                      key: "Enter",
+                      code: "Enter",
+                      keyCode: 13,
+                      which: 13,
+                      bubbles: true,
+                      cancelable: true,
+                    });
+                    element.dispatchEvent(enterEvent);
+                    await new Promise((resolve) => setTimeout(resolve, 10));
+                  }
+                }
+              } else {
+                // For single-line content, use standard insertion
+                document.execCommand("insertText", false, contentToInsert);
+              }
+            }
+
+            // For multi-line content, handle cursor positioning
+            if (isMultiLine) {
+              // Give time for DOM to update with new paragraphs
+              await new Promise((resolve) => setTimeout(resolve, 100));
+
+              // Find all paragraphs after insertion
+              const allParagraphs = element.querySelectorAll(
+                LexicalHandler.SELECTORS.PARAGRAPH.join(", ") + ", p"
+              );
+
+              if (allParagraphs && allParagraphs.length > 0) {
+                // Focus on the last paragraph
+                console.log(
+                  "[LoadFast] Focusing on last paragraph of",
+                  allParagraphs.length
+                );
+                const lastParagraph = allParagraphs[
+                  allParagraphs.length - 1
+                ] as HTMLElement;
+                lastParagraph.focus();
+
+                // Create selection at the end of the last paragraph
+                const selection = window.getSelection();
+                if (selection) {
+                  selection.removeAllRanges();
+                  const range = document.createRange();
+
+                  if (
+                    lastParagraph.firstChild &&
+                    lastParagraph.firstChild.nodeType === Node.TEXT_NODE
+                  ) {
+                    const textNode = lastParagraph.firstChild;
+                    range.setStart(textNode, textNode.textContent?.length || 0);
+                    range.setEnd(textNode, textNode.textContent?.length || 0);
+                  } else {
+                    range.selectNodeContents(lastParagraph);
+                    range.collapse(false);
+                  }
+
+                  selection.addRange(range);
+                }
+
+                // Additional focus events to ensure platform registers our selection
+                lastParagraph.click();
+                lastParagraph.focus();
+                document.execCommand("insertText", false, "");
+              } else {
+                // Fall back to regular cursor positioning
+                this.setCursorToEnd(element);
+              }
+            } else {
+              // For single-line content, use standard cursor positioning
+              this.setCursorToEnd(element);
+            }
+
+            // Dispatch a final input event
+            element.dispatchEvent(new Event("input", { bubbles: true }));
+
+            console.log("[LoadFast] Text insertion completed successfully");
             return;
           } catch (error) {
             console.error("[LoadFast] Error during text manipulation:", error);
@@ -268,6 +392,238 @@ export class LexicalHandler extends BaseHandler {
   private isRecentlyDeleted(): boolean {
     if (!this.lastDeletion) return false;
     return Date.now() - this.lastDeletion < this.deletionTimeout;
+  }
+
+  /**
+   * Ensure cursor is at the current position rather than the beginning of the content
+   */
+  private ensureCursorAtCurrentPosition(element: HTMLElement): void {
+    const selection = window.getSelection();
+    if (!selection) return;
+
+    try {
+      // If there's no selection range, move cursor to the end
+      if (selection.rangeCount === 0) {
+        this.setCursorToEnd(element);
+        return;
+      }
+
+      // If selection exists but is not in this element, move cursor to the end
+      const range = selection.getRangeAt(0);
+      let isInElement = false;
+
+      // Check if the selection is within the element or its children
+      if (element.contains(range.startContainer)) {
+        isInElement = true;
+      }
+
+      if (!isInElement) {
+        this.setCursorToEnd(element);
+      }
+
+      // Force the editor to update its internal cursor state
+      const savedRange = range.cloneRange();
+      selection.removeAllRanges();
+      selection.addRange(savedRange);
+    } catch (error) {
+      console.error("[LoadFast] Error ensuring cursor position:", error);
+      // Fallback to setting cursor at the end
+      this.setCursorToEnd(element);
+    }
+  }
+
+  private setCursorToEnd(element: HTMLElement): void {
+    const selection = window.getSelection();
+    if (!selection) return;
+
+    try {
+      // First clear any existing selection
+      selection.removeAllRanges();
+
+      // Create a new range
+      const range = document.createRange();
+
+      // For Lexical's multi-paragraph structure, we need special handling
+      // First check if there are paragraphs (which happens with rich text)
+      const paragraphs = element.querySelectorAll(
+        LexicalHandler.SELECTORS.PARAGRAPH.join(", ") + ", p"
+      );
+
+      if (paragraphs && paragraphs.length > 0) {
+        // Get the last paragraph - this is where we want the cursor
+        const lastParagraph = paragraphs[paragraphs.length - 1] as HTMLElement;
+        console.log(
+          "[LoadFast] Positioning cursor at last paragraph:",
+          lastParagraph.textContent
+        );
+
+        if (
+          lastParagraph.firstChild &&
+          lastParagraph.firstChild.nodeType === Node.TEXT_NODE
+        ) {
+          // Set cursor at the end of this text node
+          const textNode = lastParagraph.firstChild;
+          range.setStart(textNode, textNode.textContent?.length || 0);
+          range.setEnd(textNode, textNode.textContent?.length || 0);
+        } else if (lastParagraph.childNodes.length > 0) {
+          // If it has other node types, find the last text node
+          const textNodes: Node[] = [];
+          const findTextNodes = (node: Node) => {
+            if (node.nodeType === Node.TEXT_NODE) {
+              textNodes.push(node);
+            } else if (node.nodeType === Node.ELEMENT_NODE) {
+              for (let i = 0; i < node.childNodes.length; i++) {
+                findTextNodes(node.childNodes[i]);
+              }
+            }
+          };
+
+          findTextNodes(lastParagraph);
+
+          if (textNodes.length > 0) {
+            const lastTextNode = textNodes[textNodes.length - 1];
+            range.setStart(lastTextNode, lastTextNode.textContent?.length || 0);
+            range.setEnd(lastTextNode, lastTextNode.textContent?.length || 0);
+          } else {
+            // Fallback - select the end of the paragraph
+            range.selectNodeContents(lastParagraph);
+            range.collapse(false);
+          }
+        } else {
+          // Empty paragraph - just select it
+          range.selectNodeContents(lastParagraph);
+          range.collapse(false);
+        }
+      } else {
+        // No paragraphs found, fall back to finding text nodes
+        const textNodes: Node[] = [];
+        const findTextNodes = (node: Node) => {
+          if (
+            node.nodeType === Node.TEXT_NODE &&
+            node.textContent &&
+            node.textContent.trim() !== ""
+          ) {
+            textNodes.push(node);
+          } else if (node.nodeType === Node.ELEMENT_NODE) {
+            for (let i = 0; i < node.childNodes.length; i++) {
+              findTextNodes(node.childNodes[i]);
+            }
+          }
+        };
+        findTextNodes(element);
+
+        if (textNodes.length > 0) {
+          // Use the last text node
+          const lastTextNode = textNodes[textNodes.length - 1];
+          range.setStart(lastTextNode, lastTextNode.textContent?.length || 0);
+          range.setEnd(lastTextNode, lastTextNode.textContent?.length || 0);
+        } else {
+          // Last resort - just select the end of the element
+          range.selectNodeContents(element);
+          range.collapse(false);
+        }
+      }
+
+      // Apply the selection
+      selection.addRange(range);
+
+      // Force editor to update the cursor
+      element.focus();
+
+      // Extra step: make sure the editor registers our cursor position
+      // by making a minimal "null" edit that doesn't change content
+      setTimeout(() => {
+        try {
+          const savedSelection = this.saveSelection();
+          document.execCommand("insertText", false, "");
+          if (savedSelection) this.restoreSelection(savedSelection);
+        } catch (err) {
+          console.error("[LoadFast] Error in cursor stabilization:", err);
+        }
+      }, 10);
+    } catch (error) {
+      console.error("[LoadFast] Error setting cursor position:", error);
+    }
+  }
+
+  // Helper functions for saving and restoring selection
+  private saveSelection() {
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0) return null;
+    return selection.getRangeAt(0).cloneRange();
+  }
+
+  private restoreSelection(range: Range) {
+    const selection = window.getSelection();
+    if (!selection) return;
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
+  private convertHtmlToPlainText(html: string): string {
+    // Create a temporary div to hold the HTML
+    const tempDiv = document.createElement("div");
+    tempDiv.innerHTML = html;
+
+    // Process the content with proper line breaks
+    const processContent = (node: Node): string => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        return node.textContent || "";
+      }
+
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        const el = node as HTMLElement;
+        const tag = el.tagName.toLowerCase();
+
+        // Handle different tags
+        if (tag === "p") {
+          const content = Array.from(el.childNodes)
+            .map((child) => processContent(child))
+            .join("");
+          // Use carriage return + line feed for Meta platforms
+          return content + "\r\n";
+        } else if (tag === "div") {
+          const content = Array.from(el.childNodes)
+            .map((child) => processContent(child))
+            .join("");
+          return content + "\r\n";
+        } else if (tag === "br") {
+          return "\r\n";
+        } else if (tag === "li") {
+          return (
+            "• " +
+            Array.from(el.childNodes)
+              .map((child) => processContent(child))
+              .join("") +
+            "\r\n"
+          );
+        } else if (tag === "b" || tag === "strong") {
+          return Array.from(el.childNodes)
+            .map((child) => processContent(child))
+            .join("");
+        } else if (tag === "i" || tag === "em") {
+          return Array.from(el.childNodes)
+            .map((child) => processContent(child))
+            .join("");
+        }
+
+        // For other tags, just get their text content
+        return Array.from(el.childNodes)
+          .map((child) => processContent(child))
+          .join("");
+      }
+
+      return "";
+    };
+
+    // Process the content and clean up
+    let result = Array.from(tempDiv.childNodes)
+      .map((node) => processContent(node))
+      .join("")
+      .replace(/\r\n\r\n+/g, "\r\n\r\n") // Replace multiple newlines with double newline
+      .trim();
+
+    return result;
   }
 
   private async safeDelete(
@@ -387,82 +743,104 @@ export class LexicalHandler extends BaseHandler {
         options?.format
       );
 
-      if (options?.format === "html") {
-        // Convert HTML to plain text with line breaks
-        const tempDiv = document.createElement("div");
-        tempDiv.innerHTML = text;
+      // Check if this is multi-line content
+      const isMultiLine = text.includes("\r\n") || text.includes("\n");
+      console.log("[LoadFast] Content has multiple lines:", isMultiLine);
 
-        // Process the content with proper line breaks
-        const processContent = (node: Node): string => {
-          if (node.nodeType === Node.TEXT_NODE) {
-            return node.textContent || "";
-          }
+      // Ensure cursor is at the correct position
+      this.ensureCursorAtCurrentPosition(element);
 
-          if (node.nodeType === Node.ELEMENT_NODE) {
-            const el = node as HTMLElement;
-            const tag = el.tagName.toLowerCase();
+      if (options?.format === "html" || /<[a-z][\s\S]*>/i.test(text)) {
+        // Convert HTML to plain text with proper line breaks
+        const processedText = this.convertHtmlToPlainText(text);
 
-            // Handle different tags
-            if (tag === "p") {
-              const content = Array.from(el.childNodes)
-                .map((child) => processContent(child))
-                .join("");
-              return "\n" + content + "\n";
-            } else if (tag === "br") {
-              return "\n";
-            } else if (tag === "div") {
-              const content = Array.from(el.childNodes)
-                .map((child) => processContent(child))
-                .join("");
-              return content + "\n";
+        // Try clipboard insertion first for better handling
+        try {
+          // Store original clipboard content
+          const originalClipboard = await navigator.clipboard
+            .readText()
+            .catch(() => "");
+
+          // Set clipboard to our processed text
+          await navigator.clipboard.writeText(processedText);
+
+          // Ensure cursor position and focus
+          element.focus();
+          this.ensureCursorAtCurrentPosition(element);
+
+          // Use paste command
+          document.execCommand("paste");
+
+          // Give time to process paste
+          await new Promise((resolve) => setTimeout(resolve, 50));
+
+          // Restore original clipboard
+          await navigator.clipboard.writeText(originalClipboard);
+
+          console.log("[LoadFast] Inserted HTML content via clipboard");
+        } catch (clipboardError) {
+          console.error(
+            "[LoadFast] Clipboard insertion failed:",
+            clipboardError
+          );
+
+          // Fallback to line-by-line insertion with proper line breaks
+          const lines = processedText.split(/\r?\n/);
+          for (let i = 0; i < lines.length; i++) {
+            document.execCommand("insertText", false, lines[i]);
+            if (i < lines.length - 1) {
+              // Create new line between lines but not after the last line
+              const enterEvent = new KeyboardEvent("keydown", {
+                key: "Enter",
+                code: "Enter",
+                keyCode: 13,
+                which: 13,
+                bubbles: true,
+                cancelable: true,
+              });
+              element.dispatchEvent(enterEvent);
+              await new Promise((resolve) => setTimeout(resolve, 10));
             }
-
-            // For other tags, just get their text content
-            return Array.from(el.childNodes)
-              .map((child) => processContent(child))
-              .join("");
           }
+        }
 
-          return "";
-        };
+        // Handle cursor positioning after multi-line insertion
+        if (isMultiLine) {
+          // Wait for DOM to update
+          await new Promise((resolve) => setTimeout(resolve, 100));
 
-        // Process the content
-        let processedText = Array.from(tempDiv.childNodes)
-          .map((node) => processContent(node))
-          .join("")
-          .replace(/\n\n+/g, "\n\n") // Replace multiple newlines with double newline
-          .trim();
-
-        // Insert the processed text using keyboard events
-        for (const char of processedText) {
-          if (char === "\n") {
-            // Simulate Enter key press for line breaks
-            const enterEvent = new KeyboardEvent("keydown", {
-              key: "Enter",
-              code: "Enter",
-              keyCode: 13,
-              which: 13,
-              bubbles: true,
-              cancelable: true,
-            });
-            element.dispatchEvent(enterEvent);
-            await new Promise((resolve) => setTimeout(resolve, 10));
-          } else {
-            // Insert regular characters
-            const inputEvent = new InputEvent("beforeinput", {
-              inputType: "insertText",
-              data: char,
-              bubbles: true,
-              cancelable: true,
-            });
-            element.dispatchEvent(inputEvent);
-            document.execCommand("insertText", false, char);
-            await new Promise((resolve) => setTimeout(resolve, 5));
-          }
+          // Set cursor to end of content
+          this.setCursorToEnd(element);
         }
       } else {
         // Plain text insertion
-        document.execCommand("insertText", false, text);
+        if (isMultiLine) {
+          // For multi-line plain text, split by line breaks
+          const lines = text.split(/\r?\n/);
+          for (let i = 0; i < lines.length; i++) {
+            document.execCommand("insertText", false, lines[i]);
+            if (i < lines.length - 1) {
+              // Insert line break between lines
+              const enterEvent = new KeyboardEvent("keydown", {
+                key: "Enter",
+                code: "Enter",
+                keyCode: 13,
+                which: 13,
+                bubbles: true,
+                cancelable: true,
+              });
+              element.dispatchEvent(enterEvent);
+              await new Promise((resolve) => setTimeout(resolve, 10));
+            }
+          }
+
+          // Set cursor to end after insertion
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          this.setCursorToEnd(element);
+        } else {
+          // Standard single-line insertion
+          document.execCommand("insertText", false, text);
+        }
       }
 
       // Dispatch a final update event
