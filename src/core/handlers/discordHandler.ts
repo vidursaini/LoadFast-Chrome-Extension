@@ -435,6 +435,21 @@ export class DiscordHandler extends BaseHandler {
 
       const range = selection.getRangeAt(0);
 
+      // Check if this is HTML content
+      const isHtml = this.isHtmlContent(text) || options?.format === "html";
+
+      if (isHtml) {
+        console.log(
+          "[LoadFast] Detected HTML content, processing for Discord's SlateJS editor"
+        );
+        const plainText = this.convertHtmlToPlainText(text);
+        console.log("[LoadFast] Converted HTML to formatted text:", plainText);
+
+        // Use line-by-line insertion for SlateJS editor
+        return this.insertFormattedTextLineByLine(element, plainText);
+      }
+
+      // Standard text insertion for non-HTML content
       // Dispatch beforeinput event
       element.dispatchEvent(
         new InputEvent("beforeinput", {
@@ -549,6 +564,333 @@ export class DiscordHandler extends BaseHandler {
         };
       }
     }
+  }
+
+  /**
+   * Check if the text is HTML content
+   */
+  private isHtmlContent(text: string): boolean {
+    // Check for common HTML tags
+    return /<\/?[a-z][\s\S]*>/i.test(text);
+  }
+
+  /**
+   * Insert text with proper formatting line by line
+   * This is special handling for Discord's SlateJS editor
+   */
+  private async insertFormattedTextLineByLine(
+    element: HTMLElement,
+    text: string
+  ): Promise<InsertionResult> {
+    try {
+      console.log(
+        "[LoadFast] Using carriage return handling for formatted text"
+      );
+
+      // Convert newlines to carriage return + line feed for better recognition in rich text editors
+      const textWithCarriageReturns = text.replace(/\n/g, "\r\n");
+      console.log(
+        "[LoadFast] Text with carriage returns:",
+        textWithCarriageReturns
+      );
+
+      // Check if this is multi-line content
+      const isMultiLine = textWithCarriageReturns.includes("\r\n");
+      console.log("[LoadFast] Content has multiple lines:", isMultiLine);
+
+      // Get selection
+      const selection = window.getSelection();
+      if (!selection || !selection.rangeCount) {
+        throw new Error("No selection available");
+      }
+
+      const range = selection.getRangeAt(0);
+
+      // First, dispatch beforeinput event
+      element.dispatchEvent(
+        new InputEvent("beforeinput", {
+          inputType: "insertText",
+          data: textWithCarriageReturns,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+
+      // Insert the text as a single operation with carriage returns
+      const textNode = document.createTextNode(textWithCarriageReturns);
+      range.insertNode(textNode);
+
+      // Dispatch input event
+      element.dispatchEvent(
+        new InputEvent("input", {
+          inputType: "insertText",
+          data: textWithCarriageReturns,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+
+      // Dispatch change event
+      element.dispatchEvent(new Event("change", { bubbles: true }));
+
+      // Add a longer delay for multi-line content to allow Discord to fully process the insertion
+      // This is critical for allowing Discord to create all the paragraph elements
+      await new Promise((resolve) =>
+        setTimeout(resolve, isMultiLine ? 200 : 100)
+      );
+
+      // Position cursor at the end of the inserted text - using an enhanced approach for multi-line content
+      try {
+        // For multi-line content - find all Slate text nodes with specific handling
+        if (isMultiLine) {
+          // Find all slate element divs which represent paragraphs in Discord's editor
+          const slateElements = element.querySelectorAll(
+            '[data-slate-node="element"]'
+          );
+          console.log("[LoadFast] Found slate elements:", slateElements.length);
+
+          if (slateElements.length > 0) {
+            // Get the last slate element (paragraph)
+            const lastSlateElement = slateElements[
+              slateElements.length - 1
+            ] as HTMLElement;
+            console.log("[LoadFast] Positioning cursor at last slate element");
+
+            // Find all text nodes in this element
+            const textNodes: Node[] = [];
+
+            const findTextNodes = (node: Node): void => {
+              if (
+                node.nodeType === Node.TEXT_NODE &&
+                node.textContent &&
+                node.textContent.trim()
+              ) {
+                textNodes.push(node);
+              } else if (node.nodeType === Node.ELEMENT_NODE) {
+                Array.from(node.childNodes).forEach(findTextNodes);
+              }
+            };
+
+            findTextNodes(lastSlateElement);
+
+            // If we found text nodes, position cursor at the end of the last one
+            if (textNodes.length > 0) {
+              const lastTextNode = textNodes[textNodes.length - 1];
+              console.log(
+                "[LoadFast] Found text node for cursor positioning:",
+                lastTextNode.textContent
+              );
+
+              // Create a new range at the end of the text
+              const newRange = document.createRange();
+              newRange.setStart(
+                lastTextNode,
+                lastTextNode.textContent ? lastTextNode.textContent.length : 0
+              );
+              newRange.setEnd(
+                lastTextNode,
+                lastTextNode.textContent ? lastTextNode.textContent.length : 0
+              );
+
+              // Apply the selection
+              selection.removeAllRanges();
+              selection.addRange(newRange);
+
+              // Force focus to ensure Discord recognizes our cursor position
+              lastSlateElement.click();
+              element.focus();
+              lastSlateElement.focus();
+
+              console.log(
+                "[LoadFast] Cursor positioned at end of multi-line text"
+              );
+            } else {
+              // If no text nodes found, try to position at the end of the element
+              console.log(
+                "[LoadFast] No text nodes found, positioning at element end"
+              );
+              const newRange = document.createRange();
+              newRange.selectNodeContents(lastSlateElement);
+              newRange.collapse(false);
+              selection.removeAllRanges();
+              selection.addRange(newRange);
+            }
+          } else {
+            // Fallback for when slate elements aren't found
+            console.log(
+              "[LoadFast] No slate elements found, using standard cursor positioning"
+            );
+            this.positionCursorAtEnd(element);
+          }
+        } else {
+          // For single-line content, use simpler approach
+          this.positionCursorAtEnd(element);
+        }
+      } catch (cursorError) {
+        console.error("[LoadFast] Error positioning cursor:", cursorError);
+        // If cursor positioning fails, use fallback approach
+        this.positionCursorAtEnd(element);
+      }
+
+      console.log("[LoadFast] Formatted text insertion completed");
+      return {
+        success: true,
+        method: "discord-formatted",
+      };
+    } catch (error) {
+      console.error("[LoadFast] Formatted text insertion failed:", error);
+      return {
+        success: false,
+        method: "discord-formatted",
+        error: error as Error,
+      };
+    }
+  }
+
+  /**
+   * Helper method to position cursor at the end of content
+   */
+  private positionCursorAtEnd(element: HTMLElement): void {
+    try {
+      const selection = window.getSelection();
+      if (!selection) return;
+
+      // Clear existing selection
+      selection.removeAllRanges();
+
+      // Find all text nodes in the element
+      const textNodes: Node[] = [];
+      const findTextNodes = (node: Node): void => {
+        if (
+          node.nodeType === Node.TEXT_NODE &&
+          node.textContent &&
+          node.textContent.trim()
+        ) {
+          textNodes.push(node);
+        } else if (node.nodeType === Node.ELEMENT_NODE) {
+          Array.from(node.childNodes).forEach(findTextNodes);
+        }
+      };
+
+      findTextNodes(element);
+
+      if (textNodes.length > 0) {
+        // Use the last text node
+        const lastTextNode = textNodes[textNodes.length - 1];
+        const range = document.createRange();
+        range.setStart(
+          lastTextNode,
+          lastTextNode.textContent ? lastTextNode.textContent.length : 0
+        );
+        range.setEnd(
+          lastTextNode,
+          lastTextNode.textContent ? lastTextNode.textContent.length : 0
+        );
+        selection.addRange(range);
+      } else {
+        // Fallback - set cursor at the end of the element
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        range.collapse(false);
+        selection.addRange(range);
+      }
+
+      // Ensure focus
+      element.focus();
+
+      console.log("[LoadFast] Cursor positioned using standard method");
+    } catch (error) {
+      console.error("[LoadFast] Error in positionCursorAtEnd:", error);
+    }
+  }
+
+  /**
+   * Converts HTML content to plain text with proper line breaks
+   * for Discord's editor
+   */
+  private convertHtmlToPlainText(html: string): string {
+    // Create a temporary div to hold the HTML
+    const tempDiv = document.createElement("div");
+    tempDiv.innerHTML = html;
+
+    // Process the content with proper line breaks
+    const processContent = (node: Node): string => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        return node.textContent || "";
+      }
+
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        const el = node as HTMLElement;
+        const tag = el.tagName.toLowerCase();
+
+        // Handle different tags
+        if (tag === "p") {
+          const content = Array.from(el.childNodes)
+            .map((child) => processContent(child))
+            .join("");
+          // Use carriage return + line feed for paragraph separation
+          return content.trim() + "\n";
+        } else if (tag === "div") {
+          const content = Array.from(el.childNodes)
+            .map((child) => processContent(child))
+            .join("");
+          return content.trim() + "\n";
+        } else if (tag === "br") {
+          return "\n";
+        } else if (tag === "li") {
+          return (
+            "• " +
+            Array.from(el.childNodes)
+              .map((child) => processContent(child))
+              .join("") +
+            "\n"
+          );
+        } else if (tag === "b" || tag === "strong") {
+          // Discord doesn't support rich text formatting, so just include content
+          return Array.from(el.childNodes)
+            .map((child) => processContent(child))
+            .join("");
+        } else if (tag === "i" || tag === "em") {
+          return Array.from(el.childNodes)
+            .map((child) => processContent(child))
+            .join("");
+        }
+
+        // For other tags, just get their text content
+        return Array.from(el.childNodes)
+          .map((child) => processContent(child))
+          .join("");
+      }
+
+      return "";
+    };
+
+    // Process the content and ensure paragraphs are handled properly
+    let result = "";
+
+    // Process all paragraph elements
+    const paragraphElements = tempDiv.querySelectorAll("p");
+    if (paragraphElements.length > 0) {
+      // Handle case with explicit paragraph elements
+      Array.from(paragraphElements).forEach((p) => {
+        const content = processContent(p).trim();
+        if (content) {
+          result += content + "\n";
+        }
+      });
+    } else {
+      // Handle case with no paragraph elements
+      result = Array.from(tempDiv.childNodes)
+        .map((node) => processContent(node))
+        .join("")
+        .trim();
+    }
+
+    // Clean up multiple consecutive line breaks
+    result = result.replace(/\n\n+/g, "\n\n").trim();
+
+    console.log("[LoadFast] Converted HTML to plain text:", result);
+    return result;
   }
 
   public cleanup(): void {
