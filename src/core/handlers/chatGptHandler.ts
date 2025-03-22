@@ -277,14 +277,10 @@ export class ChatGptHandler extends BaseHandler {
             range.insertNode(textNode);
             range.collapse(false);
 
-            // Add line breaks between paragraphs
+            // Add a single line break between paragraphs
             if (index < paragraphs.length - 1) {
               const br = document.createElement("br");
               range.insertNode(br);
-
-              // ChatGPT uses double line breaks
-              const br2 = document.createElement("br");
-              range.insertNode(br2);
               range.collapse(false);
             }
           }
@@ -303,10 +299,6 @@ export class ChatGptHandler extends BaseHandler {
           if (index < lines.length - 1) {
             const br = document.createElement("br");
             range.insertNode(br);
-
-            // Add a second break for ChatGPT's double line break style
-            const br2 = document.createElement("br");
-            range.insertNode(br2);
             range.collapse(false);
           }
         });
