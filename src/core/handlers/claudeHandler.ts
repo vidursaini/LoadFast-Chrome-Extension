@@ -336,14 +336,12 @@ export class ClaudeHandler extends BaseHandler {
           range.insertNode(textNode);
           range.collapse(false);
 
-          // Add paragraph breaks between paragraphs (not after the last one)
+          // Add single line break between paragraphs (not after the last one)
           if (index < paragraphs.length - 1) {
-            // Insert two <br> elements to create paragraph spacing
+            // Insert single <br> element to create paragraph spacing
             console.log(
               `[LoadFast] Adding paragraph break after paragraph ${index + 1}`
             );
-            range.insertNode(document.createElement("br"));
-            range.collapse(false);
             range.insertNode(document.createElement("br"));
             range.collapse(false);
           }
@@ -366,11 +364,9 @@ export class ClaudeHandler extends BaseHandler {
           range.insertNode(textNode);
           range.collapse(false);
 
-          // Add line breaks between lines (not after the last one)
+          // Add single line break between lines (not after the last one)
           if (index < lines.length - 1) {
             console.log(`[LoadFast] Adding line break after line ${index + 1}`);
-            range.insertNode(document.createElement("br"));
-            range.collapse(false);
             range.insertNode(document.createElement("br"));
             range.collapse(false);
           }
@@ -752,7 +748,7 @@ export class ClaudeHandler extends BaseHandler {
 
           // Instead of inserting paragraphs one by one with Enter key simulation,
           // join them with double newlines and insert all at once
-          const combinedText = paragraphs.join("\n\n");
+          const combinedText = paragraphs.join("\n");
           console.log("[LoadFast] Inserting combined text:", combinedText);
 
           // Insert all text at once using execCommand for better compatibility
@@ -798,15 +794,11 @@ export class ClaudeHandler extends BaseHandler {
             // Add the paragraph text
             fragment.appendChild(document.createTextNode(paragraph));
 
-            // Add double line breaks between paragraphs (not after the last one)
+            // Add single line break between paragraphs (not after the last one)
             if (i < paragraphs.length - 1) {
               // Use specific Claude ProseMirror classes if available for breaks
               const br1 = document.createElement("br");
               fragment.appendChild(br1);
-
-              // Add a second break for paragraph separation
-              const br2 = document.createElement("br");
-              fragment.appendChild(br2);
             }
           });
 
@@ -897,7 +889,7 @@ export class ClaudeHandler extends BaseHandler {
             // Insert the paragraph text
             document.execCommand("insertText", false, paragraph);
 
-            // After each paragraph except the last, insert two newlines
+            // After each paragraph except the last, insert single line break
             if (i < paragraphs.length - 1) {
               console.log(
                 `[LoadFast] Adding paragraph break after paragraph ${i + 1}`
@@ -934,28 +926,6 @@ export class ClaudeHandler extends BaseHandler {
               document.execCommand("insertText", false, "\n");
 
               // Fire an input event to ensure the editor recognizes the change
-              editor.dispatchEvent(
-                new InputEvent("input", {
-                  inputType: "insertParagraph",
-                  bubbles: true,
-                  cancelable: true,
-                })
-              );
-
-              // Repeat for a second Enter to ensure paragraph separation
-              editor.dispatchEvent(
-                new KeyboardEvent("keydown", {
-                  key: "Enter",
-                  code: "Enter",
-                  keyCode: 13,
-                  which: 13,
-                  bubbles: true,
-                  cancelable: true,
-                })
-              );
-
-              document.execCommand("insertText", false, "\n");
-
               editor.dispatchEvent(
                 new InputEvent("input", {
                   inputType: "insertParagraph",
@@ -1014,14 +984,6 @@ export class ClaudeHandler extends BaseHandler {
                 // Claude's ProseMirror uses BR elements with specific classes
                 const br1 = document.createElement("br");
                 fragment.appendChild(br1);
-
-                // Add a second break with ProseMirror-specific class if possible
-                const br2 = document.createElement("br");
-                // Add ProseMirror class if this is truly a ProseMirror editor
-                if (editor.classList.contains("ProseMirror")) {
-                  br2.className = "ProseMirror-trailingBreak";
-                }
-                fragment.appendChild(br2);
               }
             });
 
@@ -1064,7 +1026,7 @@ export class ClaudeHandler extends BaseHandler {
           .split(/\r?\n/)
           .map((line) => line.trim())
           .filter((line) => line.length > 0)
-          .join("\n\n");
+          .join("\n");
 
         document.execCommand("insertText", false, plainText);
 
@@ -1080,11 +1042,11 @@ export class ClaudeHandler extends BaseHandler {
       );
 
       try {
-        // Final fallback: Use double spaces instead of newlines to avoid triggering Claude search
+        // Final fallback: Use single space instead of newlines to avoid triggering Claude search
         const safeContent =
           options?.format === "html"
-            ? this.extractParagraphsFromHtml(text).join("  ") // Double spaces instead of newlines
-            : text.replace(/\n/g, "  "); // Replace all newlines with double spaces
+            ? this.extractParagraphsFromHtml(text).join(" ") // Single space instead of newlines
+            : text.replace(/\n/g, " "); // Replace all newlines with a single space
 
         console.log("[LoadFast] Using safe fallback content:", safeContent);
 
