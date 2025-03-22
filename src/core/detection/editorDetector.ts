@@ -18,6 +18,7 @@ export enum EditorType {
   Gemini = "gemini",
   Claude = "claude",
   Slack = "slack",
+  BlueSky = "blueSky",
 }
 
 export interface EditorInfo {
@@ -45,6 +46,17 @@ export class EditorDetector {
         element.matches('[contenteditable="true"]'))
     ) {
       return { type: EditorType.Claude };
+    }
+
+    // Check for BlueSky editor
+    if (
+      window.location.hostname.includes("bsky.app") &&
+      (element.matches('[role="textbox"]') ||
+        element.matches('[contenteditable="true"]') ||
+        (element.classList.contains("ProseMirror") &&
+          element.classList.contains("tiptap")))
+    ) {
+      return { type: EditorType.BlueSky };
     }
 
     // Check for Gemini editor

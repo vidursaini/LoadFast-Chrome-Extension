@@ -15,6 +15,7 @@ export { GeminiHandler } from "./geminiHandler";
 export { ClaudeHandler } from "./claudeHandler";
 export { WhatsAppHandler } from "./whatsAppHandler";
 export { SlackHandler } from "./slackHandler";
+export { BlueSkyHandler } from "./blueSkyHandler";
 
 import { EditorType } from "../detection/editorDetector";
 import { BaseHandler } from "./baseHandler";
@@ -33,6 +34,7 @@ import { GeminiHandler } from "./geminiHandler";
 import { ClaudeHandler } from "./claudeHandler";
 import { WhatsAppHandler } from "./whatsAppHandler";
 import { SlackHandler } from "./slackHandler";
+import { BlueSkyHandler } from "./blueSkyHandler";
 
 export function getHandler(type: EditorType): BaseHandler {
   switch (type) {
@@ -62,6 +64,8 @@ export function getHandler(type: EditorType): BaseHandler {
       return ClaudeHandler.getInstance();
     case EditorType.Slack:
       return SlackHandler.getInstance();
+    case EditorType.BlueSky:
+      return BlueSkyHandler.getInstance();
     default:
       return new MonitoringHandler();
   }

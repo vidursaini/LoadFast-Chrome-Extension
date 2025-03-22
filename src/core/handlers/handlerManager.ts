@@ -17,6 +17,7 @@ import { GeminiHandler } from "./geminiHandler";
 import { ClaudeHandler } from "./claudeHandler";
 import { WhatsAppHandler } from "./whatsAppHandler";
 import { SlackHandler } from "./slackHandler";
+import { BlueSkyHandler } from "./blueSkyHandler";
 
 interface HandlerRegistration {
   handler: {
@@ -98,6 +99,12 @@ export class HandlerManager {
         if (claudeHandler) {
           claudeHandler.initialize();
         }
+      } else if (hostname.includes("bsky.app")) {
+        console.log("[LoadFast] Initializing BlueSkyHandler...");
+        const blueSkyHandler = BlueSkyHandler.getInstance();
+        if (blueSkyHandler) {
+          blueSkyHandler.initialize();
+        }
       } else {
         console.log("[LoadFast] Initializing UniversalHandler...");
         const universalHandler = UniversalHandler.getInstance();
@@ -155,6 +162,17 @@ export class HandlerManager {
       this.registerHandler(
         "claude.ai",
         ClaudeHandler as unknown as {
+          getInstance(): BaseHandler;
+          name: string;
+        },
+        20,
+        ["plainText", "html"]
+      );
+
+      // Register BlueSky handler
+      this.registerHandler(
+        "bsky.app",
+        BlueSkyHandler as unknown as {
           getInstance(): BaseHandler;
           name: string;
         },
