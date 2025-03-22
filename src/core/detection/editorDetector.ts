@@ -126,6 +126,8 @@ export class EditorDetector {
       (window.location.hostname.includes("facebook.com") &&
         element.isContentEditable) ||
       (window.location.hostname.includes("instagram.com") &&
+        element.isContentEditable) ||
+      (window.location.hostname.includes("threads.net") &&
         element.isContentEditable)
     ) {
       return { type: EditorType.Lexical, framework: "Meta" };

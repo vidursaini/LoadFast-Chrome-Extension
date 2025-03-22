@@ -256,6 +256,15 @@ export class HandlerManager {
         ["lexical", "html"]
       );
       this.registerHandler(
+        "threads.net",
+        LexicalHandler as unknown as {
+          getInstance(): BaseHandler;
+          name: string;
+        },
+        5,
+        ["lexical", "html"]
+      );
+      this.registerHandler(
         "docs.google.com/document",
         GoogleDocsHandler as unknown as {
           getInstance(): BaseHandler;

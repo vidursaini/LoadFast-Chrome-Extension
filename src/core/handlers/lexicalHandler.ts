@@ -14,8 +14,12 @@ export class LexicalHandler extends BaseHandler {
   private handleKeyDown: ((event: KeyboardEvent) => void) | null = null;
   private lastDeletion: number | null = null;
   private readonly deletionTimeout = 100; // ms
-  private platform: "facebook" | "messenger" | "instagram" | "unknown" =
-    "unknown";
+  private platform:
+    | "facebook"
+    | "messenger"
+    | "instagram"
+    | "threads"
+    | "unknown" = "unknown";
 
   public static readonly SELECTORS = {
     EDITOR: [
@@ -36,8 +40,12 @@ export class LexicalHandler extends BaseHandler {
       'div[aria-label="Reply to comment"]',
       'div[contenteditable="true"].x5yr21d',
       'div[contenteditable="true"][role="textbox"][spellcheck="true"]',
+      // Threads-specific selectors
+      'div[aria-label="Write a reply"]',
+      'div[aria-label="Start a thread..."]',
+      'div[data-lexical-editor="true"][spellcheck="true"]',
     ],
-    PARAGRAPH: ["p.xdj266r", "p.xat24cr", "p.x5yr21d"], // Paragraph selectors for Facebook/Instagram
+    PARAGRAPH: ["p.xdj266r", "p.xat24cr", "p.x5yr21d"], // Paragraph selectors for Facebook/Instagram/Threads
   };
 
   private constructor() {
@@ -76,7 +84,8 @@ export class LexicalHandler extends BaseHandler {
       if (
         !hostname.includes("facebook.com") &&
         !hostname.includes("messenger.com") &&
-        !hostname.includes("instagram.com")
+        !hostname.includes("instagram.com") &&
+        !hostname.includes("threads.net")
       ) {
         console.log(
           "[LoadFast] Not on a supported site, skipping LexicalHandler"
@@ -91,6 +100,8 @@ export class LexicalHandler extends BaseHandler {
         this.platform = "messenger";
       } else if (hostname.includes("instagram.com")) {
         this.platform = "instagram";
+      } else if (hostname.includes("threads.net")) {
+        this.platform = "threads";
       }
 
       console.log(
@@ -194,6 +205,7 @@ export class LexicalHandler extends BaseHandler {
         class: element.className,
         role: element.getAttribute("role"),
         platform: this.platform,
+        hostname: window.location.hostname,
       });
     }
     return isMatch;
