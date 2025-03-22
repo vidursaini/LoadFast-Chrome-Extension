@@ -124,6 +124,8 @@ export class EditorDetector {
       element.matches('div[data-lexical-editor="true"]') ||
       element.closest('[data-lexical-editor="true"]') ||
       (window.location.hostname.includes("facebook.com") &&
+        element.isContentEditable) ||
+      (window.location.hostname.includes("instagram.com") &&
         element.isContentEditable)
     ) {
       return { type: EditorType.Lexical, framework: "Meta" };

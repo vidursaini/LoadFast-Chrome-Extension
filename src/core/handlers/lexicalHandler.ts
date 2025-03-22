@@ -14,7 +14,8 @@ export class LexicalHandler extends BaseHandler {
   private handleKeyDown: ((event: KeyboardEvent) => void) | null = null;
   private lastDeletion: number | null = null;
   private readonly deletionTimeout = 100; // ms
-  private platform: "facebook" | "messenger" | "unknown" = "unknown";
+  private platform: "facebook" | "messenger" | "instagram" | "unknown" =
+    "unknown";
 
   public static readonly SELECTORS = {
     EDITOR: [
@@ -29,8 +30,14 @@ export class LexicalHandler extends BaseHandler {
       'div[aria-label="Write a comment"]',
       'div[contenteditable="true"][data-lexical-editor="true"]',
       'div[role="textbox"].focused',
+      // Instagram-specific selectors
+      'div[aria-label="Write a caption..."]',
+      'div[aria-label="Add a comment…"]',
+      'div[aria-label="Reply to comment"]',
+      'div[contenteditable="true"].x5yr21d',
+      'div[contenteditable="true"][role="textbox"][spellcheck="true"]',
     ],
-    PARAGRAPH: ["p.xdj266r", "p.xat24cr"], // Paragraph selectors for Facebook
+    PARAGRAPH: ["p.xdj266r", "p.xat24cr", "p.x5yr21d"], // Paragraph selectors for Facebook/Instagram
   };
 
   private constructor() {
@@ -68,7 +75,8 @@ export class LexicalHandler extends BaseHandler {
       const hostname = window.location.hostname.toLowerCase();
       if (
         !hostname.includes("facebook.com") &&
-        !hostname.includes("messenger.com")
+        !hostname.includes("messenger.com") &&
+        !hostname.includes("instagram.com")
       ) {
         console.log(
           "[LoadFast] Not on a supported site, skipping LexicalHandler"
@@ -81,6 +89,8 @@ export class LexicalHandler extends BaseHandler {
         this.platform = "facebook";
       } else if (hostname.includes("messenger.com")) {
         this.platform = "messenger";
+      } else if (hostname.includes("instagram.com")) {
+        this.platform = "instagram";
       }
 
       console.log(
