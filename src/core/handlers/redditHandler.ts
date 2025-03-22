@@ -40,17 +40,19 @@ export class RedditHandler extends BaseHandler {
   private lastInsertTime: number = 0;
   private insertionQueue: Array<() => Promise<void>> = [];
   private isProcessing: boolean = false;
-  private rateLimiter: RateLimiter;
+  private rateLimiter: RateLimiter = new RateLimiter(5, 1000); // Initialize with reasonable defaults
   private static readonly MIN_INSERT_INTERVAL = 500; // ms
   private triggerBuffer: string = "";
   private lastKeyTime: number = 0;
+  private observer: MutationObserver | null = null;
   protected _isInitialized: boolean = false;
   private readonly TRIGGER_TIMEOUT = 1500; // ms
   protected config: SiteConfig;
-  protected selectors: Record<string, string>;
+  protected selectors: string[] = []; // Change to string[] to match BaseHandler
   private lastInsertionTime: number = 0;
   private static readonly INSERTION_COOLDOWN = 500; // 0.5 second cooldown
   private isCheckingTriggers: boolean = false;
+  private handleKeyDown: ((event: KeyboardEvent) => void) | null = null;
 
   public override get isInitialized(): boolean {
     return (
@@ -117,16 +119,16 @@ export class RedditHandler extends BaseHandler {
       supportsComposition: true,
       requiresFocus: true,
       requiresDelay: true,
-      customEvents: ["input", "change", "beforeinput"],
-      preventDefaultEvents: ["keydown", "paste"],
+      customEvents: ["input", "change", "click"],
+      preventDefaultEvents: [],
       hasCustomPaste: true,
     };
 
-    super(redditCapabilities as EditorCapabilities);
+    super(redditCapabilities);
 
     // Initialize config after super() call
     this.config = getSiteConfig(window.location.hostname);
-    this.selectors = this.config.selectors;
+    this.selectors = this.config.selectors || [];
 
     // Only proceed if we're on Reddit
     if (!window.location.hostname.includes("reddit.com")) {
@@ -199,7 +201,9 @@ export class RedditHandler extends BaseHandler {
     this.isProcessing = false;
     this._isInitialized = false;
     // Remove event listeners if they exist
-    document.removeEventListener("keydown", this.handleKeyDown);
+    if (this.handleKeyDown) {
+      document.removeEventListener("keydown", this.handleKeyDown);
+    }
     RedditHandler.instance = null;
   }
 
@@ -365,7 +369,8 @@ export class RedditHandler extends BaseHandler {
         element.closest("#resizable") ||
         element.closest("[data-testid='reddit-chat-client']") ||
         element.tagName.toLowerCase() === "rs-app" ||
-        element.tagName.toLowerCase().startsWith("rs-");
+        element.tagName.toLowerCase().startsWith("rs-") ||
+        (element instanceof HTMLTextAreaElement && element.name === "message");
 
       if (isChatElement) {
         console.log("[LoadFast] Handling Reddit chat element");
@@ -385,6 +390,17 @@ export class RedditHandler extends BaseHandler {
               return this.tryChatFieldInsertion(textarea, text);
             }
           }
+        }
+
+        // For textareas in chat interface
+        if (
+          element instanceof HTMLTextAreaElement &&
+          element.name === "message"
+        ) {
+          console.log(
+            "[LoadFast] Using chat field insertion for message textarea"
+          );
+          return this.tryChatFieldInsertion(element, text);
         }
 
         // Try to find the actual input element within the chat UI
@@ -436,84 +452,12 @@ export class RedditHandler extends BaseHandler {
         return this.tryDirectInsertion(element, text);
       }
 
-      // Check for custom elements like faceplate (Reddit chat/message)
-      const elementTagName = element.tagName?.toLowerCase() || "";
-      const isFaceplateElement =
-        elementTagName === "faceplate-textarea-input" ||
-        elementTagName.includes("faceplate") ||
-        element.className?.includes("faceplate") ||
-        element.closest("[data-faceplate-rendered]");
-
-      // Try to find the real input element for faceplate elements
-      if (isFaceplateElement) {
-        console.log("[LoadFast] Handling Reddit faceplate element");
-        try {
-          // First try to find real input inside shadow DOM if it exists
-          const shadowRoot = element.shadowRoot;
-          let textInput = null;
-
-          // Try multiple ways to find the input element
-          if (shadowRoot) {
-            textInput =
-              shadowRoot.querySelector("textarea") ||
-              shadowRoot.querySelector("input");
-          }
-
-          // If not in shadow root, look for nested textarea or input
-          if (!textInput) {
-            textInput =
-              element.querySelector("textarea") ||
-              element.querySelector("input");
-          }
-
-          // If still not found, try getting the textarea that might be sibling or parent
-          if (!textInput) {
-            const faceplateContainer = element.closest(
-              ".faceplate-textarea-container"
-            );
-            if (faceplateContainer) {
-              textInput =
-                faceplateContainer.querySelector("textarea") ||
-                faceplateContainer.querySelector("input");
-            }
-          }
-
-          console.log("[LoadFast] Found text input:", {
-            found: !!textInput,
-            type: textInput ? textInput.tagName : "none",
-            id: textInput ? textInput.id : "none",
-          });
-
-          if (textInput instanceof HTMLTextAreaElement) {
-            return await this.tryTitleFieldInsertion(textInput, text);
-          } else if (textInput instanceof HTMLInputElement) {
-            return await this.tryInputFieldInsertion(textInput, text);
-          }
-
-          // If no input found, try direct insertion as fallback
-          console.log(
-            "[LoadFast] No input field found, trying direct insertion"
-          );
-          return await this.tryDirectInsertion(element, text);
-        } catch (error) {
-          this.triggerBuffer = savedBuffer;
-          console.error(
-            "[LoadFast] Faceplate element insertion failed:",
-            error
-          );
-          return {
-            success: false,
-            method: "reddit-faceplate",
-            error: error as Error,
-          };
-        }
-      }
-
-      // Check if this is a title field
+      // Check for title fields
       const isTitleField =
         element instanceof HTMLTextAreaElement &&
         (element.name === "title" ||
-          element.className?.includes("text-tone-1") ||
+          (element.className?.includes("text-tone-1") &&
+            element.name !== "message") ||
           element.placeholder?.includes("Title"));
 
       // Handle title fields
@@ -611,21 +555,34 @@ export class RedditHandler extends BaseHandler {
                   }
                 });
               } else {
-                // Handle plain text, preserving any \n as double line breaks
-                const lines = text.split("\n");
-                lines.forEach((line, index) => {
-                  if (line) {
-                    const textNode = lexicalEditor.createTextNode(line);
-                    selection.insertNodes([textNode]);
-                  }
+                // For plain text, split by newlines and process each paragraph
+                const paragraphs = text
+                  .split(/\n+/)
+                  .filter((line) => line.trim().length > 0);
 
-                  // Add double line break after each line except the last
-                  if (index < lines.length - 1) {
-                    const lineBreak1 = lexicalEditor.createLineBreakNode();
-                    const lineBreak2 = lexicalEditor.createLineBreakNode();
-                    selection.insertNodes([lineBreak1, lineBreak2]);
-                  }
+                console.log("[LoadFast] Plain text paragraphs:", {
+                  paragraphs,
+                  count: paragraphs.length,
                 });
+
+                // We cannot use async methods inside lexicalEditor.update
+                // So use the direct text insertion method instead
+                if (paragraphs.length > 0) {
+                  for (let i = 0; i < paragraphs.length; i++) {
+                    // Insert the paragraph
+                    const textNode = lexicalEditor.createTextNode(
+                      paragraphs[i]
+                    );
+                    selection.insertNodes([textNode]);
+
+                    // Add line breaks after each paragraph except the last
+                    if (i < paragraphs.length - 1) {
+                      const lineBreak1 = lexicalEditor.createLineBreakNode();
+                      const lineBreak2 = lexicalEditor.createLineBreakNode();
+                      selection.insertNodes([lineBreak1, lineBreak2]);
+                    }
+                  }
+                }
               }
 
               this.triggerBuffer = "";
@@ -774,14 +731,14 @@ export class RedditHandler extends BaseHandler {
     element: HTMLElement,
     text: string
   ): Promise<InsertionResult> {
+    const savedBuffer = this.triggerBuffer;
+    const originalTrigger = this.triggerBuffer; // Save for reference
     try {
       console.log("[LoadFast] Starting tryDirectInsertion", {
         hasBuffer: !!this.triggerBuffer,
         bufferContent: this.triggerBuffer,
         textToInsert: text,
       });
-
-      const savedBuffer = this.triggerBuffer;
 
       // Get selection
       const selection = window.getSelection();
@@ -808,33 +765,64 @@ export class RedditHandler extends BaseHandler {
       if (this.triggerBuffer) {
         console.log("[LoadFast] TRIGGER DELETION BLOCK REACHED");
 
-        // Get the text node and positions
-        const textNode = range.startContainer;
-        const endPos = range.startOffset;
-        const startPos = endPos - this.triggerBuffer.length;
-        const endOffset = range.startOffset;
-        const startOffset = endOffset - this.triggerBuffer.length;
+        try {
+          // Get the text node and positions
+          const textNode = range.startContainer;
+          const endPos = range.startOffset;
+          const startPos = Math.max(0, endPos - this.triggerBuffer.length);
 
-        // Set the selection to cover exactly the trigger text
-        selection.setBaseAndExtent(textNode, startOffset, textNode, endOffset);
+          // Set the selection to cover exactly the trigger text - with safety checks
+          if (
+            textNode.nodeType === Node.TEXT_NODE &&
+            textNode.textContent &&
+            startPos >= 0 &&
+            endPos <= textNode.textContent.length
+          ) {
+            selection.setBaseAndExtent(textNode, startPos, textNode, endPos);
 
-        console.log("[LoadFast] Selection before delete", {
-          anchorOffset: selection.anchorOffset,
-          focusOffset: selection.focusOffset,
-          selectedText: selection.toString(),
-        });
+            console.log("[LoadFast] Selection before delete", {
+              anchorOffset: selection.anchorOffset,
+              focusOffset: selection.focusOffset,
+              selectedText: selection.toString(),
+            });
 
-        // Force a small delay to ensure selection is set
-        await new Promise((resolve) => setTimeout(resolve, 10));
+            // Force a small delay to ensure selection is set
+            await new Promise((resolve) => setTimeout(resolve, 10));
 
-        // Delete the selected text
-        document.execCommand("delete", false);
+            // Delete the selected text
+            document.execCommand("delete", false);
 
-        // Force a small delay after deletion
-        await new Promise((resolve) => setTimeout(resolve, 10));
+            // Force a small delay after deletion
+            await new Promise((resolve) => setTimeout(resolve, 10));
 
-        // Collapse selection to insertion point
-        selection.collapseToEnd();
+            // Collapse selection to insertion point
+            selection.collapseToEnd();
+          } else {
+            // Fallback: just delete characters one by one
+            console.log("[LoadFast] Using character-by-character deletion");
+            for (let i = 0; i < this.triggerBuffer.length; i++) {
+              document.execCommand("delete", false);
+              await new Promise((resolve) => setTimeout(resolve, 5));
+            }
+          }
+        } catch (selectionError) {
+          console.error(
+            "[LoadFast] Error during trigger deletion:",
+            selectionError
+          );
+          // Try alternative deletion approach
+          try {
+            for (let i = 0; i < this.triggerBuffer.length; i++) {
+              document.execCommand("delete", false);
+            }
+          } catch (e) {
+            console.error("[LoadFast] Alternative deletion failed:", e);
+            // Continue without deleting trigger
+          }
+        }
+
+        // Clear the trigger buffer after deletion attempt
+        this.triggerBuffer = "";
       }
 
       // Insert the new text
@@ -1081,8 +1069,15 @@ export class RedditHandler extends BaseHandler {
       hasTitleField:
         element instanceof HTMLTextAreaElement &&
         (element.name === "title" ||
-          element.className?.includes("text-tone-1") ||
+          (element.className?.includes("text-tone-1") &&
+            element.name !== "message") ||
           element.placeholder?.includes("Title")),
+      isChatField:
+        element instanceof HTMLTextAreaElement &&
+        (element.name === "message" ||
+          element.closest("rs-message-composer") ||
+          element.closest("rs-message-input") ||
+          element.closest("#resizable")),
       isTextArea: element instanceof HTMLTextAreaElement,
       isInput: element instanceof HTMLInputElement,
       hasShadowRoot: !!element.shadowRoot,
@@ -1091,13 +1086,14 @@ export class RedditHandler extends BaseHandler {
         element.closest("[data-testid='reddit-chat-client']"),
     });
 
-    // Check for chat-specific elements
+    // Check for chat-specific elements first
     if (
       element.closest("#resizable") || // Chat popup container
       element.closest("[data-testid='reddit-chat-client']") || // Chat client
       element.tagName.toLowerCase() === "rs-app" || // Custom chat component
       element.tagName.toLowerCase().includes("rs-") || // Any Reddit chat custom element
-      element.className?.includes("chat-input") // Chat input class
+      element.className?.includes("chat-input") || // Chat input class
+      (element instanceof HTMLTextAreaElement && element.name === "message") // Chat message textarea
     ) {
       console.log("[LoadFast] Detected Reddit chat element");
       return true;
@@ -1121,7 +1117,11 @@ export class RedditHandler extends BaseHandler {
     if (element instanceof HTMLTextAreaElement) {
       if (
         element.name === "title" ||
-        element.className?.includes("text-tone-1") ||
+        ((element.className?.includes("text-tone-1") ||
+          element.className?.includes("sm:text-14")) &&
+          element.name !== "message" &&
+          !element.closest("rs-message-composer") &&
+          !element.closest("#resizable")) ||
         element.placeholder?.includes("Title") ||
         element.closest("div.Title") ||
         element.closest("div.post-title") ||
@@ -1287,6 +1287,7 @@ export class RedditHandler extends BaseHandler {
     element: HTMLElement,
     html: string
   ): Promise<InsertionResult> {
+    const savedBuffer = this.triggerBuffer;
     try {
       console.log("[LoadFast] Starting tryRichTextInsertion", {
         hasBuffer: !!this.triggerBuffer,
@@ -1296,108 +1297,246 @@ export class RedditHandler extends BaseHandler {
         elementClasses: element.className,
       });
 
-      const savedBuffer = this.triggerBuffer;
-
-      // Get selection
-      const selection = window.getSelection();
-      if (!selection) {
-        console.error("[LoadFast] No selection found");
-        throw new Error("No valid selection");
-      }
-
-      // Get the current cursor position
-      const range = selection.getRangeAt(0);
-      if (!range) {
-        console.error("[LoadFast] No range found");
-        throw new Error("No valid range");
-      }
-
-      // Delete trigger text if it exists
+      // Try multiple methods to forcefully delete the trigger text
       if (this.triggerBuffer) {
-        const textNode = range.startContainer;
-        const endPos = range.startOffset;
-        const startPos = endPos - this.triggerBuffer.length;
+        console.log(
+          "[LoadFast] Attempting to delete trigger using multiple methods"
+        );
+        let deletionSuccessful = false;
 
-        // Set the selection to cover exactly the trigger text
-        selection.setBaseAndExtent(textNode, startPos, textNode, endPos);
-        await new Promise((resolve) => setTimeout(resolve, 10));
-        document.execCommand("delete", false);
-        await new Promise((resolve) => setTimeout(resolve, 10));
-        selection.collapseToEnd();
-      }
+        // Method 1: Try direct selection and deletion
+        try {
+          const selection = window.getSelection();
+          if (selection && selection.rangeCount > 0) {
+            const range = selection.getRangeAt(0);
+            const textNode = range.startContainer;
 
-      // Create temporary container and parse HTML
-      const tempDiv = document.createElement("div");
-      tempDiv.innerHTML = html;
+            if (textNode.nodeType === Node.TEXT_NODE) {
+              const endPos = range.startOffset;
+              const startPos = Math.max(0, endPos - this.triggerBuffer.length);
+              const nodeContent = textNode.textContent || "";
 
-      // Convert HTML to text with proper line breaks
-      const convertHtmlToText = (node: Node): string[] => {
-        if (node.nodeType === Node.TEXT_NODE) {
-          // Return text content as a single line
-          return [node.textContent?.trim() || ""];
-        }
+              console.log("[LoadFast] Selection state before deletion:", {
+                nodeContent,
+                startPos,
+                endPos,
+                triggerBuffer: this.triggerBuffer,
+                rangeOffset: range.startOffset,
+              });
 
-        if (node.nodeType === Node.ELEMENT_NODE) {
-          const el = node as Element;
-          const tagName = el.tagName.toLowerCase();
+              // Verify if the trigger is actually at the selection position
+              const textBeforeCursor = nodeContent.substring(0, endPos);
+              if (textBeforeCursor.endsWith(this.triggerBuffer)) {
+                // Set selection exactly to the trigger text
+                selection.setBaseAndExtent(
+                  textNode,
+                  startPos,
+                  textNode,
+                  endPos
+                );
 
-          // Collect text from all child nodes
-          const childLines: string[] = [];
-          el.childNodes.forEach((child) => {
-            childLines.push(...convertHtmlToText(child));
-          });
+                // Force small delay to ensure selection is set
+                await new Promise((resolve) => setTimeout(resolve, 20));
 
-          // Handle specific tags
-          if (tagName === "p") {
-            // Return paragraph content as a single line
-            return [childLines.join(" ")];
-          } else if (tagName === "br") {
-            // Return empty line for br tags
-            return [""];
-          } else if (tagName === "div") {
-            // Return div content as a single line
-            return [childLines.join(" ")];
+                // Get selected text for verification
+                const selectedText = selection.toString();
+                console.log(
+                  "[LoadFast] Selected text for deletion:",
+                  selectedText
+                );
+
+                if (
+                  selectedText === this.triggerBuffer ||
+                  selectedText.includes(this.triggerBuffer)
+                ) {
+                  // Delete the selected text using execCommand
+                  document.execCommand("delete", false);
+
+                  // Verify deletion worked
+                  const newNodeContent = textNode.textContent || "";
+                  if (newNodeContent !== nodeContent) {
+                    console.log(
+                      "[LoadFast] Trigger deleted successfully with selection method"
+                    );
+                    deletionSuccessful = true;
+                  }
+                }
+              }
+            }
           }
-
-          // For other elements, return their content as is
-          return childLines;
+        } catch (selectionError) {
+          console.error(
+            "[LoadFast] Selection-based deletion failed:",
+            selectionError
+          );
         }
 
-        return [];
-      };
-
-      // Get all lines of text
-      const lines = convertHtmlToText(tempDiv)
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0);
-
-      console.log("[LoadFast] Extracted lines:", {
-        lines,
-        count: lines.length,
-      });
-
-      // Insert each line with proper spacing
-      for (let i = 0; i < lines.length; i++) {
-        // Insert the line
-        document.execCommand("insertText", false, lines[i]);
-
-        // Add line breaks between paragraphs
-        if (i < lines.length - 1) {
-          // Press Enter twice for paragraph break
-          document.execCommand("insertParagraph", false);
-          document.execCommand("insertParagraph", false);
+        // Method 2: Try character-by-character deletion if Method 1 failed
+        if (!deletionSuccessful) {
+          try {
+            console.log("[LoadFast] Trying character-by-character deletion");
+            for (let i = 0; i < this.triggerBuffer.length; i++) {
+              document.execCommand("delete", false);
+              await new Promise((resolve) => setTimeout(resolve, 10));
+            }
+            deletionSuccessful = true;
+            console.log(
+              "[LoadFast] Trigger deleted with character-by-character method"
+            );
+          } catch (charError) {
+            console.error("[LoadFast] Character deletion failed:", charError);
+          }
         }
+
+        // Method 3: Try to directly modify the content if all else fails (first-insertion case)
+        if (!deletionSuccessful) {
+          try {
+            console.log(
+              "[LoadFast] Trying direct content modification (first insertion fallback)"
+            );
+            const selection = window.getSelection();
+
+            if (selection && selection.rangeCount > 0) {
+              const range = selection.getRangeAt(0);
+
+              // Find closest editable parent
+              let editableElement = element;
+              while (
+                editableElement &&
+                editableElement.contentEditable !== "true" &&
+                editableElement !== document.body
+              ) {
+                editableElement = editableElement.parentElement as HTMLElement;
+              }
+
+              if (
+                editableElement &&
+                editableElement.contentEditable === "true"
+              ) {
+                // Get current content
+                const currentContent = editableElement.innerHTML;
+
+                // Find and remove the trigger
+                if (currentContent.includes(this.triggerBuffer)) {
+                  // Try a direct replacement of the trigger in HTML
+                  const newContent = currentContent.replace(
+                    this.triggerBuffer,
+                    ""
+                  );
+                  editableElement.innerHTML = newContent;
+
+                  // Restore cursor at the right position if possible
+                  if (selection && range) {
+                    selection.collapse(editableElement, 0);
+                  }
+
+                  console.log(
+                    "[LoadFast] Trigger removed with direct HTML modification"
+                  );
+                  deletionSuccessful = true;
+                }
+              }
+            }
+          } catch (directError) {
+            console.error(
+              "[LoadFast] Direct content modification failed:",
+              directError
+            );
+          }
+        }
+
+        // Clear buffer regardless of deletion success
+        console.log(
+          "[LoadFast] Trigger deletion attempts completed. Success:",
+          deletionSuccessful
+        );
+        this.triggerBuffer = "";
       }
 
-      this.triggerBuffer = "";
-      console.log("[LoadFast] Rich text insertion complete");
-      return { success: true, method: "reddit-rich-text" };
+      // Always use clipboard approach for insertion
+      try {
+        console.log(
+          "[LoadFast] Using clipboard approach for rich text insertion"
+        );
+
+        // Store original clipboard content
+        const originalClipboardContent = await navigator.clipboard
+          .readText()
+          .catch(() => "");
+
+        // Create a temporary element to ensure proper HTML formatting
+        const tempDiv = document.createElement("div");
+        tempDiv.innerHTML = html;
+
+        // Process HTML to ensure proper Reddit formatting
+        // Extract paragraphs
+        const paragraphs = Array.from(
+          tempDiv.querySelectorAll("p, div, h1, h2, h3, h4, h5, h6")
+        )
+          .map((el) => el.textContent?.trim())
+          .filter((text) => text && text.length > 0);
+
+        // Format as proper HTML for clipboard
+        let formattedHtml = "";
+        let plainText = "";
+
+        if (paragraphs.length > 0) {
+          formattedHtml = paragraphs.map((p) => `<p>${p}</p>`).join("");
+          plainText = paragraphs.join("\n\n");
+        } else {
+          // If no paragraphs, use the whole content
+          plainText = tempDiv.textContent?.trim() || "";
+          formattedHtml = `<p>${plainText}</p>`;
+        }
+
+        // Copy HTML to clipboard using clipboard item API if available
+        try {
+          // Try modern clipboard API first
+          const clipboardItem = new ClipboardItem({
+            "text/html": new Blob([formattedHtml], {
+              type: "text/html",
+            }),
+            "text/plain": new Blob([plainText], {
+              type: "text/plain",
+            }),
+          });
+          await navigator.clipboard.write([clipboardItem]);
+        } catch (modernError) {
+          // Fallback to plain text API
+          await navigator.clipboard.writeText(plainText);
+        }
+
+        // Small delay to ensure clipboard is ready
+        await new Promise((resolve) => setTimeout(resolve, 50));
+
+        // Paste the content
+        document.execCommand("paste", false);
+
+        // Another small delay before restoring clipboard
+        await new Promise((resolve) => setTimeout(resolve, 50));
+
+        // Restore original clipboard
+        if (originalClipboardContent) {
+          await navigator.clipboard.writeText(originalClipboardContent);
+        }
+
+        console.log("[LoadFast] Clipboard insertion complete");
+        return { success: true, method: "reddit-clipboard" };
+      } catch (clipboardError) {
+        console.error("[LoadFast] Clipboard insertion failed:", clipboardError);
+
+        // Fallback to using a simpler insertText approach if clipboard fails
+        const plainText = this.convertHtmlToPlainText(html);
+        document.execCommand("insertText", false, plainText);
+
+        return { success: true, method: "reddit-fallback-insertText" };
+      }
     } catch (error) {
       console.error("[LoadFast] Rich text insertion failed:", error);
       this.triggerBuffer = savedBuffer;
       return {
         success: false,
-        method: "reddit-rich-text",
+        method: "reddit-insertion-failed",
         error: error as Error,
       };
     }
@@ -1418,6 +1557,23 @@ export class RedditHandler extends BaseHandler {
         bufferContent: this.triggerBuffer,
         textToInsert: text,
       });
+
+      // Check if text is HTML and needs conversion
+      const isHtml = /<[a-z][\s\S]*>/i.test(text);
+      let processedText = text;
+
+      if (isHtml) {
+        processedText = this.convertHtmlToPlainText(text);
+        console.log(
+          "[LoadFast] Converted HTML to plain text for title field:",
+          processedText
+        );
+      }
+
+      // Check if this is multi-line content
+      const isMultiLine =
+        processedText.includes("\r\n") || processedText.includes("\n");
+      console.log("[LoadFast] Title content has multiple lines:", isMultiLine);
 
       // Focus the element first to ensure it's active
       element.focus();
@@ -1443,10 +1599,16 @@ export class RedditHandler extends BaseHandler {
       // Get the current value
       const currentValue = element.value;
 
+      // For multi-line content in title fields, we need to handle newlines appropriately
+      // Reddit title fields typically don't support true multi-line, so we replace newlines with spaces
+      if (isMultiLine) {
+        processedText = processedText.replace(/\r?\n/g, " ");
+      }
+
       // Create the new value by removing the trigger and inserting the new text
       const newValue =
         currentValue.substring(0, startPos) +
-        text +
+        processedText +
         currentValue.substring(selectionEnd);
 
       console.log("[LoadFast] Updating title field value:", {
@@ -1464,9 +1626,8 @@ export class RedditHandler extends BaseHandler {
       element.dispatchEvent(new Event("input", { bubbles: true }));
       element.dispatchEvent(new Event("change", { bubbles: true }));
 
-      // Remove the execCommand backup as it causes duplicate insertion
       // Set the new cursor position after the inserted text
-      const newPosition = startPos + text.length;
+      const newPosition = startPos + processedText.length;
       element.setSelectionRange(newPosition, newPosition);
 
       // Reset the trigger buffer
@@ -1574,14 +1735,17 @@ export class RedditHandler extends BaseHandler {
   }
 
   public cleanup(): void {
+    // Clean up any observers
     if (this.observer) {
       this.observer.disconnect();
       this.observer = null;
     }
 
     // Remove event listeners
-    document.removeEventListener("keydown", this.handleKeyDown, true);
-    document.removeEventListener("input", this.boundHandleInput, true);
+    if (this.handleKeyDown) {
+      document.removeEventListener("keydown", this.handleKeyDown, true);
+    }
+    // document.removeEventListener("input", this.boundHandleInput, true);
 
     // Remove data-handler attribute
     if (document.documentElement.getAttribute("data-handler") === "reddit") {
@@ -1685,7 +1849,7 @@ export class RedditHandler extends BaseHandler {
         return null;
       };
 
-      const result = deepTraverseShadow(rsApp);
+      const result = deepTraverseShadow(rsApp as HTMLElement);
       if (result) {
         console.log(
           "[LoadFast] Found input element through deep traversal:",
@@ -1803,27 +1967,113 @@ export class RedditHandler extends BaseHandler {
         elementType: element.tagName,
         elementId: element.id,
         elementClass: element.className,
+        elementName: element.name || "unnamed",
         hasBuffer: !!this.triggerBuffer,
         bufferContent: this.triggerBuffer,
         textToInsert: text,
       });
 
+      // Check if text is HTML and needs conversion
+      const isHtml = /<[a-z][\s\S]*>/i.test(text);
+      let processedText = text;
+
+      if (isHtml) {
+        processedText = this.convertHtmlToPlainText(text);
+        console.log(
+          "[LoadFast] Converted HTML to plain text for chat field:",
+          processedText
+        );
+      }
+
+      // Check if this is multi-line content
+      const isMultiLine =
+        processedText.includes("\r\n") || processedText.includes("\n");
+      console.log("[LoadFast] Chat content has multiple lines:", isMultiLine);
+
       // Focus the element first to ensure it's active
       element.focus();
       await new Promise((resolve) => setTimeout(resolve, 10));
 
-      // Get the current value
+      // Get the current selection and value
+      const selectionStart = element.selectionStart || 0;
       const currentValue = element.value;
-      console.log("[LoadFast] Current chat field value:", {
-        value: currentValue,
-        length: currentValue.length,
-      });
 
-      // For chat, we replace the whole text instead of just removing trigger
-      // This is because chat field may be handled differently by the Reddit UI
+      // Calculate trigger position - we'll only remove the trigger, not the whole content
+      let triggerStartPosition = selectionStart;
+      if (this.triggerBuffer) {
+        triggerStartPosition = Math.max(
+          0,
+          selectionStart - this.triggerBuffer.length
+        );
+      }
 
-      // Set the new value - replace entire field
-      element.value = text;
+      // Create a new value by removing just the trigger text and adding new content
+      const newValueBeforeTrigger = currentValue.substring(
+        0,
+        triggerStartPosition
+      );
+      const newValueAfterTrigger = currentValue.substring(selectionStart);
+
+      if (isMultiLine) {
+        // Get lines from the processed text
+        const lines = processedText.split(/\r?\n/);
+        console.log("[LoadFast] Chat message lines:", lines);
+
+        try {
+          // Build the new value with existing content and new lines
+          let newValue = newValueBeforeTrigger;
+
+          for (let i = 0; i < lines.length; i++) {
+            // Add each line with a newline character
+            if (i > 0) {
+              newValue += "\n";
+            }
+            newValue += lines[i];
+          }
+
+          // Add content that was after the cursor
+          newValue += newValueAfterTrigger;
+
+          // Set the full value with all content
+          element.value = newValue;
+          element.dispatchEvent(
+            new Event("input", { bubbles: true, composed: true })
+          );
+
+          console.log("[LoadFast] Chat message final content:", {
+            originalValue: currentValue,
+            newValue,
+            triggerRemoved: this.triggerBuffer,
+            triggerStartPosition,
+            lines: lines.length,
+          });
+        } catch (error) {
+          console.error(
+            "[LoadFast] Error setting multi-line chat value:",
+            error
+          );
+          // Fallback: preserve original content and just append new content
+          try {
+            // Remove trigger and add new content
+            element.value =
+              newValueBeforeTrigger + processedText + newValueAfterTrigger;
+            element.dispatchEvent(
+              new Event("input", { bubbles: true, composed: true })
+            );
+          } catch (fallbackError) {
+            console.error(
+              "[LoadFast] Fallback chat insertion failed:",
+              fallbackError
+            );
+            // Last resort: just append to existing text
+            element.value = currentValue + processedText;
+          }
+        }
+      } else {
+        // For single-line content, just replace the trigger with the new text
+        element.value =
+          newValueBeforeTrigger + processedText + newValueAfterTrigger;
+      }
 
       // Dispatch input event to ensure React/Lit state is updated
       element.dispatchEvent(
@@ -1839,11 +2089,17 @@ export class RedditHandler extends BaseHandler {
           new CustomEvent("rs-input", {
             bubbles: true,
             composed: true,
-            detail: { text },
+            detail: { text: element.value }, // Use full text now, not just the processed text
           })
         );
       } catch (e) {
         // Ignore custom event errors
+      }
+
+      // Set selection to end of inserted text (not end of all text)
+      if (element.setSelectionRange) {
+        const newCursorPosition = triggerStartPosition + processedText.length;
+        element.setSelectionRange(newCursorPosition, newCursorPosition);
       }
 
       // Reset the trigger buffer
@@ -1863,5 +2119,59 @@ export class RedditHandler extends BaseHandler {
         error: error as Error,
       };
     }
+  }
+
+  private convertHtmlToPlainText(html: string): string {
+    // Create a temporary div to hold the HTML
+    const tempDiv = document.createElement("div");
+    tempDiv.innerHTML = html;
+
+    // Process the content with proper line breaks
+    const processContent = (node: Node): string => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        return node.textContent || "";
+      }
+
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        const el = node as Element;
+        const tagName = el.tagName.toLowerCase();
+
+        // Handle different tags
+        if (tagName === "p") {
+          const content = Array.from(el.childNodes)
+            .map((child) => processContent(child))
+            .join("");
+          // Use carriage return + line feed
+          return content + "\r\n";
+        } else if (tagName === "div") {
+          const content = Array.from(el.childNodes)
+            .map((child) => processContent(child))
+            .join("");
+          return content + "\r\n";
+        } else if (tagName === "br") {
+          return "\r\n";
+        } else if (tagName === "li") {
+          return (
+            "• " +
+            Array.from(el.childNodes)
+              .map((child) => processContent(child))
+              .join("") +
+            "\r\n"
+          );
+        }
+        // [...]
+      }
+
+      return "";
+    };
+
+    // Process the content and clean up
+    let result = Array.from(tempDiv.childNodes)
+      .map((node) => processContent(node))
+      .join("")
+      .replace(/\r\n\r\n+/g, "\r\n\r\n") // Replace multiple newlines with double newline
+      .trim();
+
+    return result;
   }
 }
