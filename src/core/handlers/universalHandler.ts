@@ -131,7 +131,9 @@ export class UniversalHandler extends BaseHandler {
 
     const isClaude = hostname.includes("claude.ai");
 
-    if (isChatGpt || isGemini || isClaude) return false;
+    const isSlack = hostname.includes("slack.com");
+
+    if (isChatGpt || isGemini || isClaude || isSlack) return false;
 
     // Regular checks for all sites
     return (

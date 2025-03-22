@@ -16,6 +16,7 @@ import { ChatGptHandler } from "./chatGptHandler";
 import { GeminiHandler } from "./geminiHandler";
 import { ClaudeHandler } from "./claudeHandler";
 import { WhatsAppHandler } from "./whatsAppHandler";
+import { SlackHandler } from "./slackHandler";
 
 interface HandlerRegistration {
   handler: {
@@ -66,6 +67,12 @@ export class HandlerManager {
         const whatsAppHandler = WhatsAppHandler.getInstance();
         if (whatsAppHandler) {
           whatsAppHandler.initialize();
+        }
+      } else if (hostname.includes("slack.com")) {
+        console.log("[LoadFast] Initializing SlackHandler for Slack...");
+        const slackHandler = SlackHandler.getInstance();
+        if (slackHandler) {
+          slackHandler.initialize();
         }
       } else if (
         hostname.includes("chat.openai.com") ||
@@ -173,6 +180,17 @@ export class HandlerManager {
           name: string;
         },
         20,
+        ["plainText", "html"]
+      );
+
+      // Register Slack handler
+      this.registerHandler(
+        "slack.com",
+        SlackHandler as unknown as {
+          getInstance(): BaseHandler;
+          name: string;
+        },
+        10,
         ["plainText", "html"]
       );
 
@@ -476,7 +494,10 @@ export class HandlerManager {
           registration.handler.name === "UniversalHandler";
 
         // Skip UniversalHandler for known domains
-        if (isUniversalHandler && hostname === "mail.google.com") {
+        if (
+          isUniversalHandler &&
+          (hostname === "mail.google.com" || hostname === "slack.com")
+        ) {
           continue;
         }
 
@@ -492,7 +513,11 @@ export class HandlerManager {
 
     // Only use UniversalHandler if no specific handler was found
     // and we're not on a known domain
-    if (!bestMatch && hostname !== "mail.google.com") {
+    if (
+      !bestMatch &&
+      hostname !== "mail.google.com" &&
+      hostname !== "slack.com"
+    ) {
       for (const registration of this.handlers.values()) {
         if (registration.handler.name === "UniversalHandler") {
           bestMatch = registration;

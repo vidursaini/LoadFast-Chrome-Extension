@@ -14,6 +14,7 @@ export { ChatGptHandler } from "./chatGptHandler";
 export { GeminiHandler } from "./geminiHandler";
 export { ClaudeHandler } from "./claudeHandler";
 export { WhatsAppHandler } from "./whatsAppHandler";
+export { SlackHandler } from "./slackHandler";
 
 import { EditorType } from "../detection/editorDetector";
 import { BaseHandler } from "./baseHandler";
@@ -31,6 +32,7 @@ import { ChatGptHandler } from "./chatGptHandler";
 import { GeminiHandler } from "./geminiHandler";
 import { ClaudeHandler } from "./claudeHandler";
 import { WhatsAppHandler } from "./whatsAppHandler";
+import { SlackHandler } from "./slackHandler";
 
 export function getHandler(type: EditorType): BaseHandler {
   switch (type) {
@@ -58,6 +60,8 @@ export function getHandler(type: EditorType): BaseHandler {
       return GeminiHandler.getInstance();
     case EditorType.Claude:
       return ClaudeHandler.getInstance();
+    case EditorType.Slack:
+      return SlackHandler.getInstance();
     default:
       return new MonitoringHandler();
   }

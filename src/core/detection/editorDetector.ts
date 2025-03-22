@@ -17,6 +17,7 @@ export enum EditorType {
   ChatGpt = "chatGpt",
   Gemini = "gemini",
   Claude = "claude",
+  Slack = "slack",
 }
 
 export interface EditorInfo {
@@ -54,6 +55,17 @@ export class EditorDetector {
         element.matches('[contenteditable="true"]'))
     ) {
       return { type: EditorType.Gemini };
+    }
+
+    // Check for Slack editor
+    if (
+      window.location.hostname.includes("slack.com") &&
+      (element.matches('.ql-editor[contenteditable="true"][role="textbox"]') ||
+        element.closest('[data-qa="message_input"]') !== null ||
+        element.closest(".c-texty_input_unstyled") !== null ||
+        element.closest(".ql-container") !== null)
+    ) {
+      return { type: EditorType.Slack };
     }
 
     // Check for WhatsApp editor
