@@ -307,7 +307,7 @@ export class GeminiHandler extends BaseHandler {
                 // Extract plain text
                 const plainText = hasHTMLTags
                   ? snippet.content
-                      .replace(/<\/p>\s*<p[^>]*>/g, "\n\n")
+                      .replace(/<\/p>\s*<p[^>]*>/g, "\n")
                       .replace(/<[^>]*>/g, "")
                   : snippet.content;
 
@@ -473,8 +473,8 @@ export class GeminiHandler extends BaseHandler {
           .map((p) => p.replace(/<[^>]*>/g, ""))
           .filter((p) => p.trim());
 
-        // Join paragraphs with double newlines to preserve paragraph breaks
-        plainTextContent = paragraphs.join("\n\n");
+        // Join paragraphs with single newlines instead of double
+        plainTextContent = paragraphs.join("\n");
       }
 
       if (isQuillEditor) {
@@ -507,9 +507,9 @@ export class GeminiHandler extends BaseHandler {
                   // Insert text at current position
                   quill.insertText(quill.getLength(), paragraph);
 
-                  // Add line break between paragraphs
+                  // Add single line break between paragraphs
                   if (index < paragraphs.length - 1) {
-                    quill.insertText(quill.getLength(), "\n\n");
+                    quill.insertText(quill.getLength(), "\n");
                   }
                 }
               });
@@ -522,9 +522,9 @@ export class GeminiHandler extends BaseHandler {
                 if (line.trim()) {
                   quill.insertText(quill.getLength(), line);
 
-                  // Add line breaks between lines
+                  // Add single line breaks between lines
                   if (index < lines.length - 1) {
-                    quill.insertText(quill.getLength(), "\n\n");
+                    quill.insertText(quill.getLength(), "\n");
                   }
                 }
               });
@@ -679,7 +679,7 @@ export class GeminiHandler extends BaseHandler {
             paragraphEl.textContent = paragraph;
             fragment.appendChild(paragraphEl);
 
-            // Add spacing between paragraphs
+            // Add spacing between paragraphs (single br instead of multiple)
             if (index < paragraphs.length - 1) {
               fragment.appendChild(document.createElement("br"));
             }
@@ -702,7 +702,7 @@ export class GeminiHandler extends BaseHandler {
             lineEl.textContent = line;
             fragment.appendChild(lineEl);
 
-            // Add spacing between lines except for the last line
+            // Add spacing between lines (single br)
             if (index < lines.length - 1) {
               fragment.appendChild(document.createElement("br"));
             }

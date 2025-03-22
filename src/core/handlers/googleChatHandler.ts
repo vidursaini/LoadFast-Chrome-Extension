@@ -838,8 +838,8 @@ export class GoogleChatHandler extends BaseHandler {
         .filter((p) => p.trim());
     }
 
-    // Join paragraphs with double newlines to preserve paragraph breaks
-    const processed = paragraphs.join("\n\n");
+    // Join paragraphs with single newlines instead of double
+    const processed = paragraphs.join("\n");
     console.log(
       `${prefix}: Processed HTML content:`,
       processed.length > 100 ? processed.substring(0, 97) + "..." : processed
