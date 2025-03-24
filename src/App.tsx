@@ -90,10 +90,48 @@ const getCategoryIcon = (category: string) => {
 
 // Add this utility function at the top of the file
 const stripHtmlAndTruncate = (html: string) => {
+  // Process HTML to properly handle line breaks
+  const processedHtml = html
+    .replace(/<br\s*\/?>/gi, "\n") // Replace <br> tags with newlines
+    .replace(/<p\s*.*?>(.*?)<\/p>/gi, "$1\n") // Replace <p> tags with content + newline
+    .replace(/<div\s*.*?>(.*?)<\/div>/gi, "$1\n"); // Replace <div> tags with content + newline
+
+  // Create DOM element to safely strip remaining HTML
   const div = document.createElement("div");
-  div.innerHTML = html;
-  const text = div.textContent || div.innerText || "";
-  return text.substring(0, 50) + (text.length > 50 ? "..." : "");
+  div.innerHTML = processedHtml;
+
+  // Get the text content with preserved line breaks
+  const fullText = div.textContent || div.innerText || "";
+
+  // Split by newlines to get separate lines
+  const lines = fullText.split(/\n/).filter((line) => line.trim().length > 0);
+
+  // If no content, return empty string
+  if (lines.length === 0) return "";
+
+  // Get the first line
+  let firstLine = lines[0].trim();
+
+  // Truncate first line if it's too long (more than 35 characters)
+  const MAX_LINE_LENGTH = 35;
+  const isFirstLineTooLong = firstLine.length > MAX_LINE_LENGTH;
+
+  if (isFirstLineTooLong) {
+    // Try to break at word boundary
+    const truncated = firstLine.substring(0, MAX_LINE_LENGTH);
+    const lastSpace = truncated.lastIndexOf(" ");
+
+    if (lastSpace > MAX_LINE_LENGTH * 0.7) {
+      firstLine = truncated.substring(0, lastSpace);
+    } else {
+      firstLine = truncated;
+    }
+  }
+
+  // Add ellipsis if there are additional non-empty lines OR if the first line was truncated
+  const hasMoreContent = lines.length > 1 || isFirstLineTooLong;
+
+  return firstLine + (hasMoreContent ? "..." : "");
 };
 
 // Add this helper function at the top level
