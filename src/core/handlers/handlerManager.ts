@@ -18,6 +18,7 @@ import { ClaudeHandler } from "./claudeHandler";
 import { WhatsAppHandler } from "./whatsAppHandler";
 import { SlackHandler } from "./slackHandler";
 import { BlueSkyHandler } from "./blueSkyHandler";
+import { LinkedinHandler } from "./linkedinHandler";
 
 interface HandlerRegistration {
   handler: {
@@ -68,6 +69,12 @@ export class HandlerManager {
         const whatsAppHandler = WhatsAppHandler.getInstance();
         if (whatsAppHandler) {
           whatsAppHandler.initialize();
+        }
+      } else if (hostname.includes("linkedin.com")) {
+        console.log("[LoadFast] Initializing LinkedinHandler for LinkedIn...");
+        const linkedinHandler = LinkedinHandler.getInstance();
+        if (linkedinHandler) {
+          linkedinHandler.initialize();
         }
       } else if (hostname.includes("slack.com")) {
         console.log("[LoadFast] Initializing SlackHandler for Slack...");
@@ -155,6 +162,28 @@ export class HandlerManager {
           name: string;
         },
         20,
+        ["plainText", "html"]
+      );
+
+      // Register LinkedIn handler
+      this.registerHandler(
+        "linkedin.com",
+        LinkedinHandler as unknown as {
+          getInstance(): BaseHandler;
+          name: string;
+        },
+        25,
+        ["plainText", "html"]
+      );
+
+      // Also register for domains containing "lnkd." which are LinkedIn tracking domains
+      this.registerHandler(
+        "lnkd.",
+        LinkedinHandler as unknown as {
+          getInstance(): BaseHandler;
+          name: string;
+        },
+        25,
         ["plainText", "html"]
       );
 
@@ -491,6 +520,18 @@ export class HandlerManager {
     let bestMatch: HandlerRegistration | null = null;
     let bestPriority = -1;
 
+    // First check for LinkedIn URLs specifically
+    if (hostname.includes("linkedin.com")) {
+      for (const registration of this.handlers.values()) {
+        if (registration.handler.name === "LinkedinHandler") {
+          console.log(
+            `[LoadFast] Found LinkedIn handler for ${hostname}: ${registration.handler.name}`
+          );
+          return registration;
+        }
+      }
+    }
+
     // First check for chat URLs specifically
     if (hash && hash.includes("#chat")) {
       for (const registration of this.handlers.values()) {
@@ -532,7 +573,10 @@ export class HandlerManager {
         // Skip UniversalHandler for known domains
         if (
           isUniversalHandler &&
-          (hostname === "mail.google.com" || hostname === "slack.com")
+          (hostname === "mail.google.com" ||
+            hostname === "slack.com" ||
+            hostname === "linkedin.com" ||
+            hostname.includes("lnkd."))
         ) {
           continue;
         }
@@ -552,7 +596,9 @@ export class HandlerManager {
     if (
       !bestMatch &&
       hostname !== "mail.google.com" &&
-      hostname !== "slack.com"
+      hostname !== "slack.com" &&
+      hostname !== "linkedin.com" &&
+      !hostname.includes("lnkd.")
     ) {
       for (const registration of this.handlers.values()) {
         if (registration.handler.name === "UniversalHandler") {

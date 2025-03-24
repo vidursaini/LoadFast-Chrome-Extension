@@ -133,10 +133,14 @@ export class UniversalHandler extends BaseHandler {
 
     const isSlack = hostname.includes("slack.com");
 
+    // Skip LinkedIn completely - let LinkedinHandler handle all LinkedIn interactions
+    const isLinkedin = hostname.includes("linkedin.com");
+
     // Skip Gmail completely - let GmailHandler handle all Gmail interactions
     const isGmail = hostname.includes("mail.google.com");
 
-    if (isChatGpt || isGemini || isClaude || isSlack || isGmail) return false;
+    if (isChatGpt || isGemini || isClaude || isSlack || isGmail || isLinkedin)
+      return false;
 
     // Regular checks for all sites
     return (

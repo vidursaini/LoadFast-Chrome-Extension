@@ -19,6 +19,7 @@ export enum EditorType {
   Claude = "claude",
   Slack = "slack",
   BlueSky = "blueSky",
+  LinkedIn = "linkedin",
 }
 
 export interface EditorInfo {
@@ -37,6 +38,17 @@ export class EditorDetector {
         element.matches('[contenteditable="true"]'))
     ) {
       return { type: EditorType.ChatGpt };
+    }
+
+    // Check for LinkedIn editor
+    if (
+      window.location.hostname.includes("linkedin.com") &&
+      (element.matches('.ql-editor[contenteditable="true"]') ||
+        element.matches('[data-test-ql-editor-contenteditable="true"]') ||
+        element.matches('[role="textbox"][aria-multiline="true"]') ||
+        element.classList.contains("ql-editor"))
+    ) {
+      return { type: EditorType.LinkedIn };
     }
 
     // Check for Claude editor
