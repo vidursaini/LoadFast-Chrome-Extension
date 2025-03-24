@@ -119,7 +119,7 @@ export class UniversalHandler extends BaseHandler {
   private isValidTarget(element: HTMLElement | null): boolean {
     if (!element) return false;
 
-    // Skip AI Assistant websites
+    // Skip AI Assistant websites and Gmail
     const hostname = window.location.hostname;
 
     const isChatGpt =
@@ -133,7 +133,10 @@ export class UniversalHandler extends BaseHandler {
 
     const isSlack = hostname.includes("slack.com");
 
-    if (isChatGpt || isGemini || isClaude || isSlack) return false;
+    // Skip Gmail completely - let GmailHandler handle all Gmail interactions
+    const isGmail = hostname.includes("mail.google.com");
+
+    if (isChatGpt || isGemini || isClaude || isSlack || isGmail) return false;
 
     // Regular checks for all sites
     return (

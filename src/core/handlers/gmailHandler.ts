@@ -26,6 +26,20 @@ export class GmailHandler extends BaseHandler {
 
     this.boundHandleKeydown = this.handleKeyDown.bind(this);
     this.boundHandleInput = this.handleInput.bind(this);
+
+    // Set data-handler attribute to ensure this handler takes precedence
+    // This will prevent the UniversalHandler from activating on Gmail
+    if (window.location.hostname.includes("mail.google.com")) {
+      // Remove any existing handler flag first
+      if (document.documentElement.getAttribute("data-handler")) {
+        console.log("[LoadFast] Replacing existing handler with GmailHandler");
+        document.documentElement.removeAttribute("data-handler");
+      }
+
+      // Set our handler flag
+      document.documentElement.setAttribute("data-handler", "gmail");
+      console.log("[LoadFast] Set handler to gmail");
+    }
   }
 
   public static getInstance(): GmailHandler {
@@ -118,11 +132,54 @@ export class GmailHandler extends BaseHandler {
           if (mutation.type === "childList") {
             mutation.addedNodes.forEach((node) => {
               if (node instanceof HTMLElement) {
+                // Check the element itself
                 if (this.isValidEditor(node)) {
                   console.log("[LoadFast] Found editor in mutation:", node);
                 }
+
+                // Also check child elements for contenteditable elements
+                // This is particularly important for reply/forward editors which may be nested
+                const editableElements = node.querySelectorAll(
+                  '[contenteditable="true"]'
+                );
+                editableElements.forEach((el) => {
+                  if (el instanceof HTMLElement && this.isValidEditor(el)) {
+                    console.log(
+                      "[LoadFast] Found nested editor in mutation:",
+                      el
+                    );
+                  }
+                });
+
+                // Check for specific reply/forward containers
+                const replyContainers = node.querySelectorAll(
+                  '[role="textbox"], [aria-label*="Message Body"], [aria-label*="Reply"], [aria-label*="Forward"]'
+                );
+                replyContainers.forEach((el) => {
+                  if (el instanceof HTMLElement && this.isValidEditor(el)) {
+                    console.log(
+                      "[LoadFast] Found reply/forward editor container:",
+                      el
+                    );
+                  }
+                });
               }
             });
+          } else if (mutation.type === "attributes") {
+            // Check attribute changes that might indicate an editor becoming active
+            if (
+              mutation.attributeName === "contenteditable" ||
+              mutation.attributeName === "role" ||
+              mutation.attributeName === "aria-label"
+            ) {
+              const element = mutation.target as HTMLElement;
+              if (this.isValidEditor(element)) {
+                console.log(
+                  "[LoadFast] Editor detected after attribute change:",
+                  element
+                );
+              }
+            }
           }
         });
       });
@@ -132,8 +189,11 @@ export class GmailHandler extends BaseHandler {
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ["contenteditable", "class", "role"],
+        attributeFilter: ["contenteditable", "class", "role", "aria-label"],
       });
+
+      // Try to find existing editors that might already be in the DOM
+      this.findExistingEditors();
 
       return true;
     } catch (error) {
@@ -142,16 +202,83 @@ export class GmailHandler extends BaseHandler {
     }
   }
 
+  private findExistingEditors(): void {
+    // Find all potential editor elements that already exist
+    const selectors = [
+      '[contenteditable="true"]',
+      '[role="textbox"]',
+      '[aria-label*="Message Body"]',
+      '[aria-label*="Compose email"]',
+      '[aria-label*="Reply"]',
+      '[aria-label*="Forward"]',
+    ];
+
+    selectors.forEach((selector) => {
+      document.querySelectorAll(selector).forEach((element) => {
+        if (element instanceof HTMLElement && this.isValidEditor(element)) {
+          console.log("[LoadFast] Found existing editor:", element);
+        }
+      });
+    });
+  }
+
   private isValidEditor(element: HTMLElement): boolean {
     // Skip checking iframes directly
     if (element instanceof HTMLIFrameElement) {
       return false;
     }
 
-    // Check for Gmail compose editor
-    if (element.hasAttribute("contenteditable")) {
-      console.log("[LoadFast] Gmail compose editor detected");
-      return true;
+    // Ensure we're on Gmail
+    if (!window.location.hostname.includes("mail.google.com")) {
+      return false;
+    }
+
+    // Check for Gmail compose or reply editor
+    if (element.isContentEditable) {
+      // Get role and aria attributes
+      const role = element.getAttribute("role");
+      const ariaLabel = element.getAttribute("aria-label");
+
+      // Log detailed information about potential editor elements
+      console.log("[LoadFast] Potential Gmail editor detected:", {
+        tag: element.tagName,
+        role: role,
+        ariaLabel: ariaLabel,
+        classes: element.className,
+        isContentEditable: element.isContentEditable,
+        parent: element.parentElement?.className,
+      });
+
+      // Specific checks for Gmail editors (both compose and reply/forward)
+      const isComposeEditor =
+        role === "textbox" ||
+        (ariaLabel &&
+          (ariaLabel.includes("Message Body") ||
+            ariaLabel.includes("Compose email")));
+
+      const isReplyEditor =
+        role === "textbox" ||
+        (ariaLabel &&
+          (ariaLabel.includes("Message Body") ||
+            ariaLabel.includes("Reply") ||
+            ariaLabel.includes("Forward")));
+
+      if (isComposeEditor || isReplyEditor) {
+        console.log("[LoadFast] Gmail editor confirmed:", {
+          isComposeEditor,
+          isReplyEditor,
+        });
+        return true;
+      }
+
+      // Fallback for any contenteditable in Gmail
+      if (
+        element.hasAttribute("contenteditable") &&
+        element.getAttribute("contenteditable") === "true"
+      ) {
+        console.log("[LoadFast] Gmail editor detected via contenteditable");
+        return true;
+      }
     }
 
     return false;
@@ -239,20 +366,56 @@ export class GmailHandler extends BaseHandler {
             content: snippet.content,
           });
 
+          // Determine if there's a space before this trigger
+          const hasSpaceBeforeTrigger =
+            this.buffer.length > snippet.trigger.length &&
+            this.buffer[this.buffer.length - snippet.trigger.length - 1] ===
+              " ";
+
+          console.log("[LoadFast] Space analysis:", {
+            buffer: this.buffer,
+            hasSpaceBeforeTrigger,
+            charBeforeTrigger:
+              this.buffer.length > snippet.trigger.length
+                ? this.buffer[this.buffer.length - snippet.trigger.length - 1]
+                : "none",
+          });
+
+          // Delete the trigger first
           const deleteSuccess = await this.deleteTriggerWord(
             element,
-            snippet.trigger
+            snippet.trigger,
+            hasSpaceBeforeTrigger
           );
+
           console.log("[LoadFast] Trigger deletion result:", deleteSuccess);
 
           if (deleteSuccess) {
             const hasHTMLTags = /<[a-z][\s\S]*>/i.test(snippet.content);
 
+            // Determine final content to insert with correct spacing
+            let contentToInsert = snippet.content;
+
+            // Handle space preservation based on content type and original space presence
+            if (hasSpaceBeforeTrigger) {
+              if (hasHTMLTags) {
+                // For HTML content, handle space via special parameter
+                // The insertText method will add the space in the right place
+                console.log("[LoadFast] Will preserve space for HTML content");
+              } else {
+                // For plain text, just add the space directly
+                contentToInsert = " " + contentToInsert;
+                console.log("[LoadFast] Adding space directly to plain text");
+              }
+            }
+
+            // Insert the content with appropriate options
             const insertResult = await this.insertText(
               element,
-              snippet.content,
+              contentToInsert,
               {
                 format: hasHTMLTags ? "html" : "plainText",
+                preserveSpace: hasSpaceBeforeTrigger && hasHTMLTags,
               }
             );
 
@@ -272,7 +435,8 @@ export class GmailHandler extends BaseHandler {
 
   protected async deleteTriggerWord(
     element: HTMLElement,
-    trigger: string
+    trigger: string,
+    hasSpaceBefore: boolean = false
   ): Promise<boolean> {
     try {
       // For Gmail: Use range-based deletion
@@ -281,12 +445,91 @@ export class GmailHandler extends BaseHandler {
 
       const range = selection.getRangeAt(0);
       const deleteRange = range.cloneRange();
-      deleteRange.setStart(
-        range.startContainer,
-        Math.max(0, range.startOffset - trigger.length)
-      );
-      deleteRange.setEnd(range.startContainer, range.startOffset);
+
+      // Log information about the current selection
+      console.log("[LoadFast] Deleting trigger - selection info:", {
+        trigger,
+        triggerLength: trigger.length,
+        startContainer: range.startContainer.nodeName,
+        startOffset: range.startOffset,
+        hasSpaceBefore,
+      });
+
+      // Check if we're in a text node
+      if (range.startContainer.nodeType === Node.TEXT_NODE) {
+        const textContent = range.startContainer.textContent || "";
+        const startPos = range.startOffset;
+
+        // Get text before cursor
+        const textBeforeCursor = textContent.substring(0, startPos);
+        console.log("[LoadFast] Text before cursor:", {
+          text: textBeforeCursor,
+          endsWithTrigger: textBeforeCursor.endsWith(trigger),
+        });
+
+        // Find the trigger position - prefer exact match at the end
+        let triggerPos = -1;
+
+        // Check for exact match at end first
+        if (textBeforeCursor.endsWith(trigger)) {
+          triggerPos = startPos - trigger.length;
+        } else {
+          // If not at end, find the last occurrence
+          triggerPos = textBeforeCursor.lastIndexOf(trigger);
+
+          // Make sure this is the right occurrence (nothing but spaces after it)
+          if (triggerPos >= 0) {
+            const textAfterTrigger = textBeforeCursor.substring(
+              triggerPos + trigger.length
+            );
+            if (textAfterTrigger.trim() !== "") {
+              // There's non-space content after this, not the trigger we want
+              triggerPos = -1;
+            }
+          }
+        }
+
+        if (triggerPos >= 0) {
+          // Delete ONLY the trigger text itself
+          deleteRange.setStart(range.startContainer, triggerPos);
+          deleteRange.setEnd(range.startContainer, triggerPos + trigger.length);
+
+          console.log("[LoadFast] Deleting exact trigger at position:", {
+            position: triggerPos,
+            textToDelete: textContent.substring(
+              triggerPos,
+              triggerPos + trigger.length
+            ),
+          });
+        } else {
+          // Fallback - just delete the expected length from cursor position
+          console.log("[LoadFast] Using fallback deletion approach");
+          deleteRange.setStart(
+            range.startContainer,
+            Math.max(0, startPos - trigger.length)
+          );
+          deleteRange.setEnd(range.startContainer, startPos);
+        }
+      } else {
+        // Not in a text node, use simple offset calculation
+        deleteRange.setStart(
+          range.startContainer,
+          Math.max(0, range.startOffset - trigger.length)
+        );
+        deleteRange.setEnd(range.startContainer, range.startOffset);
+      }
+
+      // Log exactly what we're about to delete
+      const deleteContents = deleteRange.toString();
+      console.log("[LoadFast] About to delete:", {
+        content: deleteContents,
+        length: deleteContents.length,
+        expectedLength: trigger.length,
+      });
+
+      // Delete the trigger text
       deleteRange.deleteContents();
+
       return true;
     } catch (error) {
       console.error("[LoadFast] Error deleting trigger:", error);
@@ -297,40 +540,117 @@ export class GmailHandler extends BaseHandler {
   public async insertText(
     element: HTMLElement,
     text: string,
-    options?: { format?: string }
+    options?: { format?: string; preserveSpace?: boolean }
   ): Promise<InsertionResult> {
     try {
-      // For Gmail: Use the existing content-editable approach
-      const selection = element.ownerDocument?.getSelection();
+      // For Gmail: Focus the element first to ensure it receives input
+      element.focus();
+
+      const doc = element.ownerDocument;
+      if (!doc) {
+        throw new Error("Cannot access document");
+      }
+
+      // Get current selection
+      const selection = doc.getSelection();
       if (!selection?.rangeCount) {
         throw new Error("No selection found");
       }
 
-      const range = selection.getRangeAt(0);
+      // Debug current selection
+      console.log("[LoadFast] Selection before insertion:", {
+        focusNode: selection.focusNode?.nodeName,
+        focusOffset: selection.focusOffset,
+      });
 
       if (options?.format === "html") {
-        const tempDiv = document.createElement("div");
-        tempDiv.innerHTML = text;
-        const fragment = document.createDocumentFragment();
-        while (tempDiv.firstChild) {
-          fragment.appendChild(tempDiv.firstChild);
+        // Handle HTML insertion with or without space
+        let contentToInsert = text;
+
+        if (options.preserveSpace) {
+          // Add a space before HTML content
+          // Gmail's contenteditable behaves differently with HTML
+          if (text.startsWith("<")) {
+            // Insert a non-breaking space as separate text node before HTML
+            const range = selection.getRangeAt(0);
+            const spaceNode = doc.createTextNode(" ");
+            range.insertNode(spaceNode);
+
+            // Now insert HTML at the new cursor position
+            doc.execCommand("insertHTML", false, text);
+          } else {
+            // Already has text before HTML tags, just add space
+            contentToInsert = " " + text;
+            doc.execCommand("insertHTML", false, contentToInsert);
+          }
+        } else {
+          // No space needed, regular insertion
+          doc.execCommand("insertHTML", false, text);
         }
-        range.insertNode(fragment);
       } else {
-        const textNode = document.createTextNode(text);
-        range.insertNode(textNode);
+        // Plain text insertion - execCommand respects spaces
+        if (!doc.execCommand("insertText", false, text)) {
+          // Fallback method if execCommand fails
+          console.log("[LoadFast] execCommand failed, using DOM insertion");
+
+          const range = selection.getRangeAt(0);
+          const textNode = doc.createTextNode(text);
+          range.insertNode(textNode);
+
+          // Move cursor to end of inserted text
+          range.setStartAfter(textNode);
+          range.setEndAfter(textNode);
+
+          selection.removeAllRanges();
+          selection.addRange(range);
+        }
+
+        // Position cursor correctly using requestAnimationFrame (more reliable)
+        window.requestAnimationFrame(() => {
+          try {
+            // Find our inserted text
+            const textNodes = [];
+            const walk = doc.createTreeWalker(
+              element,
+              NodeFilter.SHOW_TEXT,
+              null
+            );
+
+            let node;
+            while ((node = walk.nextNode())) {
+              if (node.textContent && node.textContent.includes(text)) {
+                textNodes.push(node);
+              }
+            }
+
+            if (textNodes.length > 0) {
+              // Use the last matching node (most likely our insertion)
+              const lastNode = textNodes[textNodes.length - 1];
+
+              // Position cursor at the end of this text
+              const newRange = doc.createRange();
+              newRange.setStart(lastNode, (lastNode as Text).length);
+              newRange.setEnd(lastNode, (lastNode as Text).length);
+
+              selection.removeAllRanges();
+              selection.addRange(newRange);
+
+              console.log("[LoadFast] Cursor positioned at end of text:", {
+                textContent: lastNode.textContent,
+              });
+            }
+          } catch (e) {
+            console.error("[LoadFast] Error positioning cursor:", e);
+          }
+        });
       }
 
-      // Move cursor to end
-      range.collapse(false);
-      selection.removeAllRanges();
-      selection.addRange(range);
-
+      // Trigger input event so Gmail knows content changed
       element.dispatchEvent(new InputEvent("input", { bubbles: true }));
 
       return {
         success: true,
-        method: options?.format === "html" ? "html" : "contenteditable",
+        method: options?.format === "html" ? "html" : "execCommand",
       };
     } catch (error) {
       console.error("[LoadFast] Error inserting text:", error);
