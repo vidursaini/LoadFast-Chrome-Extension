@@ -20,6 +20,7 @@ export enum EditorType {
   Slack = "slack",
   BlueSky = "blueSky",
   LinkedIn = "linkedin",
+  ProductHunt = "productHunt",
 }
 
 export interface EditorInfo {
@@ -30,6 +31,19 @@ export interface EditorInfo {
 
 export class EditorDetector {
   detect(element: HTMLElement): EditorInfo {
+    // Check for ProductHunt editor
+    if (
+      window.location.hostname.includes("producthunt.com") &&
+      ((element.classList.contains("tiptap") &&
+        element.classList.contains("ProseMirror")) ||
+        element.matches(
+          'div[contenteditable="true"][role="textbox"].tiptap.ProseMirror'
+        ) ||
+        element.closest(".tiptap.ProseMirror") !== null)
+    ) {
+      return { type: EditorType.ProductHunt };
+    }
+
     // Check for ChatGPT editor
     if (
       (window.location.hostname.includes("chat.openai.com") ||

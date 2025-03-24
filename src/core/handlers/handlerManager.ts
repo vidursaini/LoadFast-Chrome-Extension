@@ -19,6 +19,7 @@ import { WhatsAppHandler } from "./whatsAppHandler";
 import { SlackHandler } from "./slackHandler";
 import { BlueSkyHandler } from "./blueSkyHandler";
 import { LinkedinHandler } from "./linkedinHandler";
+import { ProductHuntHandler } from "./productHuntHandler";
 
 interface HandlerRegistration {
   handler: {
@@ -112,6 +113,12 @@ export class HandlerManager {
         if (blueSkyHandler) {
           blueSkyHandler.initialize();
         }
+      } else if (hostname.includes("producthunt.com")) {
+        console.log("[LoadFast] Initializing ProductHuntHandler...");
+        const productHuntHandler = ProductHuntHandler.getInstance();
+        if (productHuntHandler) {
+          productHuntHandler.initialize();
+        }
       } else {
         console.log("[LoadFast] Initializing UniversalHandler...");
         const universalHandler = UniversalHandler.getInstance();
@@ -141,6 +148,17 @@ export class HandlerManager {
           name: string;
         },
         100,
+        ["plainText", "html"]
+      );
+
+      // Register ProductHunt handler (higher priority than UniversalHandler)
+      this.registerHandler(
+        "producthunt.com",
+        ProductHuntHandler as unknown as {
+          getInstance(): BaseHandler;
+          name: string;
+        },
+        30,
         ["plainText", "html"]
       );
 
