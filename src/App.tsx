@@ -34,7 +34,7 @@ import CategoryFilter from "./components/CategoryFilter";
 import SnippetList from "./components/SnippetList";
 import SnippetDetails from "./components/SnippetDetails";
 import SnippetEditor from "./components/SnippetEditor";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { ScrollArea } from "./components/ui/scroll-area";
 import {
   Dialog,
@@ -165,6 +165,7 @@ const ButtonAccount = ({
   const [showTokenInput, setShowTokenInput] = useState(false);
   const [manualToken, setManualToken] = useState("");
   const { toast } = useToast();
+  const accountRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // Get initial user data
@@ -183,9 +184,22 @@ const ButtonAccount = ({
       }
     };
 
+    // Close dropdown when clicking outside
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        accountRef.current &&
+        !accountRef.current.contains(event.target as Node)
+      ) {
+        setIsOpen(false);
+      }
+    };
+
     chrome.storage.local.onChanged.addListener(handleAuthUpdate);
+    document.addEventListener("mousedown", handleClickOutside);
+
     return () => {
       chrome.storage.local.onChanged.removeListener(handleAuthUpdate);
+      document.removeEventListener("mousedown", handleClickOutside);
     };
   }, []);
 
@@ -255,8 +269,14 @@ const ButtonAccount = ({
     }
   };
 
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && showTokenInput) {
+      handleManualTokenSubmit();
+    }
+  };
+
   return (
-    <div className="relative">
+    <div className="relative" ref={accountRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
         className="flex items-center gap-2 p-2 hover:bg-gray-100 rounded-lg transition-colors"
@@ -331,6 +351,7 @@ const ButtonAccount = ({
                       type="text"
                       value={manualToken}
                       onChange={(e) => setManualToken(e.target.value)}
+                      onKeyDown={handleKeyDown}
                       placeholder="Enter your permanent token"
                       className="w-full px-3 py-1.5 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
@@ -401,6 +422,8 @@ export default function TextExpander() {
   const [editingSnippet, setEditingSnippet] = useState<Snippet | null>(null);
   const [triggerError, setTriggerError] = useState<string>("");
   const [isValidTrigger, setIsValidTrigger] = useState<boolean>(true);
+  const addModalRef = useRef<HTMLDivElement>(null);
+  const editModalRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     loadSnippets();
@@ -411,6 +434,50 @@ export default function TextExpander() {
   useEffect(() => {
     updateStorageStats();
   }, [snippets]);
+
+  useEffect(() => {
+    // Handle clicks outside the modal to close it
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        isAddingSnippet &&
+        addModalRef.current &&
+        !addModalRef.current.contains(event.target as Node)
+      ) {
+        closeAddModal();
+      }
+      if (
+        isEditingSnippet &&
+        editModalRef.current &&
+        !editModalRef.current.contains(event.target as Node)
+      ) {
+        closeEditModal();
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [isAddingSnippet, isEditingSnippet]);
+
+  const closeAddModal = () => {
+    setIsAddingSnippet(false);
+    setNewSnippet({
+      trigger: "",
+      content: "",
+      type: "text",
+      category: "",
+      isFavorite: false,
+    });
+    setTriggerError("");
+    setIsValidTrigger(true);
+  };
+
+  const closeEditModal = () => {
+    setIsEditingSnippet(false);
+    setTriggerError("");
+    setIsValidTrigger(true);
+  };
 
   const loadSnippets = async () => {
     try {
@@ -749,7 +816,7 @@ export default function TextExpander() {
       {/* Add Snippet Dialog */}
       {isAddingSnippet && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center">
-          <div className="bg-white rounded-lg w-[500px] p-6">
+          <div ref={addModalRef} className="bg-white rounded-lg w-[500px] p-6">
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-xl font-semibold">Add New Snippet</h2>
@@ -828,18 +895,7 @@ export default function TextExpander() {
               </div>
               <div className="flex justify-end gap-2 mt-6">
                 <button
-                  onClick={() => {
-                    setIsAddingSnippet(false);
-                    setNewSnippet({
-                      trigger: "",
-                      content: "",
-                      type: "text",
-                      category: "",
-                      isFavorite: false,
-                    });
-                    setTriggerError("");
-                    setIsValidTrigger(true);
-                  }}
+                  onClick={closeAddModal}
                   className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg"
                 >
                   Cancel
@@ -1076,7 +1132,7 @@ export default function TextExpander() {
       {/* Edit Snippet Dialog */}
       {isEditingSnippet && editingSnippet && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center">
-          <div className="bg-white rounded-lg w-[500px] p-6">
+          <div ref={editModalRef} className="bg-white rounded-lg w-[500px] p-6">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-semibold">Edit Snippet</h2>
               <button
@@ -1167,11 +1223,7 @@ export default function TextExpander() {
                 </button>
                 <div className="flex gap-2">
                   <button
-                    onClick={() => {
-                      setIsEditingSnippet(false);
-                      setTriggerError("");
-                      setIsValidTrigger(true);
-                    }}
+                    onClick={closeEditModal}
                     className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg"
                   >
                     Cancel
