@@ -10,6 +10,13 @@ import {
   InsertionResult,
 } from "../formatting/types/FormattingTypes";
 import { ClipboardData } from "../../worker/clipboard/manager";
+import {
+  CURSOR_MARKER,
+  processCursorMarker,
+  getCursorPositionInPlainText,
+  positionCursorInElement,
+  convertHtmlToPlainTextWithProperLineBreaks,
+} from "../../utils/cursorUtils";
 
 export abstract class BaseHandler {
   protected config: SiteConfig;
@@ -36,6 +43,151 @@ export abstract class BaseHandler {
     text: string,
     options?: InsertOptions
   ): Promise<InsertionResult>;
+
+  /**
+   * Helper method to process text content and handle cursor markers
+   * This should be called by handlers before insertion
+   *
+   * @param element The target element
+   * @param text The text content to process
+   * @param options Insert options
+   * @returns Processed text and cursor info
+   */
+  protected processCursorInContent(
+    element: HTMLElement,
+    text: string,
+    options?: InsertOptions
+  ): {
+    processedText: string;
+    hasCursorMarker: boolean;
+    cursorPosition: number;
+    originalContent?: string;
+  } {
+    const isHtml = options?.format === "html" || /<[a-z][\s\S]*>/i.test(text);
+
+    // Check if the cursor marker needs to preserve surrounding space
+    const markerIndex = text.indexOf(CURSOR_MARKER);
+    const hasSpaceBefore = markerIndex > 0 && text[markerIndex - 1] === " ";
+    const hasSpaceAfter =
+      markerIndex + CURSOR_MARKER.length < text.length &&
+      text[markerIndex + CURSOR_MARKER.length] === " ";
+
+    // Process text to remove cursor marker and get its position
+    const {
+      processedContent,
+      hasCursorMarker,
+      cursorPosition,
+      originalContent,
+    } = processCursorMarker(text);
+
+    // For HTML content that will be converted to plain text,
+    // we need to adjust the cursor position to account for the conversion
+    let adjustedCursorPosition = cursorPosition;
+
+    if (
+      hasCursorMarker &&
+      isHtml &&
+      (element instanceof HTMLInputElement ||
+        element instanceof HTMLTextAreaElement ||
+        this.capabilities.nativeFormat === "plaintext")
+    ) {
+      // Create a version of the HTML with the cursor marker preserved for position detection
+      const htmlWithCursorMarker = originalContent;
+
+      // Process HTML to plaintext with special attention to cursor position
+      // For positioning calculation, convert the original text with the cursor marker still in it
+      const plainTextWithMarker = convertHtmlToPlainTextWithProperLineBreaks(
+        htmlWithCursorMarker,
+        true
+      );
+
+      // Check if the marker is directly preserved in the converted text
+      const markerPositionInPlainText =
+        plainTextWithMarker.indexOf(CURSOR_MARKER);
+
+      if (markerPositionInPlainText !== -1) {
+        // Great, we found the cursor marker directly in the plaintext
+        adjustedCursorPosition = markerPositionInPlainText;
+        console.log("[LoadFast] Direct cursor marker found in plain text:", {
+          adjustedCursorPosition,
+          plainTextWithMarker,
+        });
+      } else {
+        // Fallback to the previous method
+        const plainText = convertHtmlToPlainTextWithProperLineBreaks(
+          processedContent,
+          true
+        );
+
+        // Get cursor position using specialized function
+        adjustedCursorPosition = getCursorPositionInPlainText(text, plainText);
+      }
+
+      // If cursor is at a p tag boundary, the adjustment might need finer control
+      const isParagraphBoundary = text
+        .substring(0, cursorPosition)
+        .includes("</p>");
+
+      if (isParagraphBoundary) {
+        console.log(
+          "[LoadFast] Cursor is at paragraph boundary, special handling applied"
+        );
+      }
+    }
+
+    console.log("[LoadFast] Processed cursor in content:", {
+      hasCursorMarker,
+      originalPosition: cursorPosition,
+      adjustedPosition: adjustedCursorPosition,
+      isHtml,
+      hasSpaceBefore,
+      hasSpaceAfter,
+    });
+
+    return {
+      processedText: processedContent,
+      hasCursorMarker,
+      cursorPosition: adjustedCursorPosition,
+      originalContent,
+    };
+  }
+
+  /**
+   * Helper method to position cursor after insertion
+   * Should be called by handlers after successful insertion if cursor marker was present
+   *
+   * @param element Target element
+   * @param cursorPosition Position where cursor should be placed
+   * @param isContentEditable Whether the element is contenteditable
+   */
+  protected positionCursorAfterInsertion(
+    element: HTMLElement,
+    cursorPosition: number,
+    isContentEditable: boolean = false
+  ): void {
+    if (cursorPosition < 0) return;
+
+    try {
+      // Handle different element types
+      if (
+        element instanceof HTMLInputElement ||
+        element instanceof HTMLTextAreaElement
+      ) {
+        // For input/textarea, simply set selectionStart and selectionEnd
+        element.focus();
+        element.selectionStart = cursorPosition;
+        element.selectionEnd = cursorPosition;
+
+        // Dispatch input event to notify of cursor change
+        element.dispatchEvent(new Event("input", { bubbles: true }));
+      } else if (isContentEditable || element.isContentEditable) {
+        // For contenteditable elements, we need more complex cursor positioning
+        positionCursorInElement(element, cursorPosition);
+      }
+    } catch (error) {
+      console.error("[LoadFast] Error positioning cursor:", error);
+    }
+  }
 
   protected async waitForElement(element: HTMLElement): Promise<void> {
     if (!element.isConnected) {
@@ -74,25 +226,34 @@ export abstract class BaseHandler {
     text: string,
     options?: InsertOptions
   ): Promise<string> {
+    // Process cursor markers before format conversion
+    const { processedText } = this.processCursorInContent(
+      document.createElement("div"), // Dummy element for processing
+      text,
+      options
+    );
+
     if (!options?.format || options.format !== "html") {
-      return text;
+      return processedText;
     }
 
     // Create a temporary div to parse HTML
     const tempDiv = document.createElement("div");
-    tempDiv.innerHTML = text;
+    tempDiv.innerHTML = processedText;
 
     // If editor has its own HTML handling, return as is
     if (this.capabilities.supportsHTML) {
-      return text;
+      return processedText;
     }
 
     // Convert to editor's native format if needed
     if (this.capabilities.nativeFormat === "plaintext") {
-      return tempDiv.textContent || text;
+      // Use improved HTML-to-plaintext conversion for better paragraph handling
+      // Pass true to preserve trailing spaces, which is important for cursor positioning
+      return convertHtmlToPlainTextWithProperLineBreaks(processedText, true);
     }
 
-    return text;
+    return processedText;
   }
 
   protected async useClipboardStrategy(

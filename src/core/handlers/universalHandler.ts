@@ -1,7 +1,11 @@
 import { BaseHandler } from "./baseHandler";
-import { InsertionResult } from "../types/insertionResult";
+import { InsertionResult } from "../formatting/types/FormattingTypes";
 import { getSiteConfig, SiteConfig } from "../../config/siteConfig";
 import { EditorCapabilities } from "../detection/capabilities";
+import {
+  convertHtmlToPlainTextWithProperLineBreaks,
+  CURSOR_MARKER,
+} from "../../utils/cursorUtils";
 
 export class UniversalHandler extends BaseHandler {
   protected config: SiteConfig = getSiteConfig(window.location.hostname);
@@ -324,6 +328,23 @@ export class UniversalHandler extends BaseHandler {
       const hasHTMLTags = /<[a-z][\s\S]*>/i.test(text);
       const format = options?.format || (hasHTMLTags ? "html" : "plainText");
 
+      // Process cursor markers in content
+      const { processedText, hasCursorMarker, cursorPosition } =
+        this.processCursorInContent(
+          element,
+          text,
+          // Convert string format to FormatType for proper typing
+          options
+            ? {
+                ...options,
+                format: format as "html" | "plainText" | "lexical" | "markdown",
+              }
+            : undefined
+        );
+
+      // Store the text that will be used for insertion
+      const textToInsert = processedText;
+
       // Force focus and clear any existing selection
       element.focus();
       const selection = window.getSelection();
@@ -338,16 +359,162 @@ export class UniversalHandler extends BaseHandler {
         // Input/textarea elements don't support HTML, fallback to plain text
         const start = element.selectionStart || 0;
         const end = element.selectionEnd || 0;
-        const plainText = hasHTMLTags
-          ? text
-              .replace(/<br\s*\/?>/gi, "\n")
-              .replace(/<\/(?:p|div)>/gi, "\n")
-              .replace(/<[^>]*>/g, "")
-              .replace(/\n{3,}/g, "\n\n")
-              .trim()
-          : text;
+
+        // Improved HTML to plaintext conversion
+        let plainText = textToInsert;
+
+        if (hasHTMLTags) {
+          // Use the improved conversion function from the import
+          plainText = convertHtmlToPlainTextWithProperLineBreaks(
+            textToInsert,
+            true
+          );
+
+          console.log("[LoadFast] Converted HTML to plaintext:", {
+            original: textToInsert,
+            converted: plainText,
+            lineBreakCount: (plainText.match(/\n/g) || []).length,
+            convertedEscaped: JSON.stringify(plainText),
+          });
+        }
+
+        // Save original text with cursor marker for positioning calculations
+        let plainTextWithMarker = "";
+        let markerPositionInPlainText = -1;
+
+        if (hasCursorMarker) {
+          // If we know there's a cursor marker, ensure we keep track of its position
+          // directly in the plain text before any further processing
+          if (hasHTMLTags) {
+            // When converting HTML to plain text, use the specialized function
+            const htmlWithMarker = text; // Original text with cursor marker
+            const htmlWithoutMarker = textToInsert; // Processed text without cursor marker
+
+            // Get the plain text version that still has the cursor marker
+            plainTextWithMarker = convertHtmlToPlainTextWithProperLineBreaks(
+              htmlWithMarker,
+              true
+            );
+            markerPositionInPlainText =
+              plainTextWithMarker.indexOf(CURSOR_MARKER);
+
+            console.log("[LoadFast] Tracking cursor in plain text:", {
+              plainTextWithMarker,
+              markerPositionInPlainText,
+              originalHtmlWithMarker: htmlWithMarker,
+              processedHtmlWithoutMarker: htmlWithoutMarker,
+            });
+          } else {
+            // For plain text, it's simpler
+            plainTextWithMarker = text; // Original text with cursor marker
+            markerPositionInPlainText =
+              plainTextWithMarker.indexOf(CURSOR_MARKER);
+          }
+        }
+
+        // Check if there are spaces on both sides of where cursor marker was
+        const doubleSpaceFromCursor =
+          plainText.indexOf("  ") !== -1 && markerPositionInPlainText !== -1;
+
+        // Check characters around the marker position
+        if (markerPositionInPlainText !== -1) {
+          const charBefore =
+            markerPositionInPlainText > 0
+              ? plainTextWithMarker[markerPositionInPlainText - 1]
+              : null;
+          const charAfter =
+            markerPositionInPlainText + CURSOR_MARKER.length <
+            plainTextWithMarker.length
+              ? plainTextWithMarker[
+                  markerPositionInPlainText + CURSOR_MARKER.length
+                ]
+              : null;
+
+          // Check for special character pairs where no extra space should be added
+          const isSpecialCharacterPair =
+            (charBefore === '"' && charAfter === '"') ||
+            (charBefore === "'" && charAfter === "'") ||
+            (charBefore === "(" && charAfter === ")") ||
+            (charBefore === "[" && charAfter === "]") ||
+            (charBefore === "{" && charAfter === "}") ||
+            (charBefore === "<" && charAfter === ">") ||
+            // Additional punctuation pairs
+            (charBefore === '"' &&
+              (charAfter === "," ||
+                charAfter === "." ||
+                charAfter === ";" ||
+                charAfter === ":")) ||
+            (charBefore === "'" &&
+              (charAfter === "," ||
+                charAfter === "." ||
+                charAfter === ";" ||
+                charAfter === ":")) ||
+            ((charBefore === "(" || charBefore === "[" || charBefore === "{") &&
+              (charAfter === "," ||
+                charAfter === "." ||
+                charAfter === ";" ||
+                charAfter === ":"));
+
+          // Also check if we're between alphanumeric chars and punctuation where no space is needed
+          const isPunctuationPair =
+            (/[a-zA-Z0-9]/.test(charBefore || "") &&
+              /[.,;:!?)]/.test(charAfter || "")) ||
+            (/[(]/.test(charBefore || "") &&
+              /[a-zA-Z0-9]/.test(charAfter || ""));
+
+          // Only fix double spaces if we're not between special characters
+          if (
+            doubleSpaceFromCursor &&
+            !isSpecialCharacterPair &&
+            !isPunctuationPair
+          ) {
+            console.log("[LoadFast] Fixing double space from cursor marker");
+            plainText = plainText.replace("  ", " ");
+          }
+
+          console.log("[LoadFast] Universal handler special char check:", {
+            plainTextWithMarker,
+            markerPositionInPlainText,
+            charBefore,
+            charAfter,
+            isSpecialCharacterPair,
+            isPunctuationPair,
+            doubleSpaceFromCursor,
+            textBeforeFix: plainText,
+            textAfterFix: doubleSpaceFromCursor
+              ? plainText.replace("  ", " ")
+              : plainText,
+          });
+        }
+
+        console.log(
+          "[LoadFast] Input stream:",
+          element.value.substring(0, start) + plainText
+        );
         element.setRangeText(plainText, start, end, "end");
         await this.dispatchUniversalEvents(element, plainText, eventDelay);
+
+        // If there was a cursor marker, position the cursor there
+        if (hasCursorMarker && markerPositionInPlainText !== -1) {
+          // Calculate the final cursor position
+          const finalCursorPosition = start + markerPositionInPlainText;
+
+          // Log the text before and after for debugging
+          console.log("[LoadFast] Text context for cursor:", {
+            textBeforeLength: element.value.substring(0, start).length,
+            textAfterLength: element.value.substring(start + plainText.length)
+              .length,
+            markerPositionInPlainText,
+            finalCursorPosition,
+            plainTextWithMarker,
+            plainTextInserted: plainText,
+            fullText: JSON.stringify(element.value),
+          });
+
+          // Position cursor at the calculated position relative to insertion start
+          this.positionCursorAfterInsertion(element, finalCursorPosition);
+        }
+
         return { success: true, method: "universal-input" };
       }
 
@@ -359,7 +526,18 @@ export class UniversalHandler extends BaseHandler {
           console.log(
             "[LoadFast] Detected ProseMirror-like editor, using advanced insertion"
           );
-          return this.insertTextIntoProseMirrorLike(element, text, options);
+          const result = await this.insertTextIntoProseMirrorLike(
+            element,
+            textToInsert,
+            options
+          );
+
+          // If there was a cursor marker, position the cursor there
+          if (result.success && hasCursorMarker) {
+            this.positionCursorAfterInsertion(element, cursorPosition, true);
+          }
+
+          return result;
         }
 
         // Clear any placeholder text
@@ -386,7 +564,7 @@ export class UniversalHandler extends BaseHandler {
 
         if (format === "html") {
           // Extract paragraphs from HTML for better formatting
-          const paragraphs = this.extractParagraphsFromHtml(text);
+          const paragraphs = this.extractParagraphsFromHtml(textToInsert);
           console.log("[LoadFast] Extracted paragraphs:", paragraphs);
 
           // Clear existing content
@@ -411,10 +589,14 @@ export class UniversalHandler extends BaseHandler {
           // Insert all content at once
           range.insertNode(fragment);
 
-          // Move cursor to end
-          range.collapse(false);
-          selection?.removeAllRanges();
-          selection?.addRange(range);
+          // Move cursor to end or to cursor marker position
+          if (hasCursorMarker) {
+            this.positionCursorAfterInsertion(element, cursorPosition, true);
+          } else {
+            range.collapse(false);
+            selection?.removeAllRanges();
+            selection?.addRange(range);
+          }
 
           // Dispatch a composition end event which helps finalize changes
           element.dispatchEvent(
@@ -425,7 +607,7 @@ export class UniversalHandler extends BaseHandler {
           );
         } else {
           // Plain text insertion with preserved line breaks
-          const lines = text.split(/\r?\n/);
+          const lines = textToInsert.split(/\r?\n/);
 
           // Create fragment for better performance
           const fragment = document.createDocumentFragment();
@@ -443,15 +625,20 @@ export class UniversalHandler extends BaseHandler {
           range.deleteContents();
           range.insertNode(fragment);
 
-          // Move cursor to end
-          range.collapse(false);
-          selection?.removeAllRanges();
-          selection?.addRange(range);
+          // Position cursor either at marker position or at end
+          if (hasCursorMarker) {
+            this.positionCursorAfterInsertion(element, cursorPosition, true);
+          } else {
+            // Default: move cursor to end
+            range.collapse(false);
+            selection?.removeAllRanges();
+            selection?.addRange(range);
+          }
         }
 
         // Dispatch events with delay
         await new Promise((resolve) => setTimeout(resolve, 10));
-        await this.dispatchUniversalEvents(element, text, eventDelay);
+        await this.dispatchUniversalEvents(element, textToInsert, eventDelay);
 
         return {
           success: true,

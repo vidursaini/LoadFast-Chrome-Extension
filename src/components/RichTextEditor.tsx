@@ -8,7 +8,15 @@ import {
   Underline as UnderlineIcon,
   List,
   ListOrdered,
+  TextCursor,
 } from "lucide-react";
+import { CURSOR_MARKER } from "../utils/cursorUtils";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "./ui/tooltip";
 
 interface RichTextEditorProps {
   content: string;
@@ -34,6 +42,13 @@ const RichTextEditor = ({ content, onChange }: RichTextEditorProps) => {
       },
     },
   });
+
+  // Function to insert cursor marker at current cursor position
+  const insertCursorMarker = () => {
+    if (editor) {
+      editor.chain().focus().insertContent(CURSOR_MARKER).run();
+    }
+  };
 
   if (!editor) return null;
 
@@ -86,6 +101,26 @@ const RichTextEditor = ({ content, onChange }: RichTextEditorProps) => {
         >
           <ListOrdered className="w-4 h-4" />
         </button>
+        <span className="w-px h-5 bg-gray-300 mx-1" />
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={insertCursorMarker}
+                className="p-2 rounded hover:bg-gray-200"
+              >
+                <TextCursor className="w-4 h-4" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>
+              <p>Position cursor after insertion</p>
+              <p className="text-xs text-gray-500">
+                Inserts {"{cursor}"} marker
+              </p>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
       </div>
       <EditorContent editor={editor} />
     </div>
