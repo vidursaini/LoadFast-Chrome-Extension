@@ -1,6 +1,8 @@
 import { BaseHandler } from "./baseHandler";
 import { EditorCapabilities } from "../detection/capabilities";
 import { InsertionResult } from "../types/insertionResult";
+import { InsertOptions } from "../formatting/types/FormattingTypes";
+import { CURSOR_MARKER } from "../../utils/cursorUtils";
 
 export class ChatGptHandler extends BaseHandler {
   private static instance: ChatGptHandler | null = null;
@@ -236,14 +238,245 @@ export class ChatGptHandler extends BaseHandler {
     }
   }
 
+  private forceFocusForChatGpt(element: HTMLElement): void {
+    console.log("[LoadFast] Starting enhanced ChatGPT focus strategy");
+
+    // Find the actual ProseMirror editor element - this is crucial
+    const proseMirrorEditor = document.querySelector(
+      '.ProseMirror[contenteditable="true"]'
+    ) as HTMLElement;
+    const textArea = document.querySelector(
+      'textarea[data-virtualkeyboard="true"]'
+    ) as HTMLElement;
+    const focusTarget = proseMirrorEditor || element;
+
+    // First focus attempt on correct element
+    if (proseMirrorEditor) {
+      console.log("[LoadFast] Found ProseMirror editor, focusing directly");
+      proseMirrorEditor.focus();
+
+      // Try to make it visible if hidden
+      if (proseMirrorEditor.style.display === "none") {
+        proseMirrorEditor.style.display = "block";
+      }
+    }
+
+    if (textArea) {
+      console.log("[LoadFast] Found textarea element, focusing");
+      textArea.focus();
+    }
+
+    // Focus element and parents
+    focusTarget.focus();
+
+    // Find parent elements to focus
+    const chatGptForm = element.closest("form");
+    const chatGptWrapper =
+      element.closest('[data-testid="chat-composer-suggestions"]') ||
+      element.closest('[role="presentation"]');
+
+    if (chatGptForm) {
+      console.log("[LoadFast] Found ChatGPT form parent, focusing");
+      chatGptForm.dispatchEvent(new Event("focus", { bubbles: true }));
+    }
+
+    if (chatGptWrapper) {
+      console.log("[LoadFast] Found ChatGPT wrapper, focusing");
+      chatGptWrapper.dispatchEvent(new Event("focus", { bubbles: true }));
+    }
+
+    // Focus all parent elements up to 5 levels
+    let currentElement: HTMLElement | null = focusTarget;
+    let depth = 0;
+    while (currentElement && depth < 5) {
+      currentElement.focus();
+      currentElement.dispatchEvent(new Event("focus", { bubbles: true }));
+      currentElement = currentElement.parentElement;
+      depth++;
+    }
+
+    // Use multiple events to ensure focus
+    ["focus", "click", "mousedown", "mouseup"].forEach((eventType) => {
+      focusTarget.dispatchEvent(new Event(eventType, { bubbles: true }));
+    });
+
+    // Find specific ChatGPT elements by data-testid
+    const chatElements = document.querySelectorAll('[data-testid*="chat-"]');
+    chatElements.forEach((el) => {
+      (el as HTMLElement).focus();
+      (el as HTMLElement).dispatchEvent(new Event("focus", { bubbles: true }));
+    });
+
+    // Insert and remove a zero-width space to trigger editor updates
+    try {
+      const selection = window.getSelection();
+      if (selection && selection.rangeCount > 0) {
+        const range = selection.getRangeAt(0);
+        const hiddenChar = "\u200B"; // Zero-width space
+        document.execCommand("insertText", false, hiddenChar);
+        document.execCommand("delete", false);
+      }
+    } catch (e) {
+      console.error("[LoadFast] Zero-width space insertion failed:", e);
+    }
+
+    // Set up multiple delayed focus attempts with increasing intervals
+    const focusAttempts = [10, 50, 100, 200, 300, 500, 1000, 1500, 2000];
+    focusAttempts.forEach((delay) => {
+      setTimeout(() => {
+        try {
+          console.log(`[LoadFast] ChatGPT focus attempt at ${delay}ms`);
+
+          // Find the editor again - it might have changed
+          const currentEditor = document.querySelector(
+            '.ProseMirror[contenteditable="true"]'
+          ) as HTMLElement;
+          const currentTarget = currentEditor || focusTarget;
+
+          currentTarget.focus();
+
+          // Dispatch multiple events
+          ["focus", "click", "mousedown", "mouseup"].forEach((eventType) => {
+            currentTarget.dispatchEvent(
+              new Event(eventType, { bubbles: true })
+            );
+          });
+
+          // Trigger keyboard event to ensure editor knows we're focused
+          currentTarget.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              bubbles: true,
+              cancelable: true,
+              key: "ArrowRight",
+              keyCode: 39,
+            })
+          );
+        } catch (e) {
+          console.error(`[LoadFast] Focus attempt at ${delay}ms failed:`, e);
+        }
+      }, delay);
+    });
+
+    // Set up continuous focus monitoring
+    const monitorStartTime = Date.now();
+    const focusInterval = setInterval(() => {
+      const elapsedTime = Date.now() - monitorStartTime;
+
+      // Stop after 2 seconds of monitoring
+      if (elapsedTime > 2000) {
+        clearInterval(focusInterval);
+        return;
+      }
+
+      // Check if we lost focus and restore it
+      if (
+        document.activeElement !== focusTarget &&
+        document.activeElement !== proseMirrorEditor
+      ) {
+        console.log("[LoadFast] ChatGPT lost focus, restoring");
+
+        // Find the editor again
+        const currentEditor = document.querySelector(
+          '.ProseMirror[contenteditable="true"]'
+        ) as HTMLElement;
+        const currentTarget = currentEditor || focusTarget;
+
+        currentTarget.focus();
+
+        // Dispatch events
+        ["focus", "click"].forEach((eventType) => {
+          currentTarget.dispatchEvent(new Event(eventType, { bubbles: true }));
+        });
+      }
+    }, 100);
+
+    // Set up MutationObserver to detect DOM changes
+    try {
+      const observer = new MutationObserver((mutations) => {
+        const relevantMutation = mutations.some(
+          (m) =>
+            m.type === "childList" ||
+            (m.type === "attributes" &&
+              (m.target === focusTarget || m.target === proseMirrorEditor))
+        );
+
+        if (relevantMutation) {
+          console.log("[LoadFast] ChatGPT DOM change detected, re-focusing");
+
+          // Find the editor again
+          const currentEditor = document.querySelector(
+            '.ProseMirror[contenteditable="true"]'
+          ) as HTMLElement;
+          const currentTarget = currentEditor || focusTarget;
+
+          currentTarget.focus();
+        }
+      });
+
+      // Observe the element and its parents
+      observer.observe(focusTarget, {
+        childList: true,
+        attributes: true,
+        characterData: true,
+        subtree: true,
+      });
+
+      if (focusTarget.parentElement) {
+        observer.observe(focusTarget.parentElement, {
+          childList: true,
+          attributes: true,
+          subtree: true,
+        });
+      }
+
+      // Auto-disconnect after a reasonable time
+      setTimeout(() => observer.disconnect(), 2000);
+    } catch (e) {
+      console.error("[LoadFast] Failed to set up mutation observer:", e);
+    }
+  }
+
   public async insertText(
     element: HTMLElement,
     text: string,
     options?: { format?: string }
   ): Promise<InsertionResult> {
     try {
-      // Force focus on the element
-      element.focus();
+      // Initial focus before any processing
+      this.forceFocusForChatGpt(element);
+
+      // Process cursor markers
+      const {
+        processedText,
+        hasCursorMarker,
+        cursorPosition,
+        paragraphWithCursor,
+      } = this.processCursorInContent(
+        element,
+        text,
+        options
+          ? {
+              ...options,
+              format: options.format as
+                | "html"
+                | "plainText"
+                | "lexical"
+                | "markdown",
+            }
+          : undefined
+      );
+
+      // Use the processed text for insertion
+      const contentToInsert = processedText;
+
+      console.log("[LoadFast] ChatGPT cursor info from processing:", {
+        hasCursorMarker,
+        cursorPosition,
+        paragraphWithCursor,
+      });
+
+      // Force focus on the element using aggressive strategy for ChatGPT
+      this.forceFocusForChatGpt(element);
 
       const selection = window.getSelection();
       if (!selection || !selection.rangeCount) {
@@ -253,13 +486,23 @@ export class ChatGptHandler extends BaseHandler {
       const range = selection.getRangeAt(0);
       range.deleteContents();
 
-      const hasHTMLTags = /<[a-z][\s\S]*>/i.test(text);
+      // Focus again right after deleteContents
+      this.forceFocusForChatGpt(element);
+
+      const hasHTMLTags = /<[a-z][\s\S]*>/i.test(contentToInsert);
       const format = options?.format || (hasHTMLTags ? "html" : "plainText");
+
+      console.log("[LoadFast] Inserting text in ChatGpt:", {
+        format,
+        textLength: contentToInsert.length,
+        hasCursorMarker,
+        cursorPosition,
+      });
 
       // Handle different formatting
       if (format === "html") {
         // Split text into paragraphs, preserving original structure
-        const paragraphs = text
+        const paragraphs = contentToInsert
           .split(/<\/p>\s*<p[^>]*>/)
           .map((p) => p.replace(/<p[^>]*>|<\/p>/g, ""))
           .map((p) => p.replace(/<[^>]*>/g, ""))
@@ -270,28 +513,191 @@ export class ChatGptHandler extends BaseHandler {
           paragraphs
         );
 
-        // Insert paragraphs with proper spacing
+        // Store inserted nodes for later cursor positioning
+        const insertedNodes: Node[] = [];
+        const cursorTargetNode: { node: Node | null; offset: number } = {
+          node: null,
+          offset: 0,
+        };
+
+        // Extra focus before insertion
+        this.forceFocusForChatGpt(element);
+
+        // ProseMirror-specific handling - get reference to ProseMirror root
+        const proseMirrorEditor = document.querySelector(
+          '.ProseMirror[contenteditable="true"]'
+        ) as HTMLElement;
+        const isFocusedOnEmpty =
+          proseMirrorEditor &&
+          proseMirrorEditor.querySelector(".placeholder") !== null;
+
+        // Clear any placeholder before inserting
+        if (isFocusedOnEmpty && proseMirrorEditor) {
+          // Empty the editor first
+          while (proseMirrorEditor.firstChild) {
+            proseMirrorEditor.removeChild(proseMirrorEditor.firstChild);
+          }
+        }
+
+        // Insert all paragraphs at once with proper structure
         paragraphs.forEach((paragraph, index) => {
           if (paragraph.trim()) {
+            // Create a paragraph element rather than inserting text nodes directly
+            const p = document.createElement("p");
             const textNode = document.createTextNode(paragraph);
-            range.insertNode(textNode);
-            range.collapse(false);
+            p.appendChild(textNode);
 
-            // Add a single line break between paragraphs
-            if (index < paragraphs.length - 1) {
-              const br = document.createElement("br");
-              range.insertNode(br);
+            // Check if this is the paragraph where the cursor should be
+            if (hasCursorMarker && paragraphWithCursor === index) {
+              cursorTargetNode.node = textNode;
+
+              // Calculate accurate cursor position in plaintext
+              // For first paragraph, we need special handling
+              if (index === 0) {
+                // Extract actual plaintext position by analyzing original HTML
+                const originalHtml = text; // Original HTML with cursor marker
+                const cursorInPlainText =
+                  this.calculateCursorPositionFromHtml(originalHtml);
+
+                // If we got a valid cursor position
+                if (cursorInPlainText !== -1) {
+                  // Adjust for paragraph content
+                  const cursorPositionInParagraph = Math.min(
+                    cursorInPlainText,
+                    paragraph.length
+                  );
+                  cursorTargetNode.offset = cursorPositionInParagraph;
+
+                  console.log(
+                    "[LoadFast] Adjusted cursor position in first paragraph:",
+                    {
+                      originalHtml,
+                      paragraphText: paragraph,
+                      cursorInPlainText,
+                      finalPosition: cursorPositionInParagraph,
+                    }
+                  );
+                } else {
+                  // Fallback to best guess if analysis failed
+                  // Find where double space might indicate cursor position
+                  const doubleSpaceIndex = paragraph.indexOf("  ");
+                  if (doubleSpaceIndex !== -1) {
+                    // Position cursor at the first space of double space
+                    cursorTargetNode.offset = doubleSpaceIndex + 1;
+                  } else {
+                    // Use paragraph middle as last resort
+                    cursorTargetNode.offset = Math.floor(paragraph.length / 2);
+                  }
+                }
+              } else {
+                // For other paragraphs, use entire text before cursor
+                cursorTargetNode.offset = paragraph.length;
+              }
+            }
+
+            // Insert the paragraph directly into the DOM
+            if (proseMirrorEditor) {
+              proseMirrorEditor.appendChild(p);
+              insertedNodes.push(p);
+            } else {
+              // Fallback to range-based insertion
+              range.insertNode(p);
+              insertedNodes.push(p);
               range.collapse(false);
             }
           }
         });
+
+        // Immediate focus attempt after insertion
+        this.forceFocusForChatGpt(element);
+
+        // Direct cursor positioning using the exact node and offset we tracked
+        if (hasCursorMarker && cursorTargetNode.node) {
+          try {
+            console.log(
+              "[LoadFast] Direct cursor positioning in ProseMirror:",
+              {
+                nodeType: cursorTargetNode.node.nodeType,
+                nodeContent: cursorTargetNode.node.textContent,
+                offset: cursorTargetNode.offset,
+              }
+            );
+
+            // Apply the cursor positioning immediately
+            const range = document.createRange();
+            range.setStart(cursorTargetNode.node, cursorTargetNode.offset);
+            range.setEnd(cursorTargetNode.node, cursorTargetNode.offset);
+
+            // Clear current selection
+            selection.removeAllRanges();
+            selection.addRange(range);
+
+            // Force focus
+            this.forceFocusForChatGpt(element);
+          } catch (error) {
+            console.error("[LoadFast] Error positioning cursor:", error);
+
+            // Try fallback to paragraph-based positioning
+            this.tryParagraphBasedPositioning(
+              element,
+              insertedNodes,
+              paragraphWithCursor,
+              selection
+            );
+          }
+        }
+        // Special direct cursor positioning for paragraphs as fallback
+        else if (
+          hasCursorMarker &&
+          paragraphWithCursor !== undefined &&
+          paragraphWithCursor >= 0 &&
+          paragraphWithCursor < paragraphs.length
+        ) {
+          this.tryParagraphBasedPositioning(
+            element,
+            insertedNodes,
+            paragraphWithCursor,
+            selection
+          );
+        } else {
+          // Force focus for other cases
+          setTimeout(() => {
+            this.forceFocusForChatGpt(element);
+          }, 150);
+        }
       } else {
         // Plain text insertion with preserved line breaks
-        const lines = text.split(/\r?\n/);
+        const lines = contentToInsert.split(/\r?\n/);
+        let totalLength = 0;
+        let cursorPosLine = -1;
+        let cursorPosInLine = -1;
+
+        // Find which line contains the cursor position
+        if (hasCursorMarker && cursorPosition >= 0) {
+          for (let i = 0; i < lines.length; i++) {
+            if (
+              totalLength <= cursorPosition &&
+              cursorPosition <= totalLength + lines[i].length
+            ) {
+              cursorPosLine = i;
+              cursorPosInLine = cursorPosition - totalLength;
+              break;
+            }
+            totalLength += lines[i].length + 1; // +1 for the newline
+          }
+        }
+
+        // Extra focus before plain text insertion
+        this.forceFocusForChatGpt(element);
+
+        // Store inserted nodes for cursor positioning
+        const insertedNodes: Node[] = [];
+
         lines.forEach((line, index) => {
           if (line.trim()) {
             const textNode = document.createTextNode(line);
             range.insertNode(textNode);
+            insertedNodes.push(textNode);
             range.collapse(false);
           }
 
@@ -299,19 +705,130 @@ export class ChatGptHandler extends BaseHandler {
           if (index < lines.length - 1) {
             const br = document.createElement("br");
             range.insertNode(br);
+            insertedNodes.push(br);
             range.collapse(false);
           }
         });
-      }
 
-      // Set cursor at the end
-      range.collapse(false);
-      selection.removeAllRanges();
-      selection.addRange(range);
+        // Extra focus after plain text insertion
+        this.forceFocusForChatGpt(element);
+
+        // Position cursor in plain text
+        if (hasCursorMarker && cursorPosLine >= 0 && cursorPosInLine >= 0) {
+          // Try direct positioning in the specific text node
+          setTimeout(() => {
+            // Extra focus before cursor positioning
+            this.forceFocusForChatGpt(element);
+
+            try {
+              const targetTextNode = insertedNodes[cursorPosLine * 2]; // Account for BR nodes
+
+              if (
+                targetTextNode &&
+                targetTextNode.nodeType === Node.TEXT_NODE
+              ) {
+                // Ensure focus before creating range
+                this.forceFocusForChatGpt(element);
+
+                const range = document.createRange();
+                range.setStart(
+                  targetTextNode,
+                  Math.min(
+                    cursorPosInLine,
+                    (targetTextNode.textContent || "").length
+                  )
+                );
+                range.setEnd(
+                  targetTextNode,
+                  Math.min(
+                    cursorPosInLine,
+                    (targetTextNode.textContent || "").length
+                  )
+                );
+
+                // Clear any existing selections first
+                selection.removeAllRanges();
+
+                // Add our range and focus again
+                selection.addRange(range);
+                this.forceFocusForChatGpt(element);
+
+                console.log(
+                  "[LoadFast] Positioned cursor in plain text line:",
+                  {
+                    line: cursorPosLine,
+                    position: cursorPosInLine,
+                    text: targetTextNode.textContent,
+                  }
+                );
+
+                // Second focus attempt with slight delay
+                setTimeout(() => {
+                  this.forceFocusForChatGpt(element);
+                }, 10);
+              } else {
+                // Fall back to standard positioning
+                this.forceFocusForChatGpt(element);
+                this.positionCursorAfterInsertion(
+                  element,
+                  cursorPosition,
+                  true
+                );
+                this.forceFocusForChatGpt(element);
+              }
+            } catch (error) {
+              console.error(
+                "[LoadFast] Plain text cursor positioning error:",
+                error
+              );
+              // Fall back to standard positioning
+              this.forceFocusForChatGpt(element);
+              this.positionCursorAfterInsertion(element, cursorPosition, true);
+              this.forceFocusForChatGpt(element);
+            }
+          }, 100); // Increased timeout
+        } else if (hasCursorMarker && cursorPosition >= 0) {
+          // Fall back to standard positioning
+          console.log(
+            "[LoadFast] Using standard cursor positioning for plain text at:",
+            cursorPosition
+          );
+          setTimeout(() => {
+            this.forceFocusForChatGpt(element);
+            this.positionCursorAfterInsertion(element, cursorPosition, true);
+            this.forceFocusForChatGpt(element);
+          }, 100); // Increased timeout
+        } else {
+          // Set cursor at the end
+          range.collapse(false);
+          selection.removeAllRanges();
+          selection.addRange(range);
+
+          // Ensure focus
+          this.forceFocusForChatGpt(element);
+        }
+
+        // Force focus here as well after plain text insertion
+        setTimeout(() => {
+          this.forceFocusForChatGpt(element);
+        }, 150);
+      }
 
       // Dispatch events
       element.dispatchEvent(new InputEvent("input", { bubbles: true }));
       element.dispatchEvent(new Event("change", { bubbles: true }));
+
+      // Final focus attempt after all events are dispatched
+      setTimeout(() => {
+        this.forceFocusForChatGpt(element);
+      }, 200);
+
+      // Additional focus attempts with longer delays
+      [400, 800, 1200, 1600, 2000].forEach((delay) => {
+        setTimeout(() => {
+          this.forceFocusForChatGpt(element);
+        }, delay);
+      });
 
       return {
         success: true,
@@ -319,6 +836,9 @@ export class ChatGptHandler extends BaseHandler {
       };
     } catch (error) {
       console.error("[LoadFast] Error inserting text:", error);
+      // Even on error, try to focus
+      this.forceFocusForChatGpt(element);
+
       return {
         success: false,
         method: "chatgpt",
@@ -352,5 +872,170 @@ export class ChatGptHandler extends BaseHandler {
 
   public isHandlerInitialized(): boolean {
     return this._isInitialized;
+  }
+
+  private tryParagraphBasedPositioning(
+    element: HTMLElement,
+    insertedNodes: Node[],
+    paragraphWithCursor: number | undefined,
+    selection: Selection
+  ): void {
+    // Attempt more direct paragraph-based positioning with more aggressive focus strategy
+    setTimeout(() => {
+      // Extra focus before cursor positioning
+      this.forceFocusForChatGpt(element);
+
+      try {
+        // Find the paragraph that would have contained the cursor marker
+        if (
+          paragraphWithCursor !== undefined &&
+          paragraphWithCursor >= 0 &&
+          paragraphWithCursor < insertedNodes.length
+        ) {
+          let targetParagraphNode = insertedNodes[paragraphWithCursor];
+
+          // If it's a paragraph, get the text node inside it
+          if (targetParagraphNode.nodeType === Node.ELEMENT_NODE) {
+            // Find the text node in the paragraph
+            for (let i = 0; i < targetParagraphNode.childNodes.length; i++) {
+              if (
+                targetParagraphNode.childNodes[i].nodeType === Node.TEXT_NODE
+              ) {
+                targetParagraphNode = targetParagraphNode.childNodes[i];
+                break;
+              }
+            }
+          }
+
+          if (targetParagraphNode.nodeType === Node.TEXT_NODE) {
+            const textContent = targetParagraphNode.textContent || "";
+
+            // Ensure focus before any DOM manipulation
+            this.forceFocusForChatGpt(element);
+
+            // Create and set up the range at end of text
+            const range = document.createRange();
+            range.setStart(targetParagraphNode, textContent.length);
+            range.setEnd(targetParagraphNode, textContent.length);
+
+            console.log("[LoadFast] ChatGPT paragraph-based positioning:", {
+              paragraphIndex: paragraphWithCursor,
+              content: textContent,
+              position: textContent.length,
+            });
+
+            // Clear any existing selections first
+            selection.removeAllRanges();
+
+            // Add our range and focus again
+            selection.addRange(range);
+
+            // Force focus again
+            this.forceFocusForChatGpt(element);
+          }
+        } else {
+          // Use alternative approach for cursor positioning
+          this.forceFocusForChatGpt(element);
+        }
+      } catch (cursorError) {
+        console.error(
+          "[LoadFast] ChatGPT cursor positioning error:",
+          cursorError
+        );
+        // Fall back to forcing focus
+        this.forceFocusForChatGpt(element);
+      }
+    }, 100);
+  }
+
+  /**
+   * Analyzes HTML content to determine cursor position in plaintext
+   * This handles special cases like HTML spans containing the cursor marker
+   */
+  private calculateCursorPositionFromHtml(html: string): number {
+    try {
+      // If there's no cursor marker, return -1
+      if (!html.includes(CURSOR_MARKER)) {
+        return -1;
+      }
+
+      // Check for the common pattern in your example
+      // Where cursor marker is inside a span with class="cursor-marker"
+      const spanPattern =
+        /<span[^>]*class="cursor-marker"[^>]*>[^<]*{cursor}[^<]*<\/span>/i;
+      const hasSpanWithCursor = spanPattern.test(html);
+
+      // Create temporary div to parse HTML
+      const tempDiv = document.createElement("div");
+
+      // First, replace the cursor marker with a unique placeholder
+      // that won't be affected by HTML processing
+      const CURSOR_PLACEHOLDER = "§§CURSOR§§";
+      let modifiedHtml = html.replace(CURSOR_MARKER, CURSOR_PLACEHOLDER);
+
+      // If the cursor is in a span, we need special handling
+      if (hasSpanWithCursor) {
+        // Extract the text content around the cursor
+        // by replacing the entire span with our placeholder
+        modifiedHtml = modifiedHtml.replace(
+          /<span[^>]*class="cursor-marker"[^>]*>[^<]*§§CURSOR§§[^<]*<\/span>/i,
+          CURSOR_PLACEHOLDER
+        );
+      }
+
+      // Remove all HTML tag attributes to simplify parsing
+      // but preserve tag structure
+      modifiedHtml = modifiedHtml.replace(
+        /<([a-z][a-z0-9]*)\s+[^>]*>/gi,
+        "<$1>"
+      );
+
+      // Load the modified HTML into the temporary div
+      tempDiv.innerHTML = modifiedHtml;
+
+      // Get the text content (with our placeholder)
+      const plainText = tempDiv.textContent || "";
+
+      // Find the placeholder position
+      const cursorPos = plainText.indexOf(CURSOR_PLACEHOLDER);
+
+      // If the placeholder was lost, try fallback approach
+      if (cursorPos === -1) {
+        // Check if there's a double space that might indicate cursor position
+        const doubleSpaceIndex = plainText.indexOf("  ");
+        if (doubleSpaceIndex !== -1) {
+          return doubleSpaceIndex + 1; // Position at the first space
+        }
+
+        // If we're dealing with HTML that has spans
+        if (html.includes("<span")) {
+          // Extract all text content without tags
+          const strippedContent = html.replace(/<[^>]*>/g, "");
+          // Find cursor position in stripped content
+          const cursorPosInStripped = strippedContent.indexOf(CURSOR_MARKER);
+          if (cursorPosInStripped !== -1) {
+            return cursorPosInStripped;
+          }
+        }
+
+        return -1;
+      }
+
+      console.log("[LoadFast] Calculated cursor position in HTML:", {
+        originalHtml: html,
+        plainText,
+        cursorPlaceholder: CURSOR_PLACEHOLDER,
+        cursorPos,
+      });
+
+      // Return position without the placeholder's length
+      return cursorPos;
+    } catch (error) {
+      console.error(
+        "[LoadFast] Error calculating cursor position from HTML:",
+        error
+      );
+      return -1;
+    }
   }
 }

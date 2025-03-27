@@ -1,6 +1,7 @@
 import { BaseHandler } from "./baseHandler";
 import { EditorCapabilities } from "../detection/capabilities";
 import { InsertionResult } from "../types/insertionResult";
+import { InsertOptions } from "../formatting/types/FormattingTypes";
 
 export class GeminiHandler extends BaseHandler {
   private static instance: GeminiHandler | null = null;
@@ -447,6 +448,26 @@ export class GeminiHandler extends BaseHandler {
     options?: { format?: string }
   ): Promise<InsertionResult> {
     try {
+      // Process cursor markers before inserting text
+      const { processedText, hasCursorMarker, cursorPosition } =
+        this.processCursorInContent(
+          element,
+          text,
+          options
+            ? {
+                ...options,
+                format: options.format as
+                  | "html"
+                  | "plainText"
+                  | "lexical"
+                  | "markdown",
+              }
+            : undefined
+        );
+
+      // Use the processed text (with cursor marker removed) for insertion
+      const contentToInsert = processedText;
+
       // Force focus on the element
       element.focus();
 
@@ -458,16 +479,20 @@ export class GeminiHandler extends BaseHandler {
 
       console.log(
         "[LoadFast] Detected editor type:",
-        isQuillEditor ? "Quill" : "Standard"
+        isQuillEditor ? "Quill" : "Standard",
+        "Has cursor marker:",
+        hasCursorMarker,
+        "Cursor position:",
+        cursorPosition
       );
 
       // Extract text content from HTML if needed
-      const hasHTMLTags = /<[a-z][\s\S]*>/i.test(text);
-      let plainTextContent = text;
+      const hasHTMLTags = /<[a-z][\s\S]*>/i.test(contentToInsert);
+      let plainTextContent = contentToInsert;
 
       if (hasHTMLTags) {
         // Extract text from HTML
-        const paragraphs = text
+        const paragraphs = contentToInsert
           .split(/<\/p>\s*<p[^>]*>/)
           .map((p) => p.replace(/<p[^>]*>|<\/p>/g, ""))
           .map((p) => p.replace(/<[^>]*>/g, ""))
@@ -490,7 +515,7 @@ export class GeminiHandler extends BaseHandler {
 
             if (hasHTMLTags) {
               // Extract text from HTML
-              const paragraphs = text
+              const paragraphs = contentToInsert
                 .split(/<\/p>\s*<p[^>]*>/)
                 .map((p) => p.replace(/<p[^>]*>|<\/p>/g, ""))
                 .map((p) => p.replace(/<[^>]*>/g, ""))
@@ -515,7 +540,7 @@ export class GeminiHandler extends BaseHandler {
               });
             } else {
               // Insert plain text with preserved line breaks
-              const lines = text.split(/\r?\n/);
+              const lines = contentToInsert.split(/\r?\n/);
 
               // Insert lines with proper line breaks
               lines.forEach((line, index) => {
@@ -549,15 +574,34 @@ export class GeminiHandler extends BaseHandler {
                 })
               );
 
-              // Dispatch a keyboard event to make sure Gemini knows text was entered
-              element.dispatchEvent(
-                new KeyboardEvent("keydown", {
-                  key: " ",
-                  bubbles: true,
-                  cancelable: true,
-                  composed: true,
-                })
-              );
+              // Position cursor if marker was present
+              if (hasCursorMarker) {
+                // For Quill editors, we might need to use the Quill API to position the cursor
+                if (cursorPosition >= 0) {
+                  try {
+                    quill.setSelection(cursorPosition, 0);
+                    console.log(
+                      "[LoadFast] Positioned cursor in Quill editor at:",
+                      cursorPosition
+                    );
+                  } catch (err) {
+                    console.error(
+                      "[LoadFast] Error positioning cursor in Quill:",
+                      err
+                    );
+                  }
+                }
+              } else {
+                // Dispatch a keyboard event to make sure Gemini knows text was entered
+                element.dispatchEvent(
+                  new KeyboardEvent("keydown", {
+                    key: " ",
+                    bubbles: true,
+                    cancelable: true,
+                    composed: true,
+                  })
+                );
+              }
             }, 10);
 
             return {
@@ -575,6 +619,18 @@ export class GeminiHandler extends BaseHandler {
           const forcedResult = this.forceGeminiTextInsertion(plainTextContent);
           if (forcedResult) {
             console.log("[LoadFast] Successfully used force insertion method");
+
+            // Position cursor after insertion if marker was present
+            if (hasCursorMarker && cursorPosition >= 0) {
+              setTimeout(() => {
+                this.positionCursorAfterInsertion(
+                  element,
+                  cursorPosition,
+                  element.isContentEditable
+                );
+              }, 50);
+            }
+
             return {
               success: true,
               method: "gemini-force-insert",
@@ -609,6 +665,17 @@ export class GeminiHandler extends BaseHandler {
 
           // Use deprecated but widely supported execCommand
           document.execCommand("insertHTML", false, formattedText);
+
+          // Position cursor if marker was present
+          if (hasCursorMarker && cursorPosition >= 0) {
+            setTimeout(() => {
+              this.positionCursorAfterInsertion(
+                element,
+                cursorPosition,
+                element.isContentEditable
+              );
+            }, 10);
+          }
 
           // Dispatch necessary events
           setTimeout(() => {
@@ -658,7 +725,7 @@ export class GeminiHandler extends BaseHandler {
       // Handle different formatting
       if (format === "html") {
         // Split text into paragraphs, preserving original structure
-        const paragraphs = text
+        const paragraphs = contentToInsert
           .split(/<\/p>\s*<p[^>]*>/)
           .map((p) => p.replace(/<p[^>]*>|<\/p>/g, ""))
           .map((p) => p.replace(/<[^>]*>/g, ""))
@@ -691,7 +758,7 @@ export class GeminiHandler extends BaseHandler {
         range.collapse(false);
       } else {
         // Plain text insertion with preserved line breaks
-        const lines = text.split(/\r?\n/);
+        const lines = contentToInsert.split(/\r?\n/);
 
         // Use a fragment for better insertion
         const fragment = document.createDocumentFragment();
@@ -714,10 +781,21 @@ export class GeminiHandler extends BaseHandler {
         range.collapse(false);
       }
 
-      // Set cursor at the end
-      range.collapse(false);
-      selection.removeAllRanges();
-      selection.addRange(range);
+      // Position cursor after insertion if marker was present
+      if (hasCursorMarker && cursorPosition >= 0) {
+        setTimeout(() => {
+          this.positionCursorAfterInsertion(
+            element,
+            cursorPosition,
+            element.isContentEditable
+          );
+        }, 10);
+      } else {
+        // Set cursor at the end
+        range.collapse(false);
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
 
       // Dispatch events - with a slight delay to allow the editor to process
       setTimeout(() => {

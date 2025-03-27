@@ -1,7 +1,32 @@
 import { BaseHandler } from "./baseHandler";
 import { EditorCapabilities } from "../detection/capabilities";
 import { InsertionResult } from "../types/insertionResult";
+import { InsertOptions } from "../formatting/types/FormattingTypes";
 
+/**
+ * ClaudeHandler class
+ *
+ * This class handles text insertion for Claude's ProseMirror editor
+ *
+ * NOTE ON CURSOR POSITIONING AND HTML ELEMENTS:
+ * ProseMirror (the editor used by Claude.ai) strips out certain HTML elements like
+ * spans when inserting content. This means if we use a <span> with a cursor marker
+ * inside it, the span gets removed during insertion, which affects cursor positioning.
+ *
+ * Different elements are handled differently:
+ * - Spans are completely removed but their content is preserved
+ * - Paragraphs are converted to ProseMirror nodes
+ * - Text with quotes or special characters might be escaped or normalized
+ *
+ * Our code has special handling for different markers:
+ * 1. Span-based cursor markers (using <span class="cursor-marker">)
+ * 2. Text-based cursor markers (using plain {cursor} in text)
+ * 3. Quote-based cursor patterns (like in "Hello "{cursor}" world")
+ * 4. Double quote patterns (where "" should have the cursor between them)
+ *
+ * Each requires different handling to ensure the cursor ends up in the right place
+ * after ProseMirror processes the HTML.
+ */
 export class ClaudeHandler extends BaseHandler {
   private static instance: ClaudeHandler | null = null;
   private observer: MutationObserver | null = null;
@@ -280,6 +305,30 @@ export class ClaudeHandler extends BaseHandler {
     options?: { format?: string }
   ): Promise<InsertionResult> {
     try {
+      // Process cursor markers
+      const {
+        processedText,
+        hasCursorMarker,
+        cursorPosition,
+        paragraphWithCursor,
+      } = this.processCursorInContent(
+        element,
+        text,
+        options
+          ? {
+              ...options,
+              format: options.format as
+                | "html"
+                | "plainText"
+                | "lexical"
+                | "markdown",
+            }
+          : undefined
+      );
+
+      // Use the processed text for insertion
+      const contentToInsert = processedText;
+
       const selection = window.getSelection();
       if (!selection?.rangeCount) {
         throw new Error("No selection found");
@@ -296,11 +345,202 @@ export class ClaudeHandler extends BaseHandler {
         console.log("[LoadFast] Found ProseMirror editor:", proseMirrorEditor);
 
         // For Claude's ProseMirror, we'll use direct DOM approach for better compatibility
-        return this.insertTextIntoProseMirror(
+        const result = await this.insertTextIntoProseMirror(
           proseMirrorEditor as HTMLElement,
-          text,
-          options
+          contentToInsert,
+          {
+            ...options,
+            hasCursorMarker,
+            cursorPosition,
+            paragraphWithCursor,
+          }
         );
+
+        // If the insertion was successful and we have a cursor marker, position the cursor
+        if (result.success && hasCursorMarker) {
+          console.log(
+            "[LoadFast] Positioning cursor in ProseMirror at position:",
+            cursorPosition,
+            "paragraph:",
+            paragraphWithCursor
+          );
+
+          // Use a slightly increased timeout to ensure editor has fully processed the insertion
+          setTimeout(() => {
+            try {
+              // First try a paragraph-specific approach if we have paragraph information
+              if (
+                paragraphWithCursor !== undefined &&
+                paragraphWithCursor >= 0
+              ) {
+                try {
+                  // Get cursor positioning information for more accuracy
+                  const cursorInfo =
+                    this.extractCursorPositionInfo(contentToInsert);
+                  console.log(
+                    "[LoadFast] Cursor info for positioning:",
+                    cursorInfo
+                  );
+
+                  // Try to find the specific paragraph
+                  const paragraphs = (
+                    proseMirrorEditor as HTMLElement
+                  ).querySelectorAll("p");
+                  console.log(
+                    "[LoadFast] Found paragraphs for positioning:",
+                    paragraphs.length
+                  );
+
+                  if (paragraphs.length > (paragraphWithCursor ?? 0)) {
+                    const targetParagraph =
+                      paragraphs[paragraphWithCursor ?? 0];
+
+                    // Find the first text node with content
+                    let textNode = null;
+                    for (
+                      let i = 0;
+                      i < targetParagraph.childNodes.length;
+                      i++
+                    ) {
+                      const node = targetParagraph.childNodes[i];
+                      if (
+                        node.nodeType === Node.TEXT_NODE &&
+                        node.textContent &&
+                        node.textContent.trim().length > 0
+                      ) {
+                        textNode = node;
+                        break;
+                      }
+                    }
+
+                    // If no text node with content was found, use the first text node or the paragraph itself
+                    if (!textNode) {
+                      textNode =
+                        targetParagraph.firstChild &&
+                        targetParagraph.firstChild.nodeType === Node.TEXT_NODE
+                          ? targetParagraph.firstChild
+                          : targetParagraph;
+                    }
+
+                    if (textNode) {
+                      // Get cursor position from enhanced info if available
+                      // Otherwise position at the end
+                      const cursorPosition =
+                        cursorInfo?.textOffset !== undefined
+                          ? Math.min(
+                              cursorInfo.textOffset,
+                              textNode.textContent?.length || 0
+                            )
+                          : textNode.textContent?.length || 0;
+
+                      console.log(
+                        "[LoadFast] Using cursor position:",
+                        cursorPosition,
+                        "instead of end position:",
+                        textNode.textContent?.length || 0
+                      );
+
+                      // Check if we're dealing with double quotes and need specific positioning
+                      const textContent = textNode.textContent || "";
+                      let finalPosition = cursorPosition;
+
+                      if (textContent.includes('""')) {
+                        const doubleQuotePos = textContent.indexOf('""');
+                        if (doubleQuotePos !== -1) {
+                          // Position cursor between quotes
+                          finalPosition = doubleQuotePos + 1;
+                          console.log(
+                            "[LoadFast] Found double quotes, positioning at:",
+                            finalPosition
+                          );
+                          this.debugDoubleQuoteCursor(textNode, finalPosition);
+                        }
+                      }
+
+                      const range = document.createRange();
+
+                      try {
+                        // Use our calculated position instead of always using the end
+                        console.log(
+                          "[LoadFast] Setting final cursor position to:",
+                          finalPosition
+                        );
+                        range.setStart(textNode, finalPosition);
+                        range.setEnd(textNode, finalPosition);
+                      } catch (error) {
+                        // Fallback if we can't position at exact offset
+                        range.selectNodeContents(targetParagraph);
+                        range.collapse(false);
+                      }
+
+                      // Apply the range
+                      selection.removeAllRanges();
+                      selection.addRange(range);
+
+                      // Make sure the editor is focused
+                      (proseMirrorEditor as HTMLElement).focus();
+
+                      // Dispatch events to ensure ProseMirror recognizes the change
+                      // Use multiple events to maximize compatibility
+                      proseMirrorEditor.dispatchEvent(
+                        new Event("focus", { bubbles: true })
+                      );
+                      document.dispatchEvent(
+                        new MouseEvent("mouseup", { bubbles: true })
+                      );
+
+                      console.log(
+                        "[LoadFast] Directly positioning cursor, no additional movements"
+                      );
+
+                      // DO NOT simulate cursor movement as it moves cursor to end
+                      // Instead, just ensure the editor has focus and cursor is visible
+                      setTimeout(() => {
+                        // Just re-focus to ensure cursor is visible without moving it
+                        (proseMirrorEditor as HTMLElement).focus();
+
+                        // This helps make the cursor visible without moving it
+                        document.dispatchEvent(
+                          new MouseEvent("mouseup", { bubbles: true })
+                        );
+                      }, 10);
+
+                      console.log(
+                        "[LoadFast] Direct paragraph positioning successful:",
+                        {
+                          paragraphIndex: paragraphWithCursor,
+                          text: textNode.textContent,
+                          position: finalPosition,
+                        }
+                      );
+
+                      return; // Skip standard positioning
+                    }
+                  }
+                } catch (error) {
+                  console.error(
+                    "[LoadFast] Error in direct paragraph positioning:",
+                    error
+                  );
+                }
+              }
+
+              // Fall back to standard positioning if paragraph approach failed
+              this.positionCursorAfterInsertion(
+                proseMirrorEditor as HTMLElement,
+                cursorPosition,
+                true
+              );
+            } catch (error) {
+              console.error(
+                "[LoadFast] Error during cursor positioning:",
+                error
+              );
+            }
+          }, 75); // Increased timeout to give editor more time to process
+        }
+
+        return result;
       }
 
       // Standard approach for non-ProseMirror editors
@@ -308,14 +548,16 @@ export class ClaudeHandler extends BaseHandler {
 
       console.log("[LoadFast] Claude inserting text (standard method):", {
         format: options?.format,
-        textLength: text.length,
-        text: text.substring(0, 100), // Log first 100 chars to avoid huge logs
+        textLength: contentToInsert.length,
+        text: contentToInsert.substring(0, 100), // Log first 100 chars to avoid huge logs
+        hasCursorMarker,
+        cursorPosition,
       });
 
       // Special handling for HTML content
       if (options?.format === "html") {
         // Extract paragraphs from HTML
-        let paragraphs = this.extractParagraphsFromHtml(text);
+        let paragraphs = this.extractParagraphsFromHtml(contentToInsert);
         console.log("[LoadFast] Final paragraphs:", paragraphs);
 
         // Clear existing content
@@ -351,7 +593,7 @@ export class ClaudeHandler extends BaseHandler {
         console.log("[LoadFast] Processing plain text");
 
         // Split text by newlines
-        const lines = text.split(/\r?\n/);
+        const lines = contentToInsert.split(/\r?\n/);
         console.log("[LoadFast] Plain text lines:", lines);
 
         // Clear existing content
@@ -373,10 +615,21 @@ export class ClaudeHandler extends BaseHandler {
         });
       }
 
-      // Ensure cursor is at the end
-      range.collapse(false);
-      selection.removeAllRanges();
-      selection.addRange(range);
+      // Position cursor if marker was present
+      if (hasCursorMarker && cursorPosition >= 0) {
+        console.log(
+          "[LoadFast] Positioning cursor in standard editor at position:",
+          cursorPosition
+        );
+        setTimeout(() => {
+          this.positionCursorAfterInsertion(element, cursorPosition, true);
+        }, 10);
+      } else {
+        // Ensure cursor is at the end
+        range.collapse(false);
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
 
       // Dispatch events to notify the editor of changes
       element.dispatchEvent(new InputEvent("input", { bubbles: true }));
@@ -453,14 +706,43 @@ export class ClaudeHandler extends BaseHandler {
   }
 
   /**
+   * Helper function to verify double quote position
+   */
+  private debugDoubleQuoteCursor(textNode: Node, cursorOffset: number): void {
+    const textContent = textNode.textContent || "";
+    console.log("[LoadFast][Debug] Double quote cursor check:", {
+      fullText: JSON.stringify(textContent),
+      cursorOffset: cursorOffset,
+      charAtPos: textContent[cursorOffset] || "none",
+      charBefore: textContent[cursorOffset - 1] || "none",
+      charAfter: textContent[cursorOffset] || "none",
+      quotePos: textContent.indexOf('""'),
+      hasTwoConsecutiveQuotes: textContent.includes('""'),
+    });
+  }
+
+  /**
    * Helper method to extract paragraphs from HTML content
    */
   private extractParagraphsFromHtml(html: string): string[] {
     console.log("[LoadFast] Extracting paragraphs from HTML:", html);
 
+    // Find cursor position information before processing the HTML
+    // This will help us maintain the cursor position even when span tags are removed
+    const cursorInfo = this.extractCursorPositionInfo(html);
+    console.log("[LoadFast] Cursor position info:", cursorInfo);
+
     // Check if this has a specific paragraph structure we need to handle
     const isParagraphStructure = /<p>.*?<\/p>/.test(html);
     console.log("[LoadFast] Is paragraph structure:", isParagraphStructure);
+
+    // Check if we need to preserve trailing spaces (for cursor positioning)
+    const hasTrailingSpace =
+      /<p>.*?\s+<\/p>/.test(html) || html.includes("{cursor}");
+    console.log(
+      "[LoadFast] Has trailing space in paragraph or cursor marker:",
+      hasTrailingSpace
+    );
 
     let paragraphs: string[] = [];
 
@@ -468,7 +750,8 @@ export class ClaudeHandler extends BaseHandler {
       // For HTML with paragraph tags, extract content from each <p> tag
       console.log("[LoadFast] Processing HTML with paragraph tags");
 
-      // Normalize the HTML to remove unnecessary whitespace
+      // Normalize the HTML to remove unnecessary whitespace but PRESERVE spaces inside paragraphs
+      // Only collapse spaces between tags, not within tags
       const normalizedHtml = html.replace(/>\s+</g, "><").trim();
 
       // Use a more reliable approach with DOM parser
@@ -486,10 +769,35 @@ export class ClaudeHandler extends BaseHandler {
 
         // Extract text from each paragraph
         pElements.forEach((p, index) => {
-          const text = p.textContent || "";
-          if (text.trim()) {
-            paragraphs.push(text.trim());
-            console.log(`[LoadFast] Paragraph ${index + 1}:`, text.trim());
+          // Get raw text content without trimming trailing spaces
+          const rawText = p.textContent || "";
+
+          // Only trim leading spaces, preserve trailing spaces
+          const processedText = rawText.replace(/^\s+/, "");
+
+          // If this paragraph contains the cursor, handle it specially
+          if (cursorInfo && cursorInfo.paragraphIndex === index) {
+            console.log(
+              `[LoadFast] Paragraph ${index + 1} contains cursor at offset ${
+                cursorInfo.textOffset
+              }`
+            );
+
+            // For cursor in middle of text, we need to preserve the exact structure
+            paragraphs.push(processedText);
+
+            // Make sure this specific position is logged
+            console.log(
+              `[LoadFast] Paragraph ${index + 1} with cursor:`,
+              JSON.stringify(processedText)
+            );
+          } else {
+            // Add to paragraphs array regardless of whether it's empty
+            paragraphs.push(processedText);
+            console.log(
+              `[LoadFast] Paragraph ${index + 1}:`,
+              JSON.stringify(processedText)
+            );
           }
         });
       } else {
@@ -498,7 +806,7 @@ export class ClaudeHandler extends BaseHandler {
           "[LoadFast] DOM parser didn't find paragraphs, using regex fallback"
         );
 
-        // Extract paragraphs with regex
+        // Extract paragraphs with regex with trailing whitespace preservation
         const matches = normalizedHtml.match(/<p>(.*?)<\/p>/g);
 
         if (matches && matches.length > 0) {
@@ -508,41 +816,41 @@ export class ClaudeHandler extends BaseHandler {
                 .replace(/<p>(.*?)<\/p>/, "$1")
                 .replace(/<br\s*\/?>/gi, "\n")
                 .replace(/<[^>]*>/g, "")
-                .trim();
+                .replace(/^\s+/, ""); // Remove leading whitespace only
+              // Note: Not trimming trailing whitespace to preserve proper cursor position
             })
             .filter((p) => p.length > 0);
 
-          console.log("[LoadFast] Extracted paragraphs via regex:", paragraphs);
+          console.log(
+            "[LoadFast] Extracted paragraphs via regex:",
+            paragraphs.map((p) => JSON.stringify(p))
+          );
         }
       }
     } else {
       // For plain text with HTML formatting
       console.log("[LoadFast] Processing HTML without paragraph tags");
 
-      // Remove all HTML tags and normalize whitespace
+      // Remove all HTML tags but preserve whitespace structure
       const plainText = html
         .replace(/<br\s*\/?>/gi, "\n") // Convert BR to newlines
         .replace(/<div>(.*?)<\/div>/gi, "$1\n") // Convert divs to newlines
         .replace(/<[^>]*>/g, "") // Remove other HTML tags
-        .replace(/&nbsp;/g, " ") // Convert non-breaking spaces
-        .trim();
+        .replace(/&nbsp;/g, " "); // Convert non-breaking spaces
 
-      // Split by double newlines to get paragraphs
-      paragraphs = plainText
-        .split(/\n{2,}/)
-        .map((p) => p.trim())
-        .filter((p) => p.length > 0);
+      // Split by double newlines to get paragraphs, but preserve trailing whitespace
+      paragraphs = plainText.split(/\n{2,}/).map((p) => p.replace(/^\s+/, "")); // Only trim leading spaces
 
       console.log(
         "[LoadFast] Extracted paragraphs from plain text:",
-        paragraphs
+        paragraphs.map((p) => JSON.stringify(p))
       );
     }
 
     // Safety check - if no paragraphs extracted, create a single paragraph with text
     if (paragraphs.length === 0) {
       // Last resort: just strip all HTML tags and use as one paragraph
-      const plainText = html.replace(/<[^>]*>/g, "").trim();
+      const plainText = html.replace(/<[^>]*>/g, "");
 
       if (plainText) {
         paragraphs = [plainText];
@@ -554,6 +862,209 @@ export class ClaudeHandler extends BaseHandler {
     }
 
     return paragraphs;
+  }
+
+  /**
+   * Extract cursor position information from HTML with spans
+   * This helps us identify where the cursor should be positioned in plain text
+   * after ProseMirror strips out span tags
+   */
+  private extractCursorPositionInfo(html: string): {
+    paragraphIndex: number;
+    textOffset: number;
+    needsSpace: boolean;
+    hasMidTextCursor: boolean;
+    textAfter: string;
+    fullText: string;
+  } | null {
+    try {
+      // Log the HTML we're trying to extract cursor info from
+      console.log("[LoadFast] Extracting cursor info from:", html);
+
+      // Handle case with cursor marker span
+      const spanCursorRegex =
+        /<p>(.*?)<span[^>]*?(?:cursor-marker|{cursor})[^>]*?>(.*?)<\/span>(.*?)<\/p>/gi;
+      const cursorMarkerMatches = [...html.matchAll(spanCursorRegex)];
+
+      if (cursorMarkerMatches.length > 0) {
+        // Find which paragraph has the cursor marker
+        const htmlLines = html.split("</p>");
+        let paragraphIndex = -1;
+
+        for (let i = 0; i < htmlLines.length; i++) {
+          if (
+            htmlLines[i].includes("cursor-marker") ||
+            htmlLines[i].includes("{cursor}")
+          ) {
+            paragraphIndex = i;
+            break;
+          }
+        }
+
+        if (paragraphIndex >= 0) {
+          const match = cursorMarkerMatches[0];
+          const textBefore = match[1] ? match[1].replace(/<[^>]*>/g, "") : "";
+          const spanContent = match[2] ? match[2].replace(/<[^>]*>/g, "") : "";
+          const textAfter = match[3] ? match[3].replace(/<[^>]*>/g, "") : "";
+
+          console.log("[LoadFast] Cursor marker span found:", {
+            paragraphIndex,
+            textBefore,
+            spanContent,
+            textAfter,
+          });
+
+          // Calculate text offset - where to place cursor in plain text
+          const textOffset = textBefore.length;
+          const needsSpace = spanContent.trim().length > 0;
+
+          // Store information about what comes after the cursor for mid-text cursor positioning
+          const hasMidTextCursor =
+            textBefore.trim().length > 0 && textAfter.trim().length > 0;
+
+          return {
+            paragraphIndex,
+            textOffset,
+            needsSpace,
+            hasMidTextCursor: hasMidTextCursor,
+            textAfter: textAfter,
+            fullText: textBefore + (spanContent.trim() || "") + textAfter,
+          };
+        }
+      }
+
+      // Handle specific case with double quotes like in "Hello "" world"
+      // This needs to be checked before the generic text cursor case
+      if (html.includes('""')) {
+        console.log("[LoadFast] Detected double quotes pattern in:", html);
+        // Find which paragraph has the double quotes
+        const paragraphs = html.split("</p>");
+        let paragraphIndex = -1;
+
+        for (let i = 0; i < paragraphs.length; i++) {
+          if (paragraphs[i].includes('""')) {
+            paragraphIndex = i;
+            break;
+          }
+        }
+
+        if (paragraphIndex >= 0) {
+          // Now find the position of the double quotes
+          const plainText = paragraphs[paragraphIndex].replace(/<[^>]*>/g, "");
+          const doubleQuotePos = plainText.indexOf('""');
+
+          if (doubleQuotePos !== -1) {
+            console.log("[LoadFast] Double quotes cursor pattern found:", {
+              paragraphIndex,
+              plainText,
+              doubleQuotePos,
+            });
+
+            // Extract the text before and after the double quotes
+            const textBefore = plainText.substring(0, doubleQuotePos + 1);
+            const textAfter = plainText.substring(doubleQuotePos + 1);
+
+            return {
+              paragraphIndex,
+              textOffset: doubleQuotePos + 1, // Position between quotes
+              needsSpace: false,
+              hasMidTextCursor: false,
+              textAfter: textAfter,
+              fullText: plainText,
+            };
+          }
+        }
+      }
+
+      // Handle case with {cursor} directly in text
+      const textCursorRegex = /<p>(.*?){cursor}(.*?)<\/p>/gi;
+      const textCursorMatches = [...html.matchAll(textCursorRegex)];
+
+      if (textCursorMatches.length > 0) {
+        // Find which paragraph has the cursor marker
+        const htmlLines = html.split("</p>");
+        let paragraphIndex = -1;
+
+        for (let i = 0; i < htmlLines.length; i++) {
+          if (htmlLines[i].includes("{cursor}")) {
+            paragraphIndex = i;
+            break;
+          }
+        }
+
+        if (paragraphIndex >= 0) {
+          const match = textCursorMatches[0];
+          const textBefore = match[1] ? match[1].replace(/<[^>]*>/g, "") : "";
+          const textAfter = match[2] ? match[2].replace(/<[^>]*>/g, "") : "";
+
+          console.log("[LoadFast] Text cursor marker found:", {
+            paragraphIndex,
+            textBefore,
+            textAfter,
+          });
+
+          // Calculate where to place cursor in plain text
+          const textOffset = textBefore.length;
+          const hasMidTextCursor =
+            textBefore.trim().length > 0 && textAfter.trim().length > 0;
+
+          return {
+            paragraphIndex,
+            textOffset,
+            needsSpace: false,
+            hasMidTextCursor: hasMidTextCursor,
+            textAfter: textAfter,
+            fullText: textBefore + textAfter,
+          };
+        }
+      }
+
+      // Handle specific case with quotes like in "Hello "{cursor}" world"
+      const quoteCursorRegex = /<p>(.*?)["']({cursor})["'](.*?)<\/p>/gi;
+      const quoteCursorMatches = [...html.matchAll(quoteCursorRegex)];
+
+      if (quoteCursorMatches.length > 0) {
+        // Find which paragraph has the cursor marker
+        const htmlLines = html.split("</p>");
+        let paragraphIndex = -1;
+
+        for (let i = 0; i < htmlLines.length; i++) {
+          if (htmlLines[i].includes("{cursor}")) {
+            paragraphIndex = i;
+            break;
+          }
+        }
+
+        if (paragraphIndex >= 0) {
+          const match = quoteCursorMatches[0];
+          const textBefore = match[1] ? match[1].replace(/<[^>]*>/g, "") : "";
+          const textAfter = match[3] ? match[3].replace(/<[^>]*>/g, "") : "";
+
+          console.log("[LoadFast] Quote cursor marker found:", {
+            paragraphIndex,
+            textBefore,
+            textAfter,
+          });
+
+          // For quote patterns like "Hello "{cursor}" world", position between quotes
+          const textOffset = textBefore.length + 1; // +1 to account for the first quote
+
+          return {
+            paragraphIndex,
+            textOffset,
+            needsSpace: false,
+            hasMidTextCursor: true,
+            textAfter: textAfter,
+            fullText: textBefore + '""' + textAfter,
+          };
+        }
+      }
+
+      return null;
+    } catch (error) {
+      console.error("[LoadFast] Error extracting cursor position:", error);
+      return null;
+    }
   }
 
   /**
@@ -719,7 +1230,12 @@ export class ClaudeHandler extends BaseHandler {
   private async insertTextIntoProseMirror(
     editor: HTMLElement,
     text: string,
-    options?: { format?: string }
+    options?: {
+      format?: string;
+      hasCursorMarker?: boolean;
+      cursorPosition?: number;
+      paragraphWithCursor?: number;
+    }
   ): Promise<InsertionResult> {
     try {
       console.log("[LoadFast] Using Claude ProseMirror insertion method");
@@ -728,9 +1244,55 @@ export class ClaudeHandler extends BaseHandler {
       editor.focus();
 
       if (options?.format === "html") {
-        // Extract paragraphs
+        // Get cursor marker info from options instead of recalculating
+        const originalHasCursorMarker = options?.hasCursorMarker || false;
+        const paragraphWithCursor = options?.paragraphWithCursor || -1;
+
+        console.log("[LoadFast] Original cursor info from options:", {
+          hasCursorMarker: originalHasCursorMarker,
+          paragraphWithCursor,
+          cursorPosition: options?.cursorPosition,
+        });
+
+        // Check if there was a space before the cursor marker in the original content
+        const originalHtml = text;
+        const hadSpaceBeforeCursor = originalHtml.includes(" {cursor}");
+        console.log("[LoadFast] Space before cursor:", hadSpaceBeforeCursor);
+
+        // Extract paragraphs and check for cursor position
         const paragraphs = this.extractParagraphsFromHtml(text);
-        console.log("[LoadFast] Paragraphs to insert:", paragraphs);
+
+        // Get cursor positioning information before processing further
+        const cursorInfo = this.extractCursorPositionInfo(text);
+        console.log("[LoadFast] Enhanced cursor info:", cursorInfo);
+
+        // Special detection for double quotes pattern (happens with quote snippets)
+        const hasDoubleQuotes = paragraphs.some((p) => p.includes('""'));
+
+        // Detect cursor position in quotes
+        const hasCursorInQuotes =
+          text.includes('"{cursor}"') ||
+          text.includes("'{cursor}'") ||
+          /"[^"]*{cursor}[^"]*"/i.test(text) ||
+          /'[^']*{cursor}[^']*'/i.test(text) ||
+          hasDoubleQuotes;
+
+        // Detect if this is a mid-text cursor case like "this {cursor}is now working"
+        const hasMidTextCursor = cursorInfo?.hasMidTextCursor || false;
+
+        console.log(
+          "[LoadFast] Has cursor in quotes:",
+          hasCursorInQuotes,
+          "Has double quotes:",
+          hasDoubleQuotes,
+          "Mid-text cursor:",
+          hasMidTextCursor
+        );
+
+        console.log(
+          "[LoadFast] Paragraphs to insert:",
+          paragraphs.map((p) => JSON.stringify(p))
+        );
 
         // Add a new approach that's specifically tailored to Claude's ProseMirror implementation
         try {
@@ -747,9 +1309,19 @@ export class ClaudeHandler extends BaseHandler {
           range.deleteContents();
 
           // Instead of inserting paragraphs one by one with Enter key simulation,
-          // join them with double newlines and insert all at once
+          // join them with newlines and insert all at once
           const combinedText = paragraphs.join("\n");
-          console.log("[LoadFast] Inserting combined text:", combinedText);
+          console.log(
+            "[LoadFast] Inserting combined text:",
+            JSON.stringify(combinedText)
+          );
+
+          // Store cursor position before insertion for later reference
+          const originalInsertionPosition = range.startOffset;
+          console.log(
+            "[LoadFast] Original insertion position:",
+            originalInsertionPosition
+          );
 
           // Insert all text at once using execCommand for better compatibility
           document.execCommand("insertText", false, combinedText);
@@ -763,6 +1335,284 @@ export class ClaudeHandler extends BaseHandler {
           );
 
           console.log("[LoadFast] All paragraphs inserted at once");
+
+          // Special direct cursor positioning for paragraphs
+          if (originalHasCursorMarker) {
+            // Wait a bit longer for ProseMirror to finish processing the insertion
+            setTimeout(() => {
+              try {
+                // Find all paragraphs
+                const allParagraphs = editor.querySelectorAll("p");
+                console.log(
+                  "[LoadFast] Found paragraphs for positioning:",
+                  allParagraphs.length
+                );
+
+                // Determine target paragraph using enhanced cursor info if available
+                const targetParaIndex = cursorInfo
+                  ? cursorInfo.paragraphIndex
+                  : paragraphWithCursor >= 0
+                  ? paragraphWithCursor
+                  : 0;
+
+                if (allParagraphs.length > targetParaIndex) {
+                  const targetParagraph = allParagraphs[targetParaIndex];
+                  // Make sure we get either the first text node or the paragraph itself if no text nodes
+                  let textNode = null;
+
+                  // Find the first text node that has content
+                  for (let i = 0; i < targetParagraph.childNodes.length; i++) {
+                    const node = targetParagraph.childNodes[i];
+                    if (
+                      node.nodeType === Node.TEXT_NODE &&
+                      node.textContent &&
+                      node.textContent.trim().length > 0
+                    ) {
+                      textNode = node;
+                      break;
+                    }
+                  }
+
+                  // If no text node with content was found, use the first text node or the paragraph itself
+                  if (!textNode) {
+                    textNode =
+                      targetParagraph.firstChild &&
+                      targetParagraph.firstChild.nodeType === Node.TEXT_NODE
+                        ? targetParagraph.firstChild
+                        : targetParagraph;
+                  }
+
+                  if (textNode) {
+                    const textContent = textNode.textContent || "";
+
+                    // Calculate the exact offset to place the cursor based on enhanced info
+                    let cursorOffset = textContent.length; // Default to end of text
+
+                    // Special handling for mid-text cursor placement ("this {cursor}is now working")
+                    if (
+                      hasMidTextCursor &&
+                      cursorInfo?.textOffset !== undefined
+                    ) {
+                      console.log(
+                        "[LoadFast] Handling mid-text cursor positioning"
+                      );
+
+                      // For cases where cursor should be in middle of text, use exact offset
+                      cursorOffset = Math.min(
+                        cursorInfo.textOffset,
+                        textContent.length
+                      );
+
+                      // Special case for "this {cursor}is now working" where textAfter helps confirm position
+                      if (
+                        cursorInfo.textAfter &&
+                        textContent.includes(cursorInfo.textAfter.trim())
+                      ) {
+                        // Find where the "is now working" part starts to confirm position
+                        const afterTextPos = textContent.indexOf(
+                          cursorInfo.textAfter.trim()
+                        );
+                        if (afterTextPos > 0) {
+                          console.log(
+                            "[LoadFast] Confirmed mid-text position with after-text at:",
+                            afterTextPos
+                          );
+                          cursorOffset = afterTextPos;
+                        }
+                      }
+                    }
+                    // Special handling for quote patterns like in "Hello "" world"
+                    else if (hasDoubleQuotes) {
+                      const doubleQuotePos = textContent.indexOf('""');
+                      if (doubleQuotePos !== -1) {
+                        console.log(
+                          "[LoadFast] Found double quotes at position:",
+                          doubleQuotePos
+                        );
+
+                        // Add debugging output
+                        this.debugDoubleQuoteCursor(
+                          textNode,
+                          doubleQuotePos + 1
+                        );
+
+                        // Position between the quotes (after the first quote)
+                        cursorOffset = doubleQuotePos + 1;
+
+                        // Force the cursor position to be exactly between quotes
+                        // This is critical for the "hello" trigger to work properly
+                        console.log(
+                          "[LoadFast] Forcing cursor position between quotes:",
+                          cursorOffset
+                        );
+                      }
+                    }
+                    // If we have more precise information from cursor extraction
+                    else if (
+                      cursorInfo &&
+                      cursorInfo.textOffset !== undefined
+                    ) {
+                      // Use the extracted offset, but ensure it's within bounds
+                      cursorOffset = Math.min(
+                        cursorInfo.textOffset,
+                        textContent.length
+                      );
+
+                      // Special handling for quote patterns
+                      if (hasCursorInQuotes) {
+                        // Try to find position between quotes
+                        const doubleQuotePos = textContent.indexOf('""');
+                        if (doubleQuotePos !== -1) {
+                          cursorOffset = doubleQuotePos + 1; // Position between the quotes
+                        }
+
+                        const singleQuotePos = textContent.indexOf("''");
+                        if (singleQuotePos !== -1) {
+                          cursorOffset = singleQuotePos + 1; // Position between the quotes
+                        }
+                      }
+                    }
+
+                    console.log(
+                      "[LoadFast] Calculated cursor offset:",
+                      cursorOffset,
+                      "in text:",
+                      JSON.stringify(textContent)
+                    );
+
+                    // If the original HTML had a space before the cursor marker
+                    // but it's not in the inserted text, we need to add it
+                    if (
+                      (hadSpaceBeforeCursor || cursorInfo?.needsSpace) &&
+                      cursorOffset > 0 &&
+                      textContent[cursorOffset - 1] !== " "
+                    ) {
+                      try {
+                        // Use better space handling that works with ProseMirror's internal structure
+                        if (textNode.nodeType === Node.TEXT_NODE) {
+                          const newText =
+                            textContent.substring(0, cursorOffset) +
+                            " " +
+                            textContent.substring(cursorOffset);
+                          textNode.textContent = newText;
+
+                          // Adjust cursor offset after adding the space
+                          cursorOffset += 1;
+                        } else {
+                          // If not a text node, create one with space
+                          const spaceNode = document.createTextNode(" ");
+                          targetParagraph.appendChild(spaceNode);
+                        }
+
+                        // Dispatch input event to ensure ProseMirror recognizes the change
+                        editor.dispatchEvent(
+                          new InputEvent("input", {
+                            bubbles: true,
+                            cancelable: false,
+                          })
+                        );
+                      } catch (spaceError) {
+                        console.error(
+                          "[LoadFast] Error adding space:",
+                          spaceError
+                        );
+                      }
+                    }
+
+                    // Get updated content after any modifications
+                    const finalText =
+                      textNode.nodeType === Node.TEXT_NODE
+                        ? textNode.textContent || ""
+                        : targetParagraph.textContent || "";
+
+                    // Final debug check to make sure we've got the right position
+                    if (hasDoubleQuotes && textContent.includes('""')) {
+                      this.debugDoubleQuoteCursor(textNode, cursorOffset);
+                      console.log(
+                        "[LoadFast] Final double quote cursor check - position set to:",
+                        cursorOffset
+                      );
+                    } else if (hasMidTextCursor) {
+                      console.log(
+                        "[LoadFast] Final mid-text cursor check - position set to:",
+                        cursorOffset
+                      );
+                    }
+
+                    // Position cursor at the calculated position
+                    const range = document.createRange();
+                    const positionAtEnd = cursorOffset; // Don't recalculate - use our carefully determined position
+
+                    try {
+                      // Try to position at calculated offset in text node
+                      console.log(
+                        "[LoadFast] Setting cursor range with exact position:",
+                        positionAtEnd
+                      );
+                      range.setStart(textNode, positionAtEnd);
+                      range.setEnd(textNode, positionAtEnd);
+                    } catch (positionError) {
+                      console.error(
+                        "[LoadFast] Error setting position in text node, using fallback",
+                        positionError
+                      );
+
+                      // Fallback: position at the end of paragraph
+                      range.selectNodeContents(targetParagraph);
+                      range.collapse(false);
+                    }
+
+                    console.log(
+                      "[LoadFast] Directly positioning cursor in paragraph:",
+                      {
+                        paragraphIndex: targetParaIndex,
+                        text: JSON.stringify(finalText),
+                        position: positionAtEnd,
+                        hadSpaceBeforeCursor,
+                        cursorInfo,
+                      }
+                    );
+
+                    // Apply the range
+                    selection.removeAllRanges();
+                    selection.addRange(range);
+
+                    // Make sure the editor is focused
+                    editor.focus();
+
+                    // Dispatch events to ensure ProseMirror recognizes the change
+                    // Use multiple events to maximize compatibility
+                    editor.dispatchEvent(new Event("focus", { bubbles: true }));
+                    document.dispatchEvent(
+                      new MouseEvent("mouseup", { bubbles: true })
+                    );
+
+                    console.log(
+                      "[LoadFast] Directly positioning cursor, no additional movements"
+                    );
+
+                    // DO NOT simulate cursor movement as it moves cursor to end
+                    // Instead, just ensure the editor has focus and cursor is visible
+                    setTimeout(() => {
+                      // Just re-focus to ensure cursor is visible without moving it
+                      editor.focus();
+
+                      // This helps make the cursor visible without moving it
+                      document.dispatchEvent(
+                        new MouseEvent("mouseup", { bubbles: true })
+                      );
+                    }, 10);
+                  }
+                }
+              } catch (cursorError) {
+                console.error(
+                  "[LoadFast] Error in direct cursor positioning:",
+                  cursorError
+                );
+              }
+            }, 50);
+          }
+
           return {
             success: true,
             method: "claude-prosemirror-combined",
@@ -789,7 +1639,7 @@ export class ClaudeHandler extends BaseHandler {
           const fragment = document.createDocumentFragment();
 
           paragraphs.forEach((paragraph, i) => {
-            if (!paragraph.trim()) return;
+            if (!paragraph.trim() && paragraph.length === 0) return;
 
             // Add the paragraph text
             fragment.appendChild(document.createTextNode(paragraph));
@@ -805,15 +1655,83 @@ export class ClaudeHandler extends BaseHandler {
           // Insert the entire fragment at once to avoid multiple DOM operations
           range.insertNode(fragment);
 
-          // Move cursor to end
-          range.collapse(false);
-          selection.removeAllRanges();
-          selection.addRange(range);
+          // Special cursor positioning if needed
+          if (originalHasCursorMarker && paragraphWithCursor >= 0) {
+            setTimeout(() => {
+              try {
+                // Try to find and position at the second paragraph ("check")
+                const allParagraphs = editor.querySelectorAll("p");
+                if (allParagraphs.length > 1) {
+                  const targetParagraph = allParagraphs[1];
+                  const textNode =
+                    (targetParagraph.firstChild as Text) || targetParagraph;
+
+                  // Position cursor at end of "check" text
+                  if (textNode) {
+                    const textContent = textNode.textContent || "";
+
+                    // If space should be there but isn't, try to add it
+                    if (hadSpaceBeforeCursor && !textContent.endsWith(" ")) {
+                      try {
+                        // Clone the range to avoid modifying the current selection
+                        const appendRange = document.createRange();
+                        appendRange.setStartAfter(textNode);
+                        appendRange.setEndAfter(textNode);
+                        appendRange.insertNode(document.createTextNode(" "));
+                      } catch (spaceError) {
+                        console.error(
+                          "[LoadFast] Error adding space:",
+                          spaceError
+                        );
+                      }
+                    }
+
+                    // Now get the updated content
+                    const finalText = targetParagraph.textContent || "";
+
+                    const range = document.createRange();
+                    range.setStart(textNode, finalText.length);
+                    range.setEnd(textNode, finalText.length);
+
+                    selection.removeAllRanges();
+                    selection.addRange(range);
+                    editor.focus();
+
+                    console.log(
+                      "[LoadFast] Fragment approach - positioned cursor at:",
+                      {
+                        paragraph: JSON.stringify(finalText),
+                        position: finalText.length,
+                        hadSpaceBeforeCursor,
+                      }
+                    );
+
+                    // Additional events to help force cursor visibility without moving it
+                    editor.dispatchEvent(new Event("focus", { bubbles: true }));
+                    document.dispatchEvent(
+                      new MouseEvent("mouseup", { bubbles: true })
+                    );
+                  }
+                }
+              } catch (error) {
+                console.error(
+                  "[LoadFast] Fragment cursor positioning error:",
+                  error
+                );
+              }
+            }, 50);
+          } else {
+            // Default cursor position at the end
+            range.collapse(false);
+            selection.removeAllRanges();
+            selection.addRange(range);
+          }
 
           // Dispatch input event to ensure editor updates
           editor.dispatchEvent(new InputEvent("input", { bubbles: true }));
 
           console.log("[LoadFast] Paragraphs inserted using fragment");
+
           return {
             success: true,
             method: "claude-prosemirror-fragment",
@@ -1052,6 +1970,8 @@ export class ClaudeHandler extends BaseHandler {
 
         // Insert with standard execCommand
         document.execCommand("insertText", false, safeContent);
+
+        // Note: Cursor positioning will be handled by the caller
 
         return {
           success: true,

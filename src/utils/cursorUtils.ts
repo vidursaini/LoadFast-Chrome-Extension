@@ -54,6 +54,22 @@ export function processCursorMarker(content: string): {
     // Check if there are spaces on both sides
     const hasSpacesBothSides = charBefore === " " && charAfter === " ";
 
+    // Check if there's a space before the cursor marker
+    const hasSpaceBefore = charBefore === " ";
+
+    // Check if there's a space after the cursor marker
+    const hasSpaceAfter = charAfter === " ";
+
+    // Check if this is likely HTML content
+    const isHtmlContent = /<[a-z][\s\S]*>/i.test(content);
+
+    // For HTML content specifically, we need to be careful with space preservation
+    const isSpaceBeforeClosingTag =
+      isHtmlContent &&
+      cursorPosition > 0 &&
+      content.substring(0, cursorPosition).trim().endsWith(" ") &&
+      charAfter === "<";
+
     // Check for special character pairs where no extra space should be added
     const isSpecialCharacterPair =
       (charBefore === '"' && charAfter === '"') ||
@@ -98,7 +114,12 @@ export function processCursorMarker(content: string): {
 
     let processedContent;
 
-    if (hasSpacesBothSides) {
+    // Special handling for HTML content with space before closing tag
+    if (isSpaceBeforeClosingTag) {
+      // For HTML content where cursor is between a space and a tag, preserve the space
+      processedContent = content.replace(CURSOR_MARKER, "");
+      console.log("[LoadFast] Preserving space before HTML tag");
+    } else if (hasSpacesBothSides) {
       // If spaces on both sides, preserve only one space
       // This replaces "{cursor}" surrounded by spaces with a single space
       processedContent =
@@ -108,8 +129,20 @@ export function processCursorMarker(content: string): {
       // If no spaces and not between special characters, add one
       processedContent = content.replace(CURSOR_MARKER, " ");
     } else {
-      // Otherwise just remove the marker without adding space
-      processedContent = content.replace(CURSOR_MARKER, "");
+      // We need to be careful here to handle the case where there's a space before the cursor
+      // but no space after, especially in HTML content like "check {cursor}</p>"
+      if (
+        hasSpaceBefore &&
+        isHtmlContent &&
+        content.substring(cursorPosition).startsWith(CURSOR_MARKER + "<")
+      ) {
+        // In this case, we want to preserve the space that exists before the cursor
+        processedContent = content.replace(CURSOR_MARKER, "");
+        console.log("[LoadFast] Preserved space before cursor in HTML content");
+      } else {
+        // Otherwise just remove the marker without adding space
+        processedContent = content.replace(CURSOR_MARKER, "");
+      }
     }
 
     console.log("[LoadFast] Process cursor marker:", {
@@ -117,6 +150,10 @@ export function processCursorMarker(content: string): {
       charBefore,
       charAfter,
       hasSpacesBothSides,
+      hasSpaceBefore,
+      hasSpaceAfter,
+      isHtmlContent,
+      isSpaceBeforeClosingTag,
       isSpecialCharacterPair,
       isPunctuationPair,
       needsSpace,
@@ -452,6 +489,18 @@ export function positionCursorInElement(
   markerPosition: number
 ): void {
   try {
+    // Check if this is a ProseMirror editor
+    const isProseMirror =
+      element.classList.contains("ProseMirror") ||
+      !!element.closest(".ProseMirror");
+
+    console.log("[LoadFast] Positioning cursor in element:", {
+      isProseMirror,
+      element: element.tagName,
+      className: element.className,
+      markerPosition,
+    });
+
     // Use a slight delay to ensure content is fully rendered
     setTimeout(() => {
       const selection = window.getSelection();
@@ -460,53 +509,339 @@ export function positionCursorInElement(
       // Clear any existing selection
       selection.removeAllRanges();
 
-      // Get all text nodes in the element to find the right position
-      const textNodes: Node[] = [];
-      let textLength = 0;
-      let targetNode: Node | null = null;
-      let targetOffset = 0;
+      if (isProseMirror) {
+        // Special handling for ProseMirror editors
+        try {
+          // First try to find the paragraph containing the cursor position
+          // We'll count characters across paragraphs until we find the right one
+          const paragraphs = element.querySelectorAll("p");
+          let currentPos = 0;
+          let targetParagraph: HTMLElement | null = null;
+          let targetOffset = 0;
 
-      // Walk through text nodes to find the right position
-      const walker = document.createTreeWalker(
-        element,
-        NodeFilter.SHOW_TEXT,
-        null
-      );
+          console.log(
+            "[LoadFast] ProseMirror has",
+            paragraphs.length,
+            "paragraphs"
+          );
 
-      let node: Node | null;
-      while ((node = walker.nextNode())) {
-        textNodes.push(node);
-        const nodeLength = node.textContent?.length || 0;
+          // Try to find the right paragraph based on character counts
+          for (let i = 0; i < paragraphs.length; i++) {
+            const para = paragraphs[i] as HTMLElement;
+            const paraText = para.textContent || "";
+            const paraLength = paraText.length;
 
-        // If this node contains our target position
-        if (
-          textLength <= markerPosition &&
-          markerPosition < textLength + nodeLength
-        ) {
-          targetNode = node;
-          targetOffset = markerPosition - textLength;
-          break;
+            // If cursor position is within this paragraph
+            if (
+              currentPos <= markerPosition &&
+              markerPosition <= currentPos + paraLength
+            ) {
+              targetParagraph = para;
+              targetOffset = markerPosition - currentPos;
+
+              console.log("[LoadFast] Found target paragraph:", {
+                index: i,
+                text: paraText,
+                currentPos,
+                targetOffset,
+                totalLength: paraLength,
+              });
+
+              break;
+            }
+
+            // Add paragraph length plus 1 for paragraph separator
+            currentPos += paraLength + 1;
+          }
+
+          if (targetParagraph) {
+            // Now find the right text node within the paragraph
+            let textNodes: Node[] = [];
+            let textPos = 0;
+            let targetNode: Node | null = null;
+            let nodeOffset = 0;
+
+            // Find all text nodes
+            const walker = document.createTreeWalker(
+              targetParagraph,
+              NodeFilter.SHOW_TEXT,
+              null
+            );
+
+            let node: Node | null;
+            while ((node = walker.nextNode())) {
+              textNodes.push(node);
+              const nodeLength = node.textContent?.length || 0;
+
+              // If this node contains our target position
+              if (
+                textPos <= targetOffset &&
+                targetOffset <= textPos + nodeLength
+              ) {
+                targetNode = node;
+                nodeOffset = targetOffset - textPos;
+                break;
+              }
+
+              textPos += nodeLength;
+            }
+
+            // If no text nodes found, try to use first child or the paragraph itself
+            if (textNodes.length === 0) {
+              targetNode = targetParagraph.firstChild || targetParagraph;
+              nodeOffset = 0;
+            }
+
+            // Set cursor at the right position
+            if (targetNode) {
+              console.log("[LoadFast] Setting cursor in text node:", {
+                nodeContent: targetNode.textContent,
+                nodeOffset,
+              });
+
+              try {
+                const range = document.createRange();
+                range.setStart(targetNode, nodeOffset);
+                range.setEnd(targetNode, nodeOffset);
+                selection.addRange(range);
+                element.focus();
+              } catch (rangeError) {
+                console.error("[LoadFast] Error setting range:", rangeError);
+
+                // Fallback: position at end of paragraph
+                try {
+                  const range = document.createRange();
+                  range.selectNodeContents(targetParagraph);
+                  range.collapse(false);
+                  selection.addRange(range);
+                  element.focus();
+                } catch (fallbackError) {
+                  console.error(
+                    "[LoadFast] Fallback positioning failed:",
+                    fallbackError
+                  );
+                }
+              }
+
+              // Force ProseMirror to update its own cursor state with multiple events
+              element.dispatchEvent(new Event("focus", { bubbles: true }));
+              document.dispatchEvent(
+                new MouseEvent("mouseup", { bubbles: true })
+              );
+
+              // Simulate slight cursor movement to trigger cursor visibility
+              setTimeout(() => {
+                element.dispatchEvent(
+                  new KeyboardEvent("keydown", {
+                    bubbles: true,
+                    cancelable: true,
+                    key: "ArrowRight",
+                    keyCode: 39,
+                    which: 39,
+                  })
+                );
+                element.dispatchEvent(
+                  new KeyboardEvent("keyup", {
+                    bubbles: true,
+                    cancelable: true,
+                    key: "ArrowRight",
+                    keyCode: 39,
+                    which: 39,
+                  })
+                );
+                element.dispatchEvent(
+                  new KeyboardEvent("keydown", {
+                    bubbles: true,
+                    cancelable: true,
+                    key: "ArrowLeft",
+                    keyCode: 37,
+                    which: 37,
+                  })
+                );
+                element.dispatchEvent(
+                  new KeyboardEvent("keyup", {
+                    bubbles: true,
+                    cancelable: true,
+                    key: "ArrowLeft",
+                    keyCode: 37,
+                    which: 37,
+                  })
+                );
+              }, 10);
+
+              return;
+            }
+          }
+
+          // If we get here, try an alternative approach for ProseMirror
+          console.log(
+            "[LoadFast] Using alternative ProseMirror cursor positioning"
+          );
+
+          // Try the second paragraph if exists, otherwise first paragraph
+          const targetIndex = paragraphs.length >= 2 ? 1 : 0;
+          if (paragraphs.length > targetIndex) {
+            const middleParagraph = paragraphs[targetIndex];
+
+            // Find a usable text node within the paragraph
+            let textNode: Node | null = null;
+
+            // Try to find a non-empty text node first
+            for (let i = 0; i < middleParagraph.childNodes.length; i++) {
+              const node = middleParagraph.childNodes[i];
+              if (
+                node.nodeType === Node.TEXT_NODE &&
+                node.textContent &&
+                node.textContent.trim().length > 0
+              ) {
+                textNode = node;
+                break;
+              }
+            }
+
+            // If no suitable text node found, use any text node or the paragraph itself
+            if (!textNode) {
+              textNode =
+                middleParagraph.firstChild?.nodeType === Node.TEXT_NODE
+                  ? middleParagraph.firstChild
+                  : middleParagraph;
+            }
+
+            if (textNode) {
+              // Get text length for cursor positioning, default to 0 if unavailable
+              const textLength = textNode.textContent?.length || 0;
+
+              try {
+                // Create range at end of text
+                const range = document.createRange();
+                range.setStart(textNode, textLength);
+                range.setEnd(textNode, textLength);
+
+                console.log(
+                  "[LoadFast] Alternative positioning at end of paragraph:",
+                  {
+                    paragraph: textNode.textContent,
+                    length: textLength,
+                    nodeType: textNode.nodeType,
+                  }
+                );
+
+                selection.addRange(range);
+                element.focus();
+              } catch (rangeError) {
+                console.error("[LoadFast] Range setting error:", rangeError);
+
+                // Fallback to selecting the whole node
+                try {
+                  const range = document.createRange();
+                  range.selectNodeContents(middleParagraph);
+                  range.collapse(false);
+                  selection.addRange(range);
+                  element.focus();
+                } catch (fallbackError) {
+                  console.error("[LoadFast] Fallback failed:", fallbackError);
+                }
+              }
+
+              // Dispatch multiple events to ensure cursor visibility
+              element.dispatchEvent(new Event("focus", { bubbles: true }));
+              document.dispatchEvent(
+                new MouseEvent("mouseup", { bubbles: true })
+              );
+              element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+              // Wait a bit and apply more events to ensure cursor is visible
+              setTimeout(() => {
+                element.dispatchEvent(
+                  new KeyboardEvent("keydown", {
+                    bubbles: true,
+                    cancelable: true,
+                    key: "ArrowRight",
+                    keyCode: 39,
+                    which: 39,
+                  })
+                );
+                element.dispatchEvent(
+                  new KeyboardEvent("keyup", {
+                    bubbles: true,
+                    cancelable: true,
+                    key: "ArrowRight",
+                    keyCode: 39,
+                    which: 39,
+                  })
+                );
+              }, 10);
+
+              return;
+            }
+          }
+        } catch (proseMirrorError) {
+          console.error(
+            "[LoadFast] ProseMirror cursor positioning error:",
+            proseMirrorError
+          );
+          // Fall back to standard method
+        }
+      }
+
+      // Standard method for non-ProseMirror editors or as fallback
+      try {
+        // Get all text nodes in the element to find the right position
+        const textNodes: Node[] = [];
+        let textLength = 0;
+        let targetNode: Node | null = null;
+        let targetOffset = 0;
+
+        // Walk through text nodes to find the right position
+        const walker = document.createTreeWalker(
+          element,
+          NodeFilter.SHOW_TEXT,
+          null
+        );
+
+        let node: Node | null;
+        while ((node = walker.nextNode())) {
+          textNodes.push(node);
+          const nodeLength = node.textContent?.length || 0;
+
+          // If this node contains our target position
+          if (
+            textLength <= markerPosition &&
+            markerPosition < textLength + nodeLength
+          ) {
+            targetNode = node;
+            targetOffset = markerPosition - textLength;
+            break;
+          }
+
+          textLength += nodeLength;
         }
 
-        textLength += nodeLength;
-      }
+        // If we found a valid position, set the cursor there
+        if (targetNode) {
+          const range = document.createRange();
+          range.setStart(targetNode, targetOffset);
+          range.setEnd(targetNode, targetOffset);
+          selection.addRange(range);
+          element.focus();
+        } else {
+          // Fallback: position at end
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          range.collapse(false);
+          selection.addRange(range);
+          element.focus();
+        }
+      } catch (standardError) {
+        console.error(
+          "[LoadFast] Standard cursor positioning failed:",
+          standardError
+        );
 
-      // If we found a valid position, set the cursor there
-      if (targetNode) {
-        const range = document.createRange();
-        range.setStart(targetNode, targetOffset);
-        range.setEnd(targetNode, targetOffset);
-        selection.addRange(range);
-        element.focus();
-      } else {
-        // Fallback: position at end
-        const range = document.createRange();
-        range.selectNodeContents(element);
-        range.collapse(false);
-        selection.addRange(range);
+        // Ultimate fallback - just focus the element
         element.focus();
       }
-    }, 10);
+    }, 30); // Increased delay for better reliability
   } catch (error) {
     console.error("[LoadFast] Error positioning cursor:", error);
   }

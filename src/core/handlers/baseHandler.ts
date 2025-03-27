@@ -62,8 +62,18 @@ export abstract class BaseHandler {
     hasCursorMarker: boolean;
     cursorPosition: number;
     originalContent?: string;
+    paragraphWithCursor?: number;
   } {
     const isHtml = options?.format === "html" || /<[a-z][\s\S]*>/i.test(text);
+
+    // Check if the original HTML had a cursor marker
+    const originalHasCursorMarker = text.includes(CURSOR_MARKER);
+
+    // Try to find which paragraph contains the cursor (for HTML content)
+    const paragraphWithCursor =
+      originalHasCursorMarker && isHtml && text.includes("<p")
+        ? text.split(/<\/p>/).findIndex((p) => p.includes(CURSOR_MARKER))
+        : -1;
 
     // Check if the cursor marker needs to preserve surrounding space
     const markerIndex = text.indexOf(CURSOR_MARKER);
@@ -142,6 +152,7 @@ export abstract class BaseHandler {
       isHtml,
       hasSpaceBefore,
       hasSpaceAfter,
+      paragraphWithCursor,
     });
 
     return {
@@ -149,6 +160,7 @@ export abstract class BaseHandler {
       hasCursorMarker,
       cursorPosition: adjustedCursorPosition,
       originalContent,
+      paragraphWithCursor,
     };
   }
 
@@ -168,6 +180,9 @@ export abstract class BaseHandler {
     if (cursorPosition < 0) return;
 
     try {
+      // Make sure element is focused first
+      element.focus();
+
       // Handle different element types
       if (
         element instanceof HTMLInputElement ||
@@ -180,12 +195,48 @@ export abstract class BaseHandler {
 
         // Dispatch input event to notify of cursor change
         element.dispatchEvent(new Event("input", { bubbles: true }));
+
+        // Additional focus attempt to ensure cursor visibility
+        setTimeout(() => {
+          element.focus();
+        }, 10);
       } else if (isContentEditable || element.isContentEditable) {
         // For contenteditable elements, we need more complex cursor positioning
         positionCursorInElement(element, cursorPosition);
+
+        // Focus the element again after a small delay to ensure cursor is visible
+        setTimeout(() => {
+          element.focus();
+
+          // Dispatch additional events to help maintain focus
+          element.dispatchEvent(new Event("focus", { bubbles: true }));
+
+          // A simulated key event can help ensure cursor visibility
+          element.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              bubbles: true,
+              cancelable: true,
+              key: "ArrowRight",
+              keyCode: 39,
+            })
+          );
+
+          // For rich text editors, a click and mouseup can help ensure the cursor is recognized
+          element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+          element.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+        }, 50);
       }
     } catch (error) {
       console.error("[LoadFast] Error positioning cursor:", error);
+
+      // Even if positioning fails, try to maintain focus
+      setTimeout(() => {
+        try {
+          element.focus();
+        } catch (e) {
+          console.error("[LoadFast] Focus recovery failed:", e);
+        }
+      }, 100);
     }
   }
 
