@@ -186,7 +186,7 @@ export class WhatsAppHandler extends BaseHandler {
           WhatsAppHandler.SELECTORS.PARAGRAPH.join(", ")
         );
         if (paragraphs.length > 0) {
-          for (const p of paragraphs) {
+          for (const p of Array.from(paragraphs)) {
             editorText += p.textContent || "";
           }
         } else {
@@ -368,13 +368,66 @@ export class WhatsAppHandler extends BaseHandler {
               contentToInsert.includes("\n");
             const hasHtmlTags = /<[a-z][\s\S]*>/i.test(contentToInsert);
 
+            // Check if content has a cursor marker
+            const hasCursorMarker = contentToInsert.includes("{cursor}");
+            let cursorPosition = -1;
+            let paragraphWithCursor = -1;
+            let positionInParagraph = -1;
+            let relativeCursorPosition = -1;
+            let originalLength = contentToInsert.length;
+
+            // Find which paragraph contains the cursor marker if HTML content
+            if (
+              hasCursorMarker &&
+              (hasHtmlTags || /<[a-z][\s\S]*>/i.test(contentToInsert))
+            ) {
+              paragraphWithCursor =
+                this.findParagraphWithCursor(contentToInsert);
+            }
+
+            // Process cursor marker to get position and remove marker
+            if (hasCursorMarker) {
+              console.log("[LoadFast] Found cursor marker in snippet content");
+
+              // Get the original content length before marker removal
+              originalLength = contentToInsert.length;
+
+              // Process cursor marker using BaseHandler's method
+              const { processedText, cursorPosition: markerPos } =
+                this.processCursorInContent(editableElement, contentToInsert, {
+                  format: hasHtmlTags ? "html" : "plainText",
+                });
+
+              contentToInsert = processedText;
+              cursorPosition = markerPos;
+
+              // Calculate relative cursor position (0-1 scale) for fallback positioning
+              relativeCursorPosition =
+                originalLength > 0 ? cursorPosition / originalLength : 0;
+
+              // Find position within the specific paragraph
+              if (paragraphWithCursor !== -1) {
+                positionInParagraph = this.findPositionInParagraph(
+                  contentToInsert,
+                  cursorPosition
+                );
+              }
+
+              console.log("[LoadFast] Processed cursor marker:", {
+                position: cursorPosition,
+                paragraphIndex: paragraphWithCursor,
+                positionInParagraph,
+                relativePosition: relativeCursorPosition,
+              });
+            }
+
             let isStructurallyMultiLine = false;
             if (hasHtmlTags) {
               // Check for structural indicators of multiple lines
               isStructurallyMultiLine =
-                /<p[^>]*>.*<\/p>.*<p[^>]*>/is.test(contentToInsert) ||
+                /<p[^>]*>.*<\/p>.*<p[^>]*>/i.test(contentToInsert) ||
                 /<br\s*\/?>/.test(contentToInsert) ||
-                /<div[^>]*>.*<\/div>.*<div[^>]*>/is.test(contentToInsert);
+                /<div[^>]*>.*<\/div>.*<div[^>]*>/i.test(contentToInsert);
 
               console.log(
                 "[LoadFast] HTML content is structurally multi-line:",
@@ -511,8 +564,100 @@ export class WhatsAppHandler extends BaseHandler {
               new InputEvent("input", { bubbles: true })
             );
 
-            // For multi-line content, we need special handling for cursor positioning
-            if (isMultiLine) {
+            // Position cursor at marker if found
+            if (hasCursorMarker && cursorPosition !== -1) {
+              // Wait for content to be fully processed
+              await new Promise((resolve) => setTimeout(resolve, 80));
+              console.log(
+                "[LoadFast] Positioning cursor at marker location:",
+                cursorPosition
+              );
+
+              // Get all paragraphs after insertion
+              const paragraphs = editableElement.querySelectorAll(
+                "p.selectable-text, p"
+              );
+              console.log(
+                "[LoadFast] Paragraphs after insertion:",
+                paragraphs.length
+              );
+
+              // If we know which paragraph should have the cursor
+              if (
+                paragraphWithCursor !== -1 &&
+                paragraphWithCursor < paragraphs.length
+              ) {
+                const targetParagraph = paragraphs[
+                  paragraphWithCursor
+                ] as HTMLElement;
+                console.log(
+                  "[LoadFast] Targeting specific paragraph for cursor:",
+                  paragraphWithCursor
+                );
+
+                // Position cursor in the specific paragraph
+                if (positionInParagraph !== -1) {
+                  // Try to position using specific paragraph and position
+                  this.positionCursorInParagraph(
+                    targetParagraph,
+                    positionInParagraph
+                  );
+
+                  // Store this paragraph for future operations
+                  this.lastActiveParagraph = targetParagraph;
+                } else {
+                  // Fallback to relative positioning
+                  this.positionCursorInParagraph(
+                    targetParagraph,
+                    relativeCursorPosition,
+                    true
+                  );
+                  this.lastActiveParagraph = targetParagraph;
+                }
+              }
+              // If we don't know the specific paragraph but have multiple paragraphs
+              else if (paragraphs.length > 0) {
+                // Try to estimate which paragraph should have the cursor
+                const estimatedIndex = Math.min(
+                  paragraphWithCursor,
+                  paragraphs.length - 1
+                );
+                const targetIndex = Math.max(0, estimatedIndex);
+                const targetParagraph = paragraphs[targetIndex] as HTMLElement;
+
+                console.log(
+                  "[LoadFast] Using estimated paragraph index:",
+                  targetIndex
+                );
+
+                // Position using relative positioning within the paragraph
+                this.positionCursorInParagraph(
+                  targetParagraph,
+                  relativeCursorPosition,
+                  true
+                );
+                this.lastActiveParagraph = targetParagraph;
+              }
+              // Fallback to standard positioning as a last resort
+              else {
+                this.positionCursorAfterInsertion(
+                  targetElement,
+                  cursorPosition,
+                  true
+                );
+
+                // Add extra confirmation for cursor positioning
+                setTimeout(() => {
+                  this.confirmCursorPosition(targetElement, cursorPosition);
+                }, 100);
+              }
+
+              console.log("[LoadFast] Cursor positioned at marker location");
+              return;
+            }
+            // Special handling for multi-line content
+            else if (isMultiLine) {
+              // For multi-line content, we need special handling for cursor positioning
               // Give WhatsApp time to update the DOM with the new paragraphs
               await new Promise((resolve) => setTimeout(resolve, 100));
 
@@ -552,6 +697,7 @@ export class WhatsAppHandler extends BaseHandler {
                     range.setStart(textNode, textNode.textContent?.length || 0);
                     range.setEnd(textNode, textNode.textContent?.length || 0);
                   } else {
+                    // Fallback - select the end of the paragraph
                     range.selectNodeContents(lastParagraph);
                     range.collapse(false);
                   }
@@ -994,10 +1140,60 @@ export class WhatsAppHandler extends BaseHandler {
       const originalHasMultipleLines =
         text.includes("\r\n") || text.includes("\n");
 
+      // Check if there's a cursor marker in the content
+      const hasCursorMarker = text.includes("{cursor}");
+      let paragraphWithCursor = -1;
+      let positionInParagraph = -1;
+      let relativeCursorPosition = -1;
+      const originalLength = text.length;
+
+      // Find which paragraph contains the cursor marker if HTML content
+      if (
+        hasCursorMarker &&
+        (options?.format === "html" || /<[a-z][\s\S]*>/i.test(text))
+      ) {
+        paragraphWithCursor = this.findParagraphWithCursor(text);
+      }
+
+      // Process cursor marker to get position and clean content
+      const { processedText, cursorPosition } = this.processCursorInContent(
+        editableElement,
+        text,
+        { format: options?.format === "html" ? "html" : "plainText" }
+      );
+
+      // Store processed text for insertion
+      let contentToInsert = processedText;
+
+      // Calculate relative cursor position and position within paragraph
+      if (hasCursorMarker) {
+        relativeCursorPosition =
+          originalLength > 0 ? cursorPosition / originalLength : 0;
+
+        if (paragraphWithCursor !== -1) {
+          positionInParagraph = this.findPositionInParagraph(
+            text,
+            cursorPosition
+          );
+        }
+      }
+
+      // Use the cursor position for later positioning
+      let cursorPosInFinalText = cursorPosition;
+
+      console.log("[LoadFast] Processed text for cursor marker:", {
+        hasCursorMarker,
+        cursorPosition,
+        paragraphWithCursor,
+        positionInParagraph,
+        relativePosition: relativeCursorPosition,
+        original: text.length,
+        processed: contentToInsert.length,
+      });
+
       // Handle HTML content if needed
-      let contentToInsert = text;
       if (options?.format === "html" || /<[a-z][\s\S]*>/i.test(text)) {
-        contentToInsert = this.convertHtmlToPlainText(text);
+        contentToInsert = this.convertHtmlToPlainText(contentToInsert);
         console.log("[LoadFast] Converted HTML content:", contentToInsert);
       }
 
@@ -1123,8 +1319,98 @@ export class WhatsAppHandler extends BaseHandler {
       // Dispatch events to sync WhatsApp's state
       editableElement.dispatchEvent(new InputEvent("input", { bubbles: true }));
 
+      // Position cursor at marker if needed
+      if (hasCursorMarker && cursorPosInFinalText !== -1) {
+        // Wait for content to be fully processed
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        console.log(
+          "[LoadFast] Positioning cursor at marker location:",
+          cursorPosInFinalText
+        );
+
+        // Get all paragraphs after insertion
+        const paragraphs = editableElement.querySelectorAll(
+          "p.selectable-text, p"
+        );
+        console.log(
+          "[LoadFast] Paragraphs after insertion:",
+          paragraphs.length
+        );
+
+        // If we know which paragraph should have the cursor
+        if (
+          paragraphWithCursor !== -1 &&
+          paragraphWithCursor < paragraphs.length
+        ) {
+          const targetParagraph = paragraphs[
+            paragraphWithCursor
+          ] as HTMLElement;
+          console.log(
+            "[LoadFast] Targeting specific paragraph for cursor:",
+            paragraphWithCursor
+          );
+
+          // Position cursor in the specific paragraph
+          if (positionInParagraph !== -1) {
+            // Try to position using specific paragraph and position
+            this.positionCursorInParagraph(
+              targetParagraph,
+              positionInParagraph
+            );
+
+            // Store this paragraph for future operations
+            this.lastActiveParagraph = targetParagraph;
+          } else {
+            // Fallback to relative positioning
+            this.positionCursorInParagraph(
+              targetParagraph,
+              relativeCursorPosition,
+              true
+            );
+            this.lastActiveParagraph = targetParagraph;
+          }
+        }
+        // If we don't know the specific paragraph but have multiple paragraphs
+        else if (paragraphs.length > 0) {
+          // Try to estimate which paragraph should have the cursor
+          const estimatedIndex = Math.min(
+            paragraphWithCursor,
+            paragraphs.length - 1
+          );
+          const targetIndex = Math.max(0, estimatedIndex);
+          const targetParagraph = paragraphs[targetIndex] as HTMLElement;
+
+          console.log(
+            "[LoadFast] Using estimated paragraph index:",
+            targetIndex
+          );
+
+          // Position using relative positioning within the paragraph
+          this.positionCursorInParagraph(
+            targetParagraph,
+            relativeCursorPosition,
+            true
+          );
+          this.lastActiveParagraph = targetParagraph;
+        }
+        // Fallback to standard positioning as a last resort
+        else {
+          this.positionCursorAfterInsertion(
+            editableElement,
+            cursorPosInFinalText,
+            true
+          );
+
+          // Add extra confirmation for cursor positioning
+          setTimeout(() => {
+            this.confirmCursorPosition(editableElement, cursorPosInFinalText);
+          }, 100);
+        }
+
+        console.log("[LoadFast] Cursor positioned at marker location");
+      }
       // If this was multi-line content, update paragraph tracking
-      if (isMultiLine) {
+      else if (isMultiLine) {
         // Give WhatsApp time to update the DOM with the new paragraphs
         await new Promise((resolve) => setTimeout(resolve, 100));
 
@@ -1167,6 +1453,401 @@ export class WhatsAppHandler extends BaseHandler {
         method: "contenteditable",
         error: error instanceof Error ? error : new Error("Unknown error"),
       };
+    }
+  }
+
+  /**
+   * Confirm cursor position with additional checks and adjustments
+   * This helps ensure the cursor is actually visible after positioning
+   */
+  private confirmCursorPosition(element: HTMLElement, targetPos: number): void {
+    try {
+      const selection = window.getSelection();
+      if (!selection || selection.rangeCount === 0) return;
+
+      // Get current position
+      const range = selection.getRangeAt(0);
+      const currentContent = element.textContent || "";
+
+      console.log("[LoadFast] Confirming cursor position:", {
+        targetPos,
+        currentTextContent: currentContent,
+        contentLength: currentContent.length,
+      });
+
+      // If targetPos is out of bounds, clamp it to valid range
+      let adjustedTargetPos = targetPos;
+      if (adjustedTargetPos > currentContent.length) {
+        console.log(
+          "[LoadFast] Cursor position out of bounds, clamping to end"
+        );
+        adjustedTargetPos = currentContent.length;
+      }
+
+      // Try to collect text nodes and find absolute position
+      const textNodes: Node[] = [];
+
+      // Find all text nodes
+      const walker = document.createTreeWalker(
+        element,
+        NodeFilter.SHOW_TEXT,
+        null
+      );
+
+      let node: Node | null;
+      while ((node = walker.nextNode())) {
+        textNodes.push(node);
+      }
+
+      // If we have text nodes and a valid position
+      if (
+        textNodes.length > 0 &&
+        adjustedTargetPos >= 0 &&
+        adjustedTargetPos <= currentContent.length
+      ) {
+        // Find the specific text node containing our position
+        let currentLength = 0;
+        let targetNode: Node | null = null;
+        let targetOffset = 0;
+
+        for (const textNode of textNodes) {
+          const nodeLength = textNode.textContent?.length || 0;
+
+          if (
+            currentLength <= adjustedTargetPos &&
+            adjustedTargetPos <= currentLength + nodeLength
+          ) {
+            targetNode = textNode;
+            targetOffset = adjustedTargetPos - currentLength;
+            break;
+          }
+
+          currentLength += nodeLength;
+        }
+
+        // If we found the proper node, set selection there
+        if (targetNode) {
+          const newRange = document.createRange();
+          newRange.setStart(targetNode, targetOffset);
+          newRange.setEnd(targetNode, targetOffset);
+
+          selection.removeAllRanges();
+          selection.addRange(newRange);
+          element.focus();
+
+          // Force update of visible position with more aggressive keyboard events
+          setTimeout(() => {
+            try {
+              // Click at cursor position to ensure it's activated
+              element.dispatchEvent(
+                new MouseEvent("mouseup", { bubbles: true })
+              );
+
+              // Touch the selection to ensure visibility
+              element.dispatchEvent(
+                new KeyboardEvent("keydown", {
+                  bubbles: true,
+                  cancelable: true,
+                  key: "ArrowRight",
+                  keyCode: 39,
+                  which: 39,
+                })
+              );
+
+              setTimeout(() => {
+                element.dispatchEvent(
+                  new KeyboardEvent("keydown", {
+                    bubbles: true,
+                    cancelable: true,
+                    key: "ArrowLeft",
+                    keyCode: 37,
+                    which: 37,
+                  })
+                );
+              }, 5);
+            } catch (err) {
+              console.error(
+                "[LoadFast] Error during cursor visibility adjustment:",
+                err
+              );
+            }
+          }, 5);
+
+          console.log(
+            "[LoadFast] Cursor position confirmed and adjusted to",
+            targetOffset,
+            "in node",
+            targetNode.textContent
+          );
+        }
+      }
+    } catch (error) {
+      console.error("[LoadFast] Error confirming cursor position:", error);
+    }
+  }
+
+  /**
+   * Find which paragraph in the HTML content contains the cursor marker
+   * This helps position the cursor in the correct paragraph after insertion
+   */
+  private findParagraphWithCursor(htmlContent: string): number {
+    // Split HTML by paragraphs to find which one contains the cursor
+    const paragraphRegex = /<p[^>]*>(.*?)<\/p>/gi;
+    let paragraphMatches = [];
+    let match;
+
+    // Find all paragraph matches
+    while ((match = paragraphRegex.exec(htmlContent)) !== null) {
+      paragraphMatches.push(match);
+    }
+
+    // If no explicit paragraphs found, check other tag structures
+    if (paragraphMatches.length === 0) {
+      // Try div-based paragraphs
+      const divRegex = /<div[^>]*>(.*?)<\/div>/gi;
+      while ((match = divRegex.exec(htmlContent)) !== null) {
+        paragraphMatches.push(match);
+      }
+
+      // If still no matches, look for br tags
+      if (paragraphMatches.length === 0) {
+        const parts = htmlContent.split(/<br\s*\/?>/gi);
+        if (parts.length > 1) {
+          paragraphMatches = parts.map((part) => [part]);
+        }
+      }
+    }
+
+    // Find which paragraph contains the cursor marker
+    for (let i = 0; i < paragraphMatches.length; i++) {
+      if (paragraphMatches[i][0].includes("{cursor}")) {
+        console.log("[LoadFast] Found cursor marker in paragraph", i);
+        return i;
+      }
+    }
+
+    // If no paragraph contains the cursor, look for simple line breaks
+    const lines = htmlContent.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].includes("{cursor}")) {
+        console.log("[LoadFast] Found cursor marker in line", i);
+        return i;
+      }
+    }
+
+    // Fallback: try to find position by percentage
+    const cursorIndex = htmlContent.indexOf("{cursor}");
+    if (cursorIndex !== -1) {
+      // Calculate relative position to estimate paragraph
+      const relativePosition = cursorIndex / htmlContent.length;
+      const estimatedParagraph = Math.floor(
+        relativePosition * paragraphMatches.length
+      );
+      const clampedEstimate = Math.min(
+        Math.max(0, estimatedParagraph),
+        paragraphMatches.length - 1
+      );
+
+      console.log(
+        "[LoadFast] Estimated cursor paragraph by position:",
+        clampedEstimate
+      );
+      return clampedEstimate;
+    }
+
+    return 0; // Default to first paragraph if all else fails
+  }
+
+  /**
+   * Find the position of the cursor marker within its containing paragraph
+   * Used for positioning the cursor correctly within a specific paragraph
+   */
+  private findPositionInParagraph(
+    htmlContent: string,
+    absolutePosition: number
+  ): number {
+    if (absolutePosition === -1) return 0;
+
+    // Find the paragraph that contains the position
+    const paragraphRegex = /<p[^>]*>(.*?)<\/p>/gi;
+    let currentPos = 0;
+    let match;
+
+    // Look through paragraphs
+    while ((match = paragraphRegex.exec(htmlContent)) !== null) {
+      const paragraphLength = match[0].length;
+
+      // If this paragraph contains the absolute position
+      if (
+        currentPos <= absolutePosition &&
+        absolutePosition < currentPos + paragraphLength
+      ) {
+        // Calculate relative position within the paragraph
+        const paragraphText = match[1].replace(/<[^>]*>/g, "");
+        const relativePos = absolutePosition - currentPos;
+
+        // Adjust for HTML tags
+        const textBeforeCursor = match[0].substring(0, relativePos);
+        const plainTextBeforeCursor = textBeforeCursor.replace(/<[^>]*>/g, "");
+
+        console.log(
+          "[LoadFast] Found cursor position in paragraph text:",
+          plainTextBeforeCursor.length
+        );
+        return plainTextBeforeCursor.length;
+      }
+
+      currentPos += paragraphLength;
+    }
+
+    // If we can't find it by paragraphs, try using relative positioning
+    const relativePosition = absolutePosition / htmlContent.length;
+    console.log(
+      "[LoadFast] Using relative positioning for cursor:",
+      relativePosition
+    );
+
+    // We'll use this relative position when applying to the actual text
+    return relativePosition;
+  }
+
+  /**
+   * Position cursor in a specific paragraph at the specified position
+   * This is more precise than trying to position in the entire editor
+   */
+  private positionCursorInParagraph(
+    paragraph: HTMLElement,
+    position: number | number[],
+    isRelative: boolean = false
+  ): void {
+    try {
+      const selection = window.getSelection();
+      if (!selection) return;
+
+      // Clear any existing selection
+      selection.removeAllRanges();
+
+      // Get the text content of this paragraph
+      const textContent = paragraph.textContent || "";
+      console.log("[LoadFast] Positioning in paragraph:", {
+        text: textContent,
+        position: position,
+        isRelative,
+      });
+
+      // If we have a relative position (0-1), convert to absolute
+      let targetPosition = isRelative
+        ? Math.floor((position as number) * textContent.length)
+        : (position as number);
+
+      // Ensure position is within bounds
+      targetPosition = Math.min(
+        Math.max(0, targetPosition),
+        textContent.length
+      );
+
+      // Find all text nodes in this paragraph
+      const textNodes: Node[] = [];
+      const walker = document.createTreeWalker(
+        paragraph,
+        NodeFilter.SHOW_TEXT,
+        null
+      );
+
+      let node: Node | null;
+      while ((node = walker.nextNode())) {
+        textNodes.push(node);
+      }
+
+      // Find the specific text node and offset for this position
+      if (textNodes.length > 0) {
+        let currentPos = 0;
+        let targetNode: Node | null = null;
+        let targetOffset = 0;
+
+        for (const textNode of textNodes) {
+          const nodeLength = textNode.textContent?.length || 0;
+
+          if (
+            currentPos <= targetPosition &&
+            targetPosition <= currentPos + nodeLength
+          ) {
+            targetNode = textNode;
+            targetOffset = targetPosition - currentPos;
+            break;
+          }
+
+          currentPos += nodeLength;
+        }
+
+        // If we found a target node, set the selection there
+        if (targetNode) {
+          const range = document.createRange();
+          range.setStart(targetNode, targetOffset);
+          range.setEnd(targetNode, targetOffset);
+
+          selection.addRange(range);
+          paragraph.focus();
+
+          console.log("[LoadFast] Set cursor in paragraph at position:", {
+            node: targetNode.textContent,
+            offset: targetOffset,
+          });
+
+          // Dispatch additional events to ensure cursor visibility
+          setTimeout(() => {
+            try {
+              paragraph.dispatchEvent(
+                new MouseEvent("mouseup", { bubbles: true })
+              );
+              paragraph.dispatchEvent(
+                new KeyboardEvent("keydown", {
+                  bubbles: true,
+                  cancelable: true,
+                  key: "ArrowRight",
+                  keyCode: 39,
+                  which: 39,
+                })
+              );
+              setTimeout(() => {
+                paragraph.dispatchEvent(
+                  new KeyboardEvent("keydown", {
+                    bubbles: true,
+                    cancelable: true,
+                    key: "ArrowLeft",
+                    keyCode: 37,
+                    which: 37,
+                  })
+                );
+              }, 5);
+            } catch (err) {
+              console.error(
+                "[LoadFast] Error ensuring cursor visibility:",
+                err
+              );
+            }
+          }, 5);
+
+          return;
+        }
+      }
+
+      // Fallback: position at beginning or end based on target
+      const range = document.createRange();
+      if (targetPosition > textContent.length / 2) {
+        // Position at end
+        range.selectNodeContents(paragraph);
+        range.collapse(false);
+      } else {
+        // Position at beginning
+        range.selectNodeContents(paragraph);
+        range.collapse(true);
+      }
+
+      selection.addRange(range);
+      paragraph.focus();
+    } catch (error) {
+      console.error("[LoadFast] Error positioning cursor in paragraph:", error);
     }
   }
 }
