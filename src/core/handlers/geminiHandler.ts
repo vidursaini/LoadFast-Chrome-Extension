@@ -27,14 +27,35 @@ export class GeminiHandler extends BaseHandler {
     };
     super(geminiCapabilities as EditorCapabilities);
 
-    // Set data-handler attribute if not already set
-    if (!document.documentElement.getAttribute("data-handler")) {
-      document.documentElement.setAttribute("data-handler", "gemini");
-      console.log("[LoadFast] Set handler to gemini");
-    }
+    // Set data-handler attribute more aggressively to ensure exclusivity
+    document.documentElement.setAttribute("data-handler", "gemini");
+    document.documentElement.setAttribute("data-exclusive-handler", "true");
+    console.log("[LoadFast] Set handler to gemini (exclusive mode)");
 
     this.boundHandleKeydown = this.handleKeyDown.bind(this);
     this.boundHandleInput = this.handleInput.bind(this);
+
+    // Add listener for the cleanup event to prevent other handlers from initializing
+    document.addEventListener(
+      "loadfast:cleanup-other-handlers",
+      (event: Event) => {
+        const customEvent = event as CustomEvent;
+        if (
+          customEvent.detail &&
+          customEvent.detail.exclusiveHandler !== "gemini"
+        ) {
+          console.log(
+            "[LoadFast] Another handler is trying to take over, but Gemini handler is exclusive"
+          );
+          // Re-establish our ownership
+          document.documentElement.setAttribute("data-handler", "gemini");
+          document.documentElement.setAttribute(
+            "data-exclusive-handler",
+            "true"
+          );
+        }
+      }
+    );
   }
 
   public static getInstance(): GeminiHandler {
@@ -45,13 +66,35 @@ export class GeminiHandler extends BaseHandler {
   }
 
   public initialize(): boolean {
+    // If already initialized, just return true immediately
     if (this._isInitialized) {
       console.log("[LoadFast] GeminiHandler already initialized");
+
+      // Re-establish ownership to ensure we remain the active handler
+      document.documentElement.setAttribute("data-handler", "gemini");
+      document.documentElement.setAttribute("data-exclusive-handler", "true");
+
       return true;
     }
 
+    // Prevent multiple initializations
+    const alreadyInitializing = document.documentElement.hasAttribute(
+      "data-gemini-initializing"
+    );
+    if (alreadyInitializing) {
+      console.log(
+        "[LoadFast] GeminiHandler is already in the process of initializing"
+      );
+      return true;
+    }
+
+    document.documentElement.setAttribute("data-gemini-initializing", "true");
+
     try {
       console.log("[LoadFast] Initializing GeminiHandler...");
+
+      // Disable any other handlers that might be active
+      this.disableOtherHandlers();
 
       // Add global event listeners with capture
       document.addEventListener("keydown", this.boundHandleKeydown, {
@@ -72,6 +115,12 @@ export class GeminiHandler extends BaseHandler {
             this.isValidEditor(event.target)
           ) {
             console.log("[LoadFast] Detected focus on Gemini editor element");
+            // Re-establish ownership when the editor gains focus
+            document.documentElement.setAttribute("data-handler", "gemini");
+            document.documentElement.setAttribute(
+              "data-exclusive-handler",
+              "true"
+            );
           }
         },
         true
@@ -86,6 +135,15 @@ export class GeminiHandler extends BaseHandler {
                 // Check the element itself
                 if (this.isValidEditor(node)) {
                   console.log("[LoadFast] Found editor in mutation:", node);
+                  // Re-establish ownership when new editors are detected
+                  document.documentElement.setAttribute(
+                    "data-handler",
+                    "gemini"
+                  );
+                  document.documentElement.setAttribute(
+                    "data-exclusive-handler",
+                    "true"
+                  );
                 }
 
                 // Also check for contenteditable elements inside shadow roots
@@ -102,6 +160,15 @@ export class GeminiHandler extends BaseHandler {
                         "[LoadFast] Found editor in shadow DOM:",
                         shadowEl
                       );
+                      // Re-establish ownership for shadow DOM editors
+                      document.documentElement.setAttribute(
+                        "data-handler",
+                        "gemini"
+                      );
+                      document.documentElement.setAttribute(
+                        "data-exclusive-handler",
+                        "true"
+                      );
                     }
                   });
                 }
@@ -116,6 +183,15 @@ export class GeminiHandler extends BaseHandler {
                     this.isValidEditor(editor)
                   ) {
                     console.log("[LoadFast] Found nested editor:", editor);
+                    // Re-establish ownership for nested editors
+                    document.documentElement.setAttribute(
+                      "data-handler",
+                      "gemini"
+                    );
+                    document.documentElement.setAttribute(
+                      "data-exclusive-handler",
+                      "true"
+                    );
                   }
                 });
               }
@@ -123,6 +199,26 @@ export class GeminiHandler extends BaseHandler {
           }
         });
       });
+
+      // Set up persistent watcher for ownership - GeminiHandler should always own the page
+      const intervalId = setInterval(() => {
+        const currentHandler =
+          document.documentElement.getAttribute("data-handler");
+        if (
+          currentHandler !== "gemini" ||
+          !document.documentElement.hasAttribute("data-exclusive-handler")
+        ) {
+          console.log("[LoadFast] Gemini handler lost ownership, reclaiming");
+          document.documentElement.setAttribute("data-handler", "gemini");
+          document.documentElement.setAttribute(
+            "data-exclusive-handler",
+            "true"
+          );
+        }
+      }, 1000);
+
+      // Store interval ID for cleanup
+      (this as any).ownershipInterval = intervalId;
 
       // Observe body for editor elements with deeper monitoring
       this.observer.observe(document.body, {
@@ -139,11 +235,15 @@ export class GeminiHandler extends BaseHandler {
       });
 
       this._isInitialized = true;
+      this.isInitialized = true; // Also set the base class property
       console.log("[LoadFast] GeminiHandler initialized successfully");
+      document.documentElement.removeAttribute("data-gemini-initializing");
       return true;
     } catch (error) {
       console.error("[LoadFast] Error initializing GeminiHandler:", error);
       this._isInitialized = false;
+      this.isInitialized = false;
+      document.documentElement.removeAttribute("data-gemini-initializing");
       return false;
     }
   }
@@ -442,31 +542,104 @@ export class GeminiHandler extends BaseHandler {
     }
   }
 
+  /**
+   * Process cursor markers in content before insertion
+   * Override from BaseHandler to provide Gemini-specific cursor handling
+   */
+  protected processCursorInContent(
+    element: HTMLElement,
+    content: string,
+    options?: InsertOptions
+  ): {
+    processedText: string;
+    hasCursorMarker: boolean;
+    cursorPosition: number;
+    originalContent?: string;
+    paragraphWithCursor?: number;
+  } {
+    // Check if we have a cursor marker in the content
+    const cursorMarker = "{cursor}";
+    const hasCursorMarker = content.includes(cursorMarker);
+
+    if (!hasCursorMarker) {
+      return {
+        processedText: content,
+        hasCursorMarker: false,
+        cursorPosition: -1,
+      };
+    }
+
+    console.log("[LoadFast] Gemini: Found cursor marker in content");
+
+    // Process cursor marker based on content format
+    let processedText = content;
+    let cursorPosition = -1;
+
+    // For HTML content, we need to calculate the cursor position differently
+    if (options?.format === "html") {
+      // For HTML, we need to account for tags when calculating cursor position
+      // Create a temporary element to parse the HTML
+      const tempDiv = document.createElement("div");
+      tempDiv.innerHTML = content;
+
+      // Get text content to find the cursor position in plaintext
+      const textContent = tempDiv.textContent || "";
+      cursorPosition = textContent.indexOf(cursorMarker);
+
+      // Remove the cursor marker from the HTML
+      processedText = content.replace(cursorMarker, "");
+    } else {
+      // For plaintext, just calculate the cursor position directly
+      cursorPosition = content.indexOf(cursorMarker);
+      processedText = content.replace(cursorMarker, "");
+    }
+
+    console.log(
+      "[LoadFast] Gemini: Cursor position calculated at:",
+      cursorPosition
+    );
+
+    // Keep original content for reference
+    const originalContent = content;
+
+    return {
+      processedText,
+      hasCursorMarker: true,
+      cursorPosition,
+      originalContent,
+    };
+  }
+
   public async insertText(
     element: HTMLElement,
     text: string,
     options?: { format?: string }
   ): Promise<InsertionResult> {
     try {
+      // Re-establish ownership before insertion
+      document.documentElement.setAttribute("data-handler", "gemini");
+      document.documentElement.setAttribute("data-exclusive-handler", "true");
+
       // Process cursor markers before inserting text
-      const { processedText, hasCursorMarker, cursorPosition } =
-        this.processCursorInContent(
-          element,
-          text,
-          options
-            ? {
-                ...options,
-                format: options.format as
-                  | "html"
-                  | "plainText"
-                  | "lexical"
-                  | "markdown",
-              }
-            : undefined
-        );
+      const cursorInfo = this.processCursorInContent(
+        element,
+        text,
+        options
+          ? {
+              ...options,
+              format: options.format as
+                | "html"
+                | "plainText"
+                | "lexical"
+                | "markdown",
+            }
+          : undefined
+      );
 
       // Use the processed text (with cursor marker removed) for insertion
-      const contentToInsert = processedText;
+      const contentToInsert = cursorInfo.processedText;
+      const hasCursorMarker = cursorInfo.hasCursorMarker;
+      const cursorPosition = cursorInfo.cursorPosition;
 
       // Force focus on the element
       element.focus();
@@ -488,18 +661,24 @@ export class GeminiHandler extends BaseHandler {
 
       // Extract text content from HTML if needed
       const hasHTMLTags = /<[a-z][\s\S]*>/i.test(contentToInsert);
+
+      // Process HTML paragraphs into separate lines with proper breaks
+      let formattedContent = contentToInsert;
       let plainTextContent = contentToInsert;
 
       if (hasHTMLTags) {
-        // Extract text from HTML
-        const paragraphs = contentToInsert
-          .split(/<\/p>\s*<p[^>]*>/)
-          .map((p) => p.replace(/<p[^>]*>|<\/p>/g, ""))
-          .map((p) => p.replace(/<[^>]*>/g, ""))
-          .filter((p) => p.trim());
+        // Extract paragraphs from HTML
+        const paragraphs = this.extractParagraphsFromHtml(contentToInsert);
+        console.log("[LoadFast] Extracted paragraphs:", paragraphs);
 
-        // Join paragraphs with single newlines instead of double
-        plainTextContent = paragraphs.join("\n");
+        // For execCommand style insertion, wrap each paragraph in <p> tags
+        formattedContent = paragraphs.map((p) => `<p>${p}</p>`).join("");
+
+        // For plain text insertion, join with double newlines
+        plainTextContent = paragraphs.join("\n\n");
+      } else {
+        // For plain text, preserve line breaks
+        plainTextContent = contentToInsert.replace(/\n/g, "\n\n");
       }
 
       if (isQuillEditor) {
@@ -515,11 +694,8 @@ export class GeminiHandler extends BaseHandler {
 
             if (hasHTMLTags) {
               // Extract text from HTML
-              const paragraphs = contentToInsert
-                .split(/<\/p>\s*<p[^>]*>/)
-                .map((p) => p.replace(/<p[^>]*>|<\/p>/g, ""))
-                .map((p) => p.replace(/<[^>]*>/g, ""))
-                .filter((p) => p.trim());
+              const paragraphs =
+                this.extractParagraphsFromHtml(contentToInsert);
 
               console.log(
                 "[LoadFast] Processing paragraphs for Quill editor:",
@@ -532,9 +708,9 @@ export class GeminiHandler extends BaseHandler {
                   // Insert text at current position
                   quill.insertText(quill.getLength(), paragraph);
 
-                  // Add single line break between paragraphs
+                  // Add double line break between paragraphs
                   if (index < paragraphs.length - 1) {
-                    quill.insertText(quill.getLength(), "\n");
+                    quill.insertText(quill.getLength(), "\n\n");
                   }
                 }
               });
@@ -547,9 +723,9 @@ export class GeminiHandler extends BaseHandler {
                 if (line.trim()) {
                   quill.insertText(quill.getLength(), line);
 
-                  // Add single line breaks between lines
+                  // Add double line breaks between lines
                   if (index < lines.length - 1) {
-                    quill.insertText(quill.getLength(), "\n");
+                    quill.insertText(quill.getLength(), "\n\n");
                   }
                 }
               });
@@ -660,11 +836,19 @@ export class GeminiHandler extends BaseHandler {
 
           console.log("[LoadFast] Trying execCommand for insertion");
 
-          // Replace line breaks with HTML break tags
-          const formattedText = plainTextContent.replace(/\n/g, "<br>");
-
-          // Use deprecated but widely supported execCommand
-          document.execCommand("insertHTML", false, formattedText);
+          if (hasHTMLTags) {
+            // Use the HTML format with each paragraph wrapped in <p> tags
+            document.execCommand("insertHTML", false, formattedContent);
+          } else {
+            // For plain text, replace line breaks with paragraph tags
+            const formattedPlainText = plainTextContent
+              .split("\n")
+              .map((line: string) =>
+                line.trim() ? `<p>${line}</p>` : "<p><br></p>"
+              )
+              .join("");
+            document.execCommand("insertHTML", false, formattedPlainText);
+          }
 
           // Position cursor if marker was present
           if (hasCursorMarker && cursorPosition >= 0) {
@@ -852,14 +1036,11 @@ export class GeminiHandler extends BaseHandler {
     document.removeEventListener("keydown", this.boundHandleKeydown, true);
     document.removeEventListener("input", this.boundHandleInput, true);
 
-    // Remove focus listener - since we can't easily reference the anonymous function,
-    // we'll add a new listener with the exact same filter that does nothing
-    // This should nullify the effect of the previous listener
+    // Remove focus listener
     document.addEventListener(
       "focus",
       (event) => {
         // Do nothing, effectively neutralizing our previous listener
-        // This is a workaround since we can't easily remove anonymous listeners
       },
       true
     );
@@ -869,9 +1050,10 @@ export class GeminiHandler extends BaseHandler {
     this.isProcessing = false;
     this._isInitialized = false;
 
-    // Remove data-handler attribute if it's set to gemini
+    // Remove data-handler attributes if they're set to gemini
     if (document.documentElement.getAttribute("data-handler") === "gemini") {
       document.documentElement.removeAttribute("data-handler");
+      document.documentElement.removeAttribute("data-exclusive-handler");
     }
 
     super.cleanup();
@@ -1042,6 +1224,131 @@ export class GeminiHandler extends BaseHandler {
     } catch (error) {
       console.error("[LoadFast] Error in force insertion:", error);
       return false;
+    }
+  }
+
+  protected positionCursorAfterInsertion(
+    element: HTMLElement,
+    position: number,
+    isContentEditable: boolean
+  ): void {
+    try {
+      console.log(
+        "[LoadFast] Gemini: Positioning cursor at position",
+        position
+      );
+
+      // For Quill-based editors (like Gemini uses)
+      const quill = this.findQuillInstance(element);
+      if (quill) {
+        console.log("[LoadFast] Gemini: Using Quill API to position cursor");
+        quill.setSelection(position, 0);
+        return;
+      }
+
+      // Fallback for standard contenteditable
+      if (isContentEditable) {
+        const selection = window.getSelection();
+        if (!selection) return;
+
+        const textNodes = this.getAllTextNodes(element);
+        let currentPos = 0;
+
+        for (const node of textNodes) {
+          const nodeLength = node.textContent?.length || 0;
+
+          if (currentPos + nodeLength >= position) {
+            // The cursor position is within this text node
+            const range = document.createRange();
+            range.setStart(node, position - currentPos);
+            range.setEnd(node, position - currentPos);
+
+            selection.removeAllRanges();
+            selection.addRange(range);
+            break;
+          }
+
+          currentPos += nodeLength;
+        }
+      }
+    } catch (error) {
+      console.error("[LoadFast] Error positioning cursor:", error);
+    }
+  }
+
+  private getAllTextNodes(element: HTMLElement): Text[] {
+    const textNodes: Text[] = [];
+    const walker = document.createTreeWalker(
+      element,
+      NodeFilter.SHOW_TEXT,
+      null
+    );
+
+    let node: Node | null;
+    while ((node = walker.nextNode())) {
+      textNodes.push(node as Text);
+    }
+
+    return textNodes;
+  }
+
+  /**
+   * Disables any other handlers that might be active on the page
+   */
+  private disableOtherHandlers(): void {
+    console.log("[LoadFast] Disabling other handlers to ensure exclusivity");
+
+    // Clear any other data-handler attributes that might exist
+    const elementsWithHandlers = document.querySelectorAll(
+      "[data-handler]:not([data-handler='gemini'])"
+    );
+    elementsWithHandlers.forEach((element) => {
+      console.log(
+        `[LoadFast] Removing competing handler: ${element.getAttribute(
+          "data-handler"
+        )}`
+      );
+      element.removeAttribute("data-handler");
+    });
+
+    // Set our handler as exclusive
+    document.documentElement.setAttribute("data-handler", "gemini");
+    document.documentElement.setAttribute("data-exclusive-handler", "true");
+
+    // Attempt to clean up any handler observers through a custom event
+    const cleanupEvent = new CustomEvent("loadfast:cleanup-other-handlers", {
+      detail: { exclusiveHandler: "gemini" },
+      bubbles: true,
+      composed: true,
+    });
+    document.documentElement.dispatchEvent(cleanupEvent);
+  }
+
+  /**
+   * Helper method to extract paragraphs from HTML content
+   */
+  private extractParagraphsFromHtml(html: string): string[] {
+    // Create a temporary element to parse HTML
+    const temp = document.createElement("div");
+    temp.innerHTML = html;
+
+    // Get all paragraph elements
+    const paragraphElements = temp.querySelectorAll("p");
+
+    if (paragraphElements.length > 0) {
+      // If there are actual <p> tags, extract text from each
+      return Array.from(paragraphElements).map((p) => p.textContent || "");
+    } else {
+      // If no paragraph tags, split by <br> or handle as a single paragraph
+      const content = temp.textContent || "";
+      if (
+        html.includes("<br>") ||
+        html.includes("<br/>") ||
+        html.includes("<br />")
+      ) {
+        return content.split(/\r?\n/);
+      }
+      return [content];
     }
   }
 }

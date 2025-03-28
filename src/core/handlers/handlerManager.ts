@@ -96,10 +96,10 @@ export class HandlerManager {
         hostname.includes("gemini.google.com") ||
         hostname.includes("bard.google.com")
       ) {
-        console.log("[LoadFast] Initializing GoogleChatHandler for Gemini...");
-        const googleChatHandler = GoogleChatHandler.getInstance();
-        if (googleChatHandler) {
-          googleChatHandler.initialize();
+        console.log("[LoadFast] Initializing GeminiHandler for Gemini...");
+        const geminiHandler = GeminiHandler.getInstance();
+        if (geminiHandler) {
+          geminiHandler.initialize();
         }
       } else if (hostname.includes("claude.ai")) {
         console.log("[LoadFast] Initializing ClaudeHandler...");
@@ -230,7 +230,7 @@ export class HandlerManager {
       // Register Gemini handler for Google platforms
       this.registerHandler(
         "gemini.google.com",
-        GoogleChatHandler as unknown as {
+        GeminiHandler as unknown as {
           getInstance(): BaseHandler;
           name: string;
         },
@@ -240,7 +240,7 @@ export class HandlerManager {
 
       this.registerHandler(
         "bard.google.com",
-        GoogleChatHandler as unknown as {
+        GeminiHandler as unknown as {
           getInstance(): BaseHandler;
           name: string;
         },
@@ -436,6 +436,22 @@ export class HandlerManager {
 
     try {
       this.isInitializingHandler = true;
+
+      // Check if exclusive handler is already active
+      if (
+        document.documentElement.getAttribute("data-exclusive-handler") ===
+        "true"
+      ) {
+        const handlerName =
+          document.documentElement.getAttribute("data-handler");
+        if (handlerName && this.handlerInstances.has(handlerName)) {
+          console.log(
+            `[LoadFast] Exclusive handler '${handlerName}' already active, using it`
+          );
+          return this.handlerInstances.get(handlerName)!;
+        }
+      }
+
       const registration = this.findBestMatchingHandlerRegistration(url);
 
       if (!registration) {
@@ -455,7 +471,22 @@ export class HandlerManager {
       // Return existing instance if available
       const existingInstance = this.handlerInstances.get(handlerName);
       if (existingInstance) {
-        return existingInstance;
+        // Check if there's a way to determine if the handler is initialized
+        // Some handlers have a specific method for this
+        const isInitialized =
+          // First try the isHandlerInitialized method that might be implemented by some handlers
+          (typeof existingInstance.isHandlerInitialized === "function" &&
+            existingInstance.isHandlerInitialized()) ||
+          // Or check a protected property if it's exposed somehow (fallback)
+          (existingInstance as any)._isInitialized ||
+          false;
+
+        if (isInitialized) {
+          console.log(
+            `[LoadFast] Handler ${handlerName} already initialized, reusing`
+          );
+          return existingInstance;
+        }
       }
 
       // Clean up any existing handlers before initializing a new one
