@@ -262,13 +262,51 @@ export class LexicalHandler extends BaseHandler {
             // Check if content looks like HTML
             const hasHTMLTags = /<[a-z][\s\S]*>/i.test(snippet.content);
 
+            // First check if there's a cursor marker
+            const hasCursorMarker = snippet.content.includes("{cursor}");
+
+            // Process content for cursor marker without any HTML conversion yet
+            const { processedText, cursorPosition } =
+              this.processCursorInContent(element, snippet.content, {
+                format: hasHTMLTags ? "html" : "plainText",
+              });
+
             // For HTML content, convert to properly formatted plain text with \r\n line breaks
-            let contentToInsert = snippet.content;
+            let contentToInsert = processedText;
+            let cursorPosInFinalText = cursorPosition;
+
             if (hasHTMLTags) {
-              contentToInsert = this.convertHtmlToPlainText(snippet.content);
+              // If we have a cursor marker and HTML, we need special handling
+              if (hasCursorMarker) {
+                // Create a version with the cursor marker still in it for position tracking
+                const originalWithMarker = snippet.content;
+
+                // Use Lexical-specific conversion for marker position calculation
+                const lexicalTextWithMarker =
+                  this.convertHtmlToLexicalText(originalWithMarker);
+                const markerPosInLexical =
+                  lexicalTextWithMarker.indexOf("{cursor}");
+
+                // Now get the real content without marker for insertion (use standard conversion)
+                contentToInsert = this.convertHtmlToPlainText(processedText);
+
+                if (markerPosInLexical !== -1) {
+                  // We found the marker in the Lexical text - use this position
+                  cursorPosInFinalText = markerPosInLexical;
+                  console.log(
+                    "[LoadFast] Found cursor marker in Lexical-specific text at position:",
+                    markerPosInLexical
+                  );
+                }
+              } else {
+                contentToInsert = this.convertHtmlToPlainText(processedText);
+              }
+
               console.log(
                 "[LoadFast] Converted HTML to plain text:",
-                contentToInsert
+                contentToInsert,
+                "Cursor position:",
+                cursorPosInFinalText
               );
             }
 
@@ -337,8 +375,30 @@ export class LexicalHandler extends BaseHandler {
               }
             }
 
-            // For multi-line content, handle cursor positioning
-            if (isMultiLine) {
+            // Position cursor at marker if needed
+            if (hasCursorMarker) {
+              // Wait for the content to be fully processed
+              await new Promise((resolve) => setTimeout(resolve, 50));
+
+              // Use the calculated cursor position in the final inserted text
+              this.positionCursorAfterInsertion(
+                element,
+                cursorPosInFinalText,
+                true
+              );
+
+              // Add extra confirmation for cursor positioning with improved adaptive positioning
+              setTimeout(() => {
+                this.confirmCursorPosition(element, cursorPosInFinalText);
+              }, 100);
+
+              console.log(
+                "[LoadFast] Positioned cursor at marker location",
+                cursorPosInFinalText
+              );
+            }
+            // Otherwise handle standard cursor positioning for multi-line content
+            else if (isMultiLine) {
               // Give time for DOM to update with new paragraphs
               await new Promise((resolve) => setTimeout(resolve, 100));
 
@@ -765,17 +825,65 @@ export class LexicalHandler extends BaseHandler {
         options?.format
       );
 
+      // First check if there's a cursor marker
+      const hasCursorMarker = text.includes("{cursor}");
+
+      // Process content for cursor marker without any HTML conversion yet
+      const { processedText, cursorPosition } = this.processCursorInContent(
+        element,
+        text,
+        {
+          format:
+            options?.format === "html" || /<[a-z][\s\S]*>/i.test(text)
+              ? "html"
+              : "plainText",
+        }
+      );
+
+      const isHtmlContent =
+        options?.format === "html" || /<[a-z][\s\S]*>/i.test(processedText);
+      let cursorPosInFinalText = cursorPosition;
+
+      // Get the final text and adjust cursor position if needed
+      let finalTextContent = processedText;
+
+      if (isHtmlContent && hasCursorMarker) {
+        // Create a version with the cursor marker still in it for position tracking
+        const originalWithMarker = text;
+
+        // Use Lexical-specific conversion for cursor position calculation
+        const lexicalTextWithMarker =
+          this.convertHtmlToLexicalText(originalWithMarker);
+        const markerPosInLexical = lexicalTextWithMarker.indexOf("{cursor}");
+
+        // Convert our actual content without marker using standard conversion
+        const plainTextContent = this.convertHtmlToPlainText(processedText);
+        finalTextContent = plainTextContent;
+
+        if (markerPosInLexical !== -1) {
+          // We found the marker in the Lexical text - use this position
+          cursorPosInFinalText = markerPosInLexical;
+          console.log(
+            "[LoadFast] Found cursor marker in Lexical-specific text at position:",
+            markerPosInLexical,
+            "Original position:",
+            cursorPosition
+          );
+        }
+      }
+
       // Check if this is multi-line content
-      const isMultiLine = text.includes("\r\n") || text.includes("\n");
+      const isMultiLine =
+        finalTextContent.includes("\r\n") || finalTextContent.includes("\n");
       console.log("[LoadFast] Content has multiple lines:", isMultiLine);
 
       // Ensure cursor is at the correct position
       this.ensureCursorAtCurrentPosition(element);
 
-      if (options?.format === "html" || /<[a-z][\s\S]*>/i.test(text)) {
-        // Convert HTML to plain text with proper line breaks
-        const processedText = this.convertHtmlToPlainText(text);
-
+      if (
+        options?.format === "html" ||
+        /<[a-z][\s\S]*>/i.test(finalTextContent)
+      ) {
         // Try clipboard insertion first for better handling
         try {
           // Store original clipboard content
@@ -784,7 +892,7 @@ export class LexicalHandler extends BaseHandler {
             .catch(() => "");
 
           // Set clipboard to our processed text
-          await navigator.clipboard.writeText(processedText);
+          await navigator.clipboard.writeText(finalTextContent);
 
           // Ensure cursor position and focus
           element.focus();
@@ -807,7 +915,7 @@ export class LexicalHandler extends BaseHandler {
           );
 
           // Fallback to line-by-line insertion with proper line breaks
-          const lines = processedText.split(/\r?\n/);
+          const lines = finalTextContent.split(/\r?\n/);
           for (let i = 0; i < lines.length; i++) {
             document.execCommand("insertText", false, lines[i]);
             if (i < lines.length - 1) {
@@ -826,8 +934,30 @@ export class LexicalHandler extends BaseHandler {
           }
         }
 
-        // Handle cursor positioning after multi-line insertion
-        if (isMultiLine) {
+        // Position cursor at marker if needed
+        if (hasCursorMarker) {
+          // Wait for the content to be fully processed
+          await new Promise((resolve) => setTimeout(resolve, 50));
+
+          // Use the calculated cursor position in the final inserted text
+          this.positionCursorAfterInsertion(
+            element,
+            cursorPosInFinalText,
+            true
+          );
+
+          // Add extra confirmation for cursor positioning with improved adaptive positioning
+          setTimeout(() => {
+            this.confirmCursorPosition(element, cursorPosInFinalText);
+          }, 100);
+
+          console.log(
+            "[LoadFast] Positioned cursor at marker location",
+            cursorPosInFinalText
+          );
+        }
+        // Handle cursor positioning after multi-line insertion if no marker
+        else if (isMultiLine) {
           // Wait for DOM to update
           await new Promise((resolve) => setTimeout(resolve, 100));
 
@@ -838,7 +968,7 @@ export class LexicalHandler extends BaseHandler {
         // Plain text insertion
         if (isMultiLine) {
           // For multi-line plain text, split by line breaks
-          const lines = text.split(/\r?\n/);
+          const lines = finalTextContent.split(/\r?\n/);
           for (let i = 0; i < lines.length; i++) {
             document.execCommand("insertText", false, lines[i]);
             if (i < lines.length - 1) {
@@ -856,12 +986,38 @@ export class LexicalHandler extends BaseHandler {
             }
           }
 
-          // Set cursor to end after insertion
-          await new Promise((resolve) => setTimeout(resolve, 50));
-          this.setCursorToEnd(element);
+          // Position cursor at marker position if needed
+          if (hasCursorMarker) {
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            this.positionCursorAfterInsertion(
+              element,
+              cursorPosInFinalText,
+              true
+            );
+            console.log(
+              "[LoadFast] Positioned cursor at marker location after multi-line insertion"
+            );
+          } else {
+            // Set cursor to end after insertion
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            this.setCursorToEnd(element);
+          }
         } else {
           // Standard single-line insertion
-          document.execCommand("insertText", false, text);
+          document.execCommand("insertText", false, finalTextContent);
+
+          // Position cursor at marker position if needed
+          if (hasCursorMarker) {
+            await new Promise((resolve) => setTimeout(resolve, 30));
+            this.positionCursorAfterInsertion(
+              element,
+              cursorPosInFinalText,
+              true
+            );
+            console.log(
+              "[LoadFast] Positioned cursor at marker location after single-line insertion"
+            );
+          }
         }
       }
 
@@ -879,6 +1035,166 @@ export class LexicalHandler extends BaseHandler {
         method: "contenteditable",
         error: error instanceof Error ? error : new Error("Unknown error"),
       };
+    }
+  }
+
+  // Add this new method after convertHtmlToPlainText method
+  /**
+   * Converts HTML to plain text specifically matching how Lexical renders content.
+   * This is critical for accurate cursor positioning.
+   *
+   * @param html HTML content to convert
+   * @returns Plain text as it would appear in Lexical editor
+   */
+  private convertHtmlToLexicalText(html: string): string {
+    // Create a temporary div to parse the HTML
+    const tempDiv = document.createElement("div");
+    tempDiv.innerHTML = html;
+
+    // Get the text content while preserving spaces but removing newlines
+    let text = tempDiv.textContent || "";
+
+    // Replace all newlines with empty strings - Lexical removes them completely
+    text = text.replace(/\r?\n/g, "");
+
+    // Preserve spaces but ensure they match Lexical's rendering
+    // Look for patterns that might indicate paragraph boundaries and ensure proper spacing
+    text = text.replace(/\s{3,}/g, "  "); // Max two spaces for any sequence of multiple spaces
+
+    // Log the conversion for debugging
+    console.log("[LoadFast] Lexical text conversion:", {
+      original: html,
+      converted: text,
+      convertedLength: text.length,
+    });
+
+    return text;
+  }
+
+  // Update the confirmCursorPosition method with improved text node analysis
+  private confirmCursorPosition(element: HTMLElement, targetPos: number): void {
+    try {
+      const selection = window.getSelection();
+      if (!selection || selection.rangeCount === 0) return;
+
+      // Get current position
+      const range = selection.getRangeAt(0);
+      const currentContent = element.textContent || "";
+
+      console.log("[LoadFast] Confirming cursor position:", {
+        targetPos,
+        currentTextContent: currentContent,
+        contentLength: currentContent.length,
+      });
+
+      // If targetPos is out of bounds, clamp it to valid range
+      let adjustedTargetPos = targetPos;
+      if (adjustedTargetPos > currentContent.length) {
+        console.log(
+          "[LoadFast] Cursor position out of bounds, clamping to end"
+        );
+        adjustedTargetPos = currentContent.length;
+      }
+
+      // Try to collect text nodes and find absolute position
+      const textNodes: Node[] = [];
+
+      // Find all text nodes
+      const walker = document.createTreeWalker(
+        element,
+        NodeFilter.SHOW_TEXT,
+        null
+      );
+
+      let node: Node | null;
+      while ((node = walker.nextNode())) {
+        textNodes.push(node);
+      }
+
+      // If we have text nodes and a valid position
+      if (
+        textNodes.length > 0 &&
+        adjustedTargetPos >= 0 &&
+        adjustedTargetPos <= currentContent.length
+      ) {
+        // Find the specific text node containing our position
+        let currentLength = 0;
+        let targetNode: Node | null = null;
+        let targetOffset = 0;
+
+        for (const textNode of textNodes) {
+          const nodeLength = textNode.textContent?.length || 0;
+
+          if (
+            currentLength <= adjustedTargetPos &&
+            adjustedTargetPos <= currentLength + nodeLength
+          ) {
+            targetNode = textNode;
+            targetOffset = adjustedTargetPos - currentLength;
+            break;
+          }
+
+          currentLength += nodeLength;
+        }
+
+        // If we found the proper node, set selection there
+        if (targetNode) {
+          const newRange = document.createRange();
+          newRange.setStart(targetNode, targetOffset);
+          newRange.setEnd(targetNode, targetOffset);
+
+          selection.removeAllRanges();
+          selection.addRange(newRange);
+          element.focus();
+
+          // Force update of visible position with more aggressive keyboard events
+          setTimeout(() => {
+            try {
+              // Click at cursor position to ensure it's activated
+              element.dispatchEvent(
+                new MouseEvent("mouseup", { bubbles: true })
+              );
+
+              // Touch the selection to ensure visibility
+              element.dispatchEvent(
+                new KeyboardEvent("keydown", {
+                  bubbles: true,
+                  cancelable: true,
+                  key: "ArrowRight",
+                  keyCode: 39,
+                  which: 39,
+                })
+              );
+
+              setTimeout(() => {
+                element.dispatchEvent(
+                  new KeyboardEvent("keydown", {
+                    bubbles: true,
+                    cancelable: true,
+                    key: "ArrowLeft",
+                    keyCode: 37,
+                    which: 37,
+                  })
+                );
+              }, 5);
+            } catch (err) {
+              console.error(
+                "[LoadFast] Error during cursor visibility adjustment:",
+                err
+              );
+            }
+          }, 5);
+
+          console.log(
+            "[LoadFast] Cursor position confirmed and adjusted to",
+            targetOffset,
+            "in node",
+            targetNode.textContent
+          );
+        }
+      }
+    } catch (error) {
+      console.error("[LoadFast] Error confirming cursor position:", error);
     }
   }
 }

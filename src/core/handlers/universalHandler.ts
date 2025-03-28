@@ -25,6 +25,21 @@ export class UniversalHandler extends BaseHandler {
       return;
     }
 
+    // Skip initialization on Meta platforms
+    const hostname = window.location.hostname.toLowerCase();
+    const isMetaPlatform =
+      hostname.includes("facebook.com") ||
+      hostname.includes("messenger.com") ||
+      hostname.includes("instagram.com") ||
+      hostname.includes("threads.net");
+
+    if (isMetaPlatform) {
+      console.log(
+        "[LoadFast] Meta platform detected, skipping UniversalHandler"
+      );
+      return;
+    }
+
     const universalCapabilities: EditorCapabilities = {
       supportsClipboard: true,
       supportsDirectInsertion: true,
@@ -55,6 +70,32 @@ export class UniversalHandler extends BaseHandler {
     }
 
     try {
+      // Check if we're on a Meta platform and skip if so
+      const hostname = window.location.hostname.toLowerCase();
+      const isMetaPlatform =
+        hostname.includes("facebook.com") ||
+        hostname.includes("messenger.com") ||
+        hostname.includes("instagram.com") ||
+        hostname.includes("threads.net");
+
+      if (isMetaPlatform) {
+        console.log(
+          "[LoadFast] Meta platform detected, skipping UniversalHandler initialization"
+        );
+        return false;
+      }
+
+      // Check if another handler is already active
+      if (
+        document.documentElement.getAttribute("data-handler") &&
+        document.documentElement.getAttribute("data-handler") !== "universal"
+      ) {
+        console.log(
+          "[LoadFast] Another handler is active, skipping UniversalHandler initialization"
+        );
+        return false;
+      }
+
       console.log("[LoadFast] Initializing UniversalHandler...");
       this.setupKeyboardListener();
       this._isInitialized = true;
@@ -143,7 +184,22 @@ export class UniversalHandler extends BaseHandler {
     // Skip Gmail completely - let GmailHandler handle all Gmail interactions
     const isGmail = hostname.includes("mail.google.com");
 
-    if (isChatGpt || isGemini || isClaude || isSlack || isGmail || isLinkedin)
+    // Skip Meta platforms completely
+    const isMetaPlatform =
+      hostname.includes("facebook.com") ||
+      hostname.includes("messenger.com") ||
+      hostname.includes("instagram.com") ||
+      hostname.includes("threads.net");
+
+    if (
+      isChatGpt ||
+      isGemini ||
+      isClaude ||
+      isSlack ||
+      isGmail ||
+      isLinkedin ||
+      isMetaPlatform
+    )
       return false;
 
     // Regular checks for all sites

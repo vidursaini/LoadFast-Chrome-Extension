@@ -49,7 +49,27 @@ export class HandlerManager {
     // Then handle specific site initialization
     try {
       const hostname = window.location.hostname;
-      if (hostname.match(/^(?:www\.)?(?:x)\.com$/)) {
+
+      // Check if we're on a Meta platform
+      const isMetaPlatform =
+        hostname.includes("facebook.com") ||
+        hostname.includes("messenger.com") ||
+        hostname.includes("instagram.com") ||
+        hostname.includes("threads.net");
+
+      if (isMetaPlatform) {
+        console.log(
+          "[LoadFast] Initializing LexicalHandler for Meta platform..."
+        );
+        const lexicalHandler = LexicalHandler.getInstance();
+        if (lexicalHandler) {
+          lexicalHandler.initialize();
+        }
+        // Set flag to prevent other handlers, particularly the UniversalHandler
+        document.documentElement.setAttribute("data-handler", "lexical");
+        document.documentElement.setAttribute("data-exclusive-handler", "true");
+        return;
+      } else if (hostname.match(/^(?:www\.)?(?:x)\.com$/)) {
         console.log("[LoadFast] Initializing XHandler for x.com...");
         const xHandler = XHandler.getInstance();
         if (xHandler) {
@@ -450,6 +470,25 @@ export class HandlerManager {
           );
           return this.handlerInstances.get(handlerName)!;
         }
+
+        // If this is a Meta site, try to use Lexical handler
+        const hostname = window.location.hostname;
+        const isMetaPlatform =
+          hostname.includes("facebook.com") ||
+          hostname.includes("messenger.com") ||
+          hostname.includes("instagram.com") ||
+          hostname.includes("threads.net");
+
+        if (isMetaPlatform && handlerName === "lexical") {
+          console.log(
+            "[LoadFast] Meta platform detected, forcing LexicalHandler"
+          );
+          const lexicalHandler = LexicalHandler.getInstance();
+          if (!this.handlerInstances.has("LexicalHandler")) {
+            this.handlerInstances.set("LexicalHandler", lexicalHandler);
+          }
+          return lexicalHandler;
+        }
       }
 
       const registration = this.findBestMatchingHandlerRegistration(url);
@@ -569,6 +608,24 @@ export class HandlerManager {
     let bestMatch: HandlerRegistration | null = null;
     let bestPriority = -1;
 
+    // Check for Meta platforms first (Facebook, Instagram, Messenger, Threads)
+    const isMetaPlatform =
+      hostname.includes("facebook.com") ||
+      hostname.includes("messenger.com") ||
+      hostname.includes("instagram.com") ||
+      hostname.includes("threads.net");
+
+    if (isMetaPlatform) {
+      for (const registration of this.handlers.values()) {
+        if (registration.handler.name === "LexicalHandler") {
+          console.log(
+            `[LoadFast] Found LexicalHandler for Meta platform: ${hostname}`
+          );
+          return registration;
+        }
+      }
+    }
+
     // First check for LinkedIn URLs specifically
     if (hostname.includes("linkedin.com")) {
       for (const registration of this.handlers.values()) {
@@ -647,7 +704,11 @@ export class HandlerManager {
       hostname !== "mail.google.com" &&
       hostname !== "slack.com" &&
       hostname !== "linkedin.com" &&
-      !hostname.includes("lnkd.")
+      !hostname.includes("lnkd.") &&
+      !hostname.includes("facebook.com") &&
+      !hostname.includes("messenger.com") &&
+      !hostname.includes("instagram.com") &&
+      !hostname.includes("threads.net")
     ) {
       for (const registration of this.handlers.values()) {
         if (registration.handler.name === "UniversalHandler") {
