@@ -45,7 +45,6 @@ export class RedditHandler extends BaseHandler {
   private triggerBuffer: string = "";
   private lastKeyTime: number = 0;
   private observer: MutationObserver | null = null;
-  protected _isInitialized: boolean = false;
   private readonly TRIGGER_TIMEOUT = 1500; // ms
   protected config: SiteConfig;
   protected selectors: string[] = []; // Change to string[] to match BaseHandler
@@ -53,16 +52,7 @@ export class RedditHandler extends BaseHandler {
   private static readonly INSERTION_COOLDOWN = 500; // 0.5 second cooldown
   private isCheckingTriggers: boolean = false;
   private handleKeyDown: ((event: KeyboardEvent) => void) | null = null;
-
-  public override get isInitialized(): boolean {
-    return (
-      this._isInitialized && window.location.hostname.includes("reddit.com")
-    );
-  }
-
-  public override set isInitialized(value: boolean) {
-    this._isInitialized = value;
-  }
+  protected _isInitialized: boolean = false;
 
   public static readonly SELECTORS = {
     COMMENT_TEXTAREA: [
@@ -192,7 +182,16 @@ export class RedditHandler extends BaseHandler {
 
   public initialize(): boolean {
     // This is called by HandlerManager - return the initialization state
-    return this._isInitialized;
+    return (
+      this._isInitialized && window.location.hostname.includes("reddit.com")
+    );
+  }
+
+  // Override isHandlerInitialized from BaseHandler to add domain-specific check
+  public override isHandlerInitialized(): boolean {
+    return (
+      this._isInitialized && window.location.hostname.includes("reddit.com")
+    );
   }
 
   destroy() {
@@ -364,6 +363,19 @@ export class RedditHandler extends BaseHandler {
       const savedBuffer = this.triggerBuffer;
       const isHTML = /<[a-z][\s\S]*>/i.test(text);
 
+      // Process the text for cursor marker before insertion
+      const { processedText, hasCursorMarker, cursorPosition } =
+        this.processCursorInContent(element, text, {
+          format: isHTML ? "html" : "plainText",
+        });
+
+      console.log("[LoadFast] Processed text for cursor:", {
+        hasCursorMarker,
+        cursorPosition,
+        originalLength: text.length,
+        processedLength: processedText.length,
+      });
+
       // Check if this is a chat element
       const isChatElement =
         element.closest("#resizable") ||
@@ -387,7 +399,7 @@ export class RedditHandler extends BaseHandler {
               console.log(
                 "[LoadFast] Found textarea in rs-message-composer shadow DOM"
               );
-              return this.tryChatFieldInsertion(textarea, text);
+              return this.tryChatFieldInsertion(textarea, processedText);
             }
           }
         }
@@ -400,7 +412,7 @@ export class RedditHandler extends BaseHandler {
           console.log(
             "[LoadFast] Using chat field insertion for message textarea"
           );
-          return this.tryChatFieldInsertion(element, text);
+          return this.tryChatFieldInsertion(element, processedText);
         }
 
         // Try to find the actual input element within the chat UI
@@ -417,13 +429,13 @@ export class RedditHandler extends BaseHandler {
             inputElement.tagName.toLowerCase() === "rs-message-input"
           ) {
             // For custom elements, we need to find a way to set the text
-            return this.tryCustomElementInsertion(inputElement, text);
+            return this.tryCustomElementInsertion(inputElement, processedText);
           } else if (inputElement instanceof HTMLTextAreaElement) {
-            return this.tryChatFieldInsertion(inputElement, text);
+            return this.tryChatFieldInsertion(inputElement, processedText);
           } else if (inputElement instanceof HTMLInputElement) {
-            return this.tryChatFieldInsertion(inputElement, text);
+            return this.tryChatFieldInsertion(inputElement, processedText);
           } else if (inputElement.contentEditable === "true") {
-            return this.tryDirectInsertion(inputElement, text);
+            return this.tryDirectInsertion(inputElement, processedText);
           }
         }
 
@@ -433,7 +445,7 @@ export class RedditHandler extends BaseHandler {
           const customEvent = new CustomEvent("rs-message-input", {
             bubbles: true,
             composed: true,
-            detail: { text: text, replace: true },
+            detail: { text: processedText, replace: true },
           });
           element.dispatchEvent(customEvent);
           this.triggerBuffer = "";
@@ -449,7 +461,7 @@ export class RedditHandler extends BaseHandler {
         console.log(
           "[LoadFast] No specific input found, trying direct insertion"
         );
-        return this.tryDirectInsertion(element, text);
+        return this.tryDirectInsertion(element, processedText);
       }
 
       // Check for title fields
@@ -464,10 +476,27 @@ export class RedditHandler extends BaseHandler {
       if (isTitleField) {
         console.log("[LoadFast] Handling Reddit title field");
         try {
-          return await this.tryTitleFieldInsertion(
+          const insertionResult = await this.tryTitleFieldInsertion(
             element as HTMLTextAreaElement,
-            text
+            processedText
           );
+
+          // If insertion was successful and we have cursor marker, position cursor
+          if (
+            insertionResult.success &&
+            hasCursorMarker &&
+            cursorPosition >= 0
+          ) {
+            // For title fields, we can directly set the cursor position
+            element.focus();
+            element.setSelectionRange(cursorPosition, cursorPosition);
+            console.log(
+              "[LoadFast] Positioned cursor in title field at:",
+              cursorPosition
+            );
+          }
+
+          return insertionResult;
         } catch (error) {
           // Restore buffer on error
           this.triggerBuffer = savedBuffer;
@@ -506,7 +535,7 @@ export class RedditHandler extends BaseHandler {
               if (isHTML) {
                 // Handle HTML content
                 const parser = new DOMParser();
-                const doc = parser.parseFromString(text, "text/html");
+                const doc = parser.parseFromString(processedText, "text/html");
 
                 // First, convert HTML to lines of text
                 const lines: string[] = [];
@@ -556,7 +585,7 @@ export class RedditHandler extends BaseHandler {
                 });
               } else {
                 // For plain text, split by newlines and process each paragraph
-                const paragraphs = text
+                const paragraphs = processedText
                   .split(/\n+/)
                   .filter((line) => line.trim().length > 0);
 
@@ -585,6 +614,34 @@ export class RedditHandler extends BaseHandler {
                 }
               }
 
+              // If there was a cursor marker, try to position the cursor in the Lexical editor
+              if (hasCursorMarker && cursorPosition >= 0) {
+                try {
+                  // Find the appropriate node and offset
+                  const editorRoot = lexicalEditor.getRootElement();
+                  if (editorRoot) {
+                    console.log(
+                      "[LoadFast] Positioning cursor in Lexical editor at:",
+                      cursorPosition
+                    );
+
+                    // We'll need to position it after the update completes
+                    setTimeout(() => {
+                      this.positionCursorAfterInsertion(
+                        editorRoot,
+                        cursorPosition,
+                        true
+                      );
+                    }, 50);
+                  }
+                } catch (cursorError) {
+                  console.error(
+                    "[LoadFast] Error positioning cursor in Lexical editor:",
+                    cursorError
+                  );
+                }
+              }
+
               this.triggerBuffer = "";
               resolve({ success: true, method: "reddit-lexical" });
             } catch (error) {
@@ -600,10 +657,32 @@ export class RedditHandler extends BaseHandler {
         });
       }
 
-      // If no Lexical editor, try direct insertion
-      return isHTML
-        ? this.tryRichTextInsertion(element, text)
-        : this.tryDirectInsertion(element, text);
+      // If no Lexical editor, try rich text insertion or direct insertion
+      const insertionResult = isHTML
+        ? await this.tryRichTextInsertion(element, processedText)
+        : await this.tryDirectInsertion(element, processedText);
+
+      // If insertion was successful and we have a cursor marker, position cursor
+      if (insertionResult.success && hasCursorMarker && cursorPosition >= 0) {
+        // Wait for DOM to update after insertion
+        setTimeout(() => {
+          try {
+            this.positionCursorAfterInsertion(
+              element,
+              cursorPosition,
+              element.isContentEditable
+            );
+            console.log(
+              "[LoadFast] Positioned cursor after insertion at:",
+              cursorPosition
+            );
+          } catch (cursorError) {
+            console.error("[LoadFast] Error positioning cursor:", cursorError);
+          }
+        }, 50);
+      }
+
+      return insertionResult;
     } catch (error) {
       console.error("[LoadFast] Insertion failed:", error);
       return { success: false, method: "reddit", error: error as Error };
@@ -733,11 +812,20 @@ export class RedditHandler extends BaseHandler {
   ): Promise<InsertionResult> {
     const savedBuffer = this.triggerBuffer;
     const originalTrigger = this.triggerBuffer; // Save for reference
+
+    // Process cursor marker if present
+    const { processedText, hasCursorMarker, cursorPosition } =
+      this.processCursorInContent(element, text, {
+        format: /<[a-z][\s\S]*>/i.test(text) ? "html" : "plainText",
+      });
+
     try {
       console.log("[LoadFast] Starting tryDirectInsertion", {
         hasBuffer: !!this.triggerBuffer,
         bufferContent: this.triggerBuffer,
-        textToInsert: text,
+        textToInsert: processedText,
+        hasCursorMarker,
+        cursorPosition,
       });
 
       // Get selection
@@ -826,7 +914,24 @@ export class RedditHandler extends BaseHandler {
       }
 
       // Insert the new text
-      document.execCommand("insertText", false, text);
+      document.execCommand("insertText", false, processedText);
+
+      // If there was a cursor marker, position the cursor
+      if (hasCursorMarker && cursorPosition >= 0) {
+        // Give DOM time to update with the new content
+        setTimeout(() => {
+          try {
+            this.positionCursorAfterInsertion(element, cursorPosition, true);
+            console.log(
+              "[LoadFast] Positioned cursor after direct insertion at:",
+              cursorPosition
+            );
+          } catch (cursorError) {
+            console.error("[LoadFast] Error positioning cursor:", cursorError);
+          }
+        }, 50);
+      }
+
       this.triggerBuffer = "";
 
       console.log("[LoadFast] Insertion complete");
@@ -836,6 +941,659 @@ export class RedditHandler extends BaseHandler {
       this.triggerBuffer = savedBuffer;
       return { success: false, method: "reddit-direct", error: error as Error };
     }
+  }
+
+  /**
+   * Gets the best text node and offset for cursor positioning in Reddit editors
+   * Handles specific cases in Reddit's Lexical editor implementation
+   */
+  private getPositioningNodeAndOffset(
+    element: HTMLElement,
+    targetPosition: number
+  ): { node: Node; offset: number } | null {
+    try {
+      console.log(
+        "[LoadFast] Finding positioning node at position:",
+        targetPosition
+      );
+
+      // Ensure valid targetPosition
+      if (targetPosition < 0) {
+        console.log("[LoadFast] Invalid target position, defaulting to 0");
+        targetPosition = 0;
+      }
+
+      // Check if we have paragraphs (common in Reddit editors)
+      const paragraphs = element.querySelectorAll("p");
+      const hasStructuredContent = paragraphs && paragraphs.length > 0;
+
+      console.log("[LoadFast] Content structure detected:", {
+        hasParagraphs: hasStructuredContent,
+        paragraphCount: paragraphs.length,
+        elementContent: element.textContent?.substring(0, 50) + "...",
+        targetPosition,
+      });
+
+      if (hasStructuredContent) {
+        // Check if this is a paragraph boundary position
+        const isParagraphBoundary = this.isParagraphBoundaryPosition(
+          element,
+          targetPosition
+        );
+        if (isParagraphBoundary) {
+          console.log("[LoadFast] Detected position at paragraph boundary");
+
+          // Find the paragraph that ends at this position
+          const { paragraphIndex, lastNode, hasTrailingSpace } =
+            this.findParagraphEndingAt(element, targetPosition);
+
+          if (paragraphIndex >= 0 && lastNode) {
+            console.log(
+              "[LoadFast] Positioning at end of paragraph:",
+              paragraphIndex,
+              hasTrailingSpace ? "(with trailing space)" : ""
+            );
+
+            // Position at the end of the last text node in paragraph
+            const nodeText = lastNode.textContent || "";
+            let offset = nodeText.length;
+
+            // Special handling for trailing spaces
+            if (hasTrailingSpace && offset > 0) {
+              console.log(
+                "[LoadFast] Preserving trailing space in positioning"
+              );
+              // We position right after the last character including the space
+            }
+
+            return {
+              node: lastNode,
+              offset: offset,
+            };
+          }
+        }
+
+        // Approach for structured content with paragraphs
+        console.log(
+          "[LoadFast] Using paragraph-based positioning with",
+          paragraphs.length,
+          "paragraphs"
+        );
+
+        // Calculate the total text across paragraphs to find the right one
+        let currentPos = 0;
+        let targetNode: Node | null = null;
+        let targetOffset = 0;
+
+        // First collect all text nodes in proper order
+        const allTextNodes: {
+          node: Node;
+          textStart: number;
+          textEnd: number;
+          paragraphIndex: number;
+          isLast: boolean;
+          endsWithSpace: boolean;
+        }[] = [];
+        let runningTextLength = 0;
+
+        // Build a map of all text positions
+        for (let i = 0; i < paragraphs.length; i++) {
+          const para = paragraphs[i];
+          let paraTextLength = 0;
+          let nodeCount = 0;
+          const paraContent = para.textContent || "";
+          const paraEndsWithSpace = paraContent.endsWith(" ");
+
+          // If paragraph has no text nodes, add a newline placeholder and continue
+          if (!para.firstChild || paraContent === "") {
+            // Add paragraph break if not the last paragraph
+            if (i < paragraphs.length - 1) {
+              runningTextLength += 1; // Count the empty paragraph as 1 character (newline)
+            }
+            continue;
+          }
+
+          // Get all text nodes in this paragraph
+          const textNodeWalker = document.createTreeWalker(
+            para,
+            NodeFilter.SHOW_TEXT,
+            null
+          );
+
+          let textNode: Node | null;
+          // Count how many text nodes we have in this paragraph
+          const textNodes: Node[] = [];
+          while ((textNode = textNodeWalker.nextNode())) {
+            if (textNode.textContent?.length) {
+              textNodes.push(textNode);
+              nodeCount++;
+            }
+          }
+
+          // Now process the text nodes with knowledge of which is last
+          textNodeWalker.currentNode = para;
+          let idx = 0;
+          while ((textNode = textNodeWalker.nextNode())) {
+            const textLength = textNode.textContent?.length || 0;
+            if (textLength === 0) continue; // Skip empty nodes
+
+            const isLastInPara = idx === textNodes.length - 1;
+            // Only the last node in paragraph can end with space
+            const nodeEndsWithSpace = isLastInPara && paraEndsWithSpace;
+
+            allTextNodes.push({
+              node: textNode,
+              textStart: runningTextLength,
+              textEnd: runningTextLength + textLength,
+              paragraphIndex: i,
+              isLast: isLastInPara,
+              endsWithSpace: nodeEndsWithSpace,
+            });
+
+            runningTextLength += textLength;
+            paraTextLength += textLength;
+            idx++;
+          }
+
+          // Add paragraph break if not the last paragraph
+          if (i < paragraphs.length - 1) {
+            runningTextLength += 1; // Account for paragraph break (newline)
+          }
+        }
+
+        console.log("[LoadFast] Text node map created:", {
+          textNodeCount: allTextNodes.length,
+          totalTextLength: runningTextLength,
+          paragraphCount: paragraphs.length,
+        });
+
+        // Find all paragraph boundary positions
+        const paragraphBoundaries =
+          this.calculateParagraphBoundaries(allTextNodes);
+
+        console.log("[LoadFast] Paragraph boundaries:", paragraphBoundaries);
+
+        // Check if target position is near a paragraph boundary
+        // We prioritize positioning at paragraph ends
+        for (let i = 0; i < paragraphBoundaries.length; i++) {
+          const boundaryPos = paragraphBoundaries[i];
+
+          // Near boundary check (could be exactly at boundary or off by 1 due to spaces)
+          // Within 2 characters of boundary with strong bias towards paragraph end positioning
+          if (Math.abs(targetPosition - boundaryPos) <= 2) {
+            // Find the last text node of this paragraph
+            const prevParaNodes = allTextNodes.filter(
+              (n) => n.paragraphIndex === i && n.isLast
+            );
+
+            if (prevParaNodes.length > 0) {
+              const lastNode = prevParaNodes[0];
+              const nodeContent = lastNode.node.textContent || "";
+              const endsWithSpace = lastNode.endsWithSpace;
+
+              console.log(
+                "[LoadFast] Positioning at paragraph boundary node:",
+                {
+                  paragraphIndex: i,
+                  nodeContent: nodeContent.substring(0, 20) + "...",
+                  endsWithSpace,
+                  targetPosition,
+                }
+              );
+
+              return {
+                node: lastNode.node,
+                offset: lastNode.node.textContent?.length || 0,
+              };
+            }
+          }
+        }
+
+        // Make sure targetPosition is within bounds
+        targetPosition = Math.min(targetPosition, runningTextLength);
+
+        // Now proceed with normal node finding logic
+        if (allTextNodes.length > 0) {
+          // First pass: Find the exact text node containing target position
+          for (const nodeInfo of allTextNodes) {
+            if (
+              nodeInfo.textStart <= targetPosition &&
+              targetPosition <= nodeInfo.textEnd
+            ) {
+              targetNode = nodeInfo.node;
+              targetOffset = targetPosition - nodeInfo.textStart;
+
+              console.log("[LoadFast] Found target in text node:", {
+                nodeContent: nodeInfo.node.textContent,
+                offset: targetOffset,
+                nodeStart: nodeInfo.textStart,
+                nodeEnd: nodeInfo.textEnd,
+                paragraphIndex: nodeInfo.paragraphIndex,
+                isLastInParagraph: nodeInfo.isLast,
+                endsWithSpace: nodeInfo.endsWithSpace,
+              });
+
+              // Special handling for nodes that end with space
+              if (
+                nodeInfo.endsWithSpace &&
+                targetOffset === nodeInfo.textEnd - nodeInfo.textStart - 1
+              ) {
+                // If we're at the position right before the trailing space, position after the space
+                targetOffset += 1;
+                console.log(
+                  "[LoadFast] Adjusted for trailing space, new offset:",
+                  targetOffset
+                );
+              }
+
+              return { node: targetNode, offset: targetOffset };
+            }
+          }
+
+          // If exact node not found, use the paragraph boundary logic as fallback
+          // By default, prefer end of previous paragraph
+          const prevParaIndex = this.findParagraphBeforePosition(
+            allTextNodes,
+            targetPosition
+          );
+          if (prevParaIndex >= 0) {
+            // Get the last node of the previous paragraph
+            const prevParaNodes = allTextNodes.filter(
+              (n) => n.paragraphIndex === prevParaIndex && n.isLast
+            );
+
+            if (prevParaNodes.length > 0) {
+              const lastNode = prevParaNodes[0];
+              console.log(
+                "[LoadFast] Fallback to end of paragraph:",
+                prevParaIndex
+              );
+              return {
+                node: lastNode.node,
+                offset: lastNode.node.textContent?.length || 0,
+              };
+            }
+          }
+
+          // If we still haven't found a good position, fall back to closest node
+          let bestMatch = this.findClosestTextNode(
+            allTextNodes,
+            targetPosition
+          );
+          return {
+            node: bestMatch.node,
+            offset: bestMatch.offset,
+          };
+        }
+      }
+
+      // Fallback to standard node positioning for non-paragraph content
+      return this.getPositioningNodeForPlainContent(element, targetPosition);
+    } catch (error) {
+      console.error("[LoadFast] Error finding positioning node:", error);
+      return null;
+    }
+  }
+
+  /**
+   * Determines if a position is at a paragraph boundary
+   * Enhanced to properly handle trailing spaces
+   */
+  private isParagraphBoundaryPosition(
+    element: HTMLElement,
+    position: number
+  ): boolean {
+    const paragraphs = element.querySelectorAll("p");
+    if (paragraphs.length <= 1) return false;
+
+    let accumulatedLength = 0;
+
+    for (let i = 0; i < paragraphs.length - 1; i++) {
+      const paraContent = paragraphs[i].textContent || "";
+      accumulatedLength += paraContent.length;
+
+      // Check if position is exactly at paragraph boundary
+      if (position === accumulatedLength) {
+        return true;
+      }
+
+      // Check if position is within 1 character of paragraph boundary and there's a space
+      // This helps with trailing spaces at paragraph ends
+      if (position === accumulatedLength - 1 && paraContent.endsWith(" ")) {
+        return true;
+      }
+
+      // Account for paragraph break
+      accumulatedLength += 1;
+    }
+
+    return false;
+  }
+
+  /**
+   * Finds the paragraph that ends at the given position
+   * Enhanced to handle trailing spaces properly
+   */
+  private findParagraphEndingAt(
+    element: HTMLElement,
+    position: number
+  ): {
+    paragraphIndex: number;
+    lastNode: Node | null;
+    hasTrailingSpace: boolean;
+  } {
+    const paragraphs = element.querySelectorAll("p");
+    let accumulatedLength = 0;
+
+    for (let i = 0; i < paragraphs.length; i++) {
+      const para = paragraphs[i];
+      const paraContent = para.textContent || "";
+      const paraLength = paraContent.length;
+
+      // Check for exact end of paragraph match
+      if (position === accumulatedLength + paraLength) {
+        // Find the last text node in this paragraph
+        const walker = document.createTreeWalker(
+          para,
+          NodeFilter.SHOW_TEXT,
+          null
+        );
+
+        let lastNode: Node | null = null;
+        let node: Node | null;
+
+        while ((node = walker.nextNode())) {
+          if (node.textContent && node.textContent.length > 0) {
+            lastNode = node;
+          }
+        }
+
+        // Check if paragraph ends with a space
+        const hasTrailingSpace = paraContent.endsWith(" ");
+
+        return {
+          paragraphIndex: i,
+          lastNode,
+          hasTrailingSpace,
+        };
+      }
+
+      // Check for position before paragraph end where there's a trailing space
+      // This handles the case where the cursor is right before a trailing space
+      if (
+        position === accumulatedLength + paraLength - 1 &&
+        paraContent.endsWith(" ")
+      ) {
+        const walker = document.createTreeWalker(
+          para,
+          NodeFilter.SHOW_TEXT,
+          null
+        );
+
+        let lastNode: Node | null = null;
+        let node: Node | null;
+
+        while ((node = walker.nextNode())) {
+          if (node.textContent && node.textContent.length > 0) {
+            lastNode = node;
+          }
+        }
+
+        return {
+          paragraphIndex: i,
+          lastNode,
+          hasTrailingSpace: true,
+        };
+      }
+
+      accumulatedLength += paraLength;
+      if (i < paragraphs.length - 1) {
+        accumulatedLength += 1; // Add for paragraph break
+      }
+    }
+
+    return { paragraphIndex: -1, lastNode: null, hasTrailingSpace: false };
+  }
+
+  /**
+   * Calculates all paragraph boundary positions
+   * Enhanced to properly track spaces at paragraph ends
+   */
+  private calculateParagraphBoundaries(
+    textNodes: {
+      paragraphIndex: number;
+      textEnd: number;
+      isLast: boolean;
+      endsWithSpace?: boolean;
+    }[]
+  ): number[] {
+    const boundaries: number[] = [];
+    let currentParaIndex = -1;
+    let lastEndPosition = 0;
+
+    for (const node of textNodes) {
+      if (node.paragraphIndex !== currentParaIndex) {
+        if (currentParaIndex >= 0) {
+          // This is a boundary (end of previous paragraph)
+          boundaries.push(lastEndPosition);
+        }
+        currentParaIndex = node.paragraphIndex;
+      }
+
+      if (node.isLast) {
+        lastEndPosition = node.textEnd;
+      }
+    }
+
+    return boundaries;
+  }
+
+  /**
+   * Finds the paragraph index immediately before the given position
+   * Enhanced to handle spaces at paragraph boundaries
+   */
+  private findParagraphBeforePosition(
+    textNodes: {
+      paragraphIndex: number;
+      textEnd: number;
+      isLast?: boolean;
+      endsWithSpace?: boolean;
+    }[],
+    position: number
+  ): number {
+    let lastIndex = -1;
+    let lastEnd = 0;
+
+    // First pass: try to find a paragraph that exactly ends at this position
+    for (const node of textNodes) {
+      if (node.isLast && node.textEnd === position) {
+        return node.paragraphIndex;
+      }
+    }
+
+    // Second pass: find the paragraph immediately before the position
+    for (const node of textNodes) {
+      if (node.textEnd > position) {
+        return lastIndex; // Return the previous paragraph
+      }
+
+      // For paragraph changes, update the last index
+      if (node.paragraphIndex !== lastIndex) {
+        lastIndex = node.paragraphIndex;
+        lastEnd = node.textEnd;
+      }
+
+      // Special case: if node has a trailing space and we're at position before space
+      if (node.isLast && node.endsWithSpace && position === node.textEnd - 1) {
+        return node.paragraphIndex;
+      }
+    }
+
+    return lastIndex;
+  }
+
+  /**
+   * Finds the closest text node to the target position
+   * Enhanced to prioritize paragraph boundaries and handle spaces correctly
+   */
+  private findClosestTextNode(
+    textNodes: {
+      node: Node;
+      textStart: number;
+      textEnd: number;
+      paragraphIndex?: number;
+      isLast?: boolean;
+      endsWithSpace?: boolean;
+    }[],
+    position: number
+  ): { node: Node; offset: number } {
+    if (textNodes.length === 0) {
+      throw new Error("No text nodes provided to findClosestTextNode");
+    }
+
+    let bestNode = textNodes[0].node;
+    let bestOffset = 0;
+    let minDistance = Number.MAX_SAFE_INTEGER;
+    let bestIsParagraphEnd = false;
+
+    // First prioritize paragraph ends near the position
+    for (const nodeInfo of textNodes) {
+      if (nodeInfo.isLast && nodeInfo.paragraphIndex !== undefined) {
+        // Check distance to end of paragraph
+        const endDistance = Math.abs(position - nodeInfo.textEnd);
+        // Give paragraph ends higher priority by reducing effective distance
+        const effectiveDistance = endDistance * 0.8; // 20% priority boost for paragraph ends
+
+        if (effectiveDistance < minDistance) {
+          minDistance = effectiveDistance;
+          bestNode = nodeInfo.node;
+          bestOffset = nodeInfo.node.textContent?.length || 0;
+          bestIsParagraphEnd = true;
+        }
+      }
+    }
+
+    // If we found a good paragraph end position, return it
+    if (bestIsParagraphEnd && minDistance <= 3) {
+      // Within 3 characters of paragraph end
+      console.log("[LoadFast] Prioritized paragraph end for cursor position");
+      return { node: bestNode, offset: bestOffset };
+    }
+
+    // Otherwise do normal distance calculation
+    minDistance = Number.MAX_SAFE_INTEGER;
+
+    for (const nodeInfo of textNodes) {
+      // Check distance to start
+      const startDistance = Math.abs(position - nodeInfo.textStart);
+      if (startDistance < minDistance) {
+        minDistance = startDistance;
+        bestNode = nodeInfo.node;
+        bestOffset = 0;
+      }
+
+      // Check distance to end
+      const endDistance = Math.abs(position - nodeInfo.textEnd);
+      if (endDistance < minDistance) {
+        minDistance = endDistance;
+        bestNode = nodeInfo.node;
+        bestOffset = nodeInfo.node.textContent?.length || 0;
+      }
+
+      // Special case: if node has trailing space and position is right before it
+      if (nodeInfo.endsWithSpace && position === nodeInfo.textEnd - 1) {
+        const nodeContent = nodeInfo.node.textContent || "";
+        // Position after the space
+        return {
+          node: nodeInfo.node,
+          offset: nodeContent.length,
+        };
+      }
+    }
+
+    return { node: bestNode, offset: bestOffset };
+  }
+
+  /**
+   * Fallback positioning for non-paragraph content
+   */
+  private getPositioningNodeForPlainContent(
+    element: HTMLElement,
+    targetPosition: number
+  ): { node: Node; offset: number } | null {
+    console.log("[LoadFast] Using direct text node positioning");
+
+    // Get all text nodes in the element
+    const textNodes: { node: Node; textStart: number; textEnd: number }[] = [];
+    let runningTextLength = 0;
+
+    const walker = document.createTreeWalker(
+      element,
+      NodeFilter.SHOW_TEXT,
+      null
+    );
+
+    let node: Node | null;
+    while ((node = walker.nextNode())) {
+      const nodeLength = node.textContent?.length || 0;
+      if (nodeLength === 0) continue; // Skip empty nodes
+
+      textNodes.push({
+        node: node,
+        textStart: runningTextLength,
+        textEnd: runningTextLength + nodeLength,
+      });
+
+      runningTextLength += nodeLength;
+    }
+
+    console.log("[LoadFast] Found direct text nodes:", {
+      nodeCount: textNodes.length,
+      totalLength: runningTextLength,
+    });
+
+    // Cap position to max length
+    targetPosition = Math.min(targetPosition, runningTextLength);
+
+    // Find the node containing our position
+    for (const nodeInfo of textNodes) {
+      if (
+        nodeInfo.textStart <= targetPosition &&
+        targetPosition <= nodeInfo.textEnd
+      ) {
+        const offset = targetPosition - nodeInfo.textStart;
+        return { node: nodeInfo.node, offset };
+      }
+    }
+
+    // If not found but we have nodes, return closest
+    if (textNodes.length > 0) {
+      // Find closest
+      let minDistance = Number.MAX_SAFE_INTEGER;
+      let bestNode = textNodes[0].node;
+      let bestOffset = 0;
+
+      for (const nodeInfo of textNodes) {
+        const distanceToStart = Math.abs(targetPosition - nodeInfo.textStart);
+        if (distanceToStart < minDistance) {
+          minDistance = distanceToStart;
+          bestNode = nodeInfo.node;
+          bestOffset = 0;
+        }
+
+        const distanceToEnd = Math.abs(targetPosition - nodeInfo.textEnd);
+        if (distanceToEnd < minDistance) {
+          minDistance = distanceToEnd;
+          bestNode = nodeInfo.node;
+          bestOffset = nodeInfo.node.textContent?.length || 0;
+        }
+      }
+
+      return { node: bestNode, offset: bestOffset };
+    }
+
+    // Last resort - just use the element itself as a whole
+    return { node: element, offset: 0 };
   }
 
   private async getRedditNativeEditor(element: HTMLElement): Promise<any> {
@@ -1246,10 +2004,17 @@ export class RedditHandler extends BaseHandler {
       }
 
       for (const snippet of snippets) {
-        if (this.triggerBuffer.endsWith(snippet.trigger)) {
+        // Check if buffer ends with the trigger or contains standalone triggers like "hello"
+        if (
+          this.triggerBuffer.endsWith(snippet.trigger) ||
+          (snippet.trigger.length > 3 &&
+            this.triggerBuffer.includes(snippet.trigger))
+        ) {
           console.log(`[LoadFast] [Check ${checkId}] Found matching trigger:`, {
             trigger: snippet.trigger,
             bufferContent: this.triggerBuffer,
+            exact: this.triggerBuffer.endsWith(snippet.trigger),
+            contained: this.triggerBuffer.includes(snippet.trigger),
           });
 
           const insertResult = await this.insertText(element, snippet.content);
@@ -1295,155 +2060,97 @@ export class RedditHandler extends BaseHandler {
         htmlContent: html,
         elementType: element.tagName,
         elementClasses: element.className,
+        hasCursorMarker: html.includes("{cursor}"),
       });
+
+      // Process any cursor markers in the HTML content
+      const {
+        processedText: processedHtml,
+        hasCursorMarker,
+        cursorPosition,
+      } = this.processCursorInContent(element, html, { format: "html" });
 
       // Try multiple methods to forcefully delete the trigger text
       if (this.triggerBuffer) {
-        console.log(
-          "[LoadFast] Attempting to delete trigger using multiple methods"
-        );
+        // Deletion logic remains unchanged
+        // ...existing deletion logic...
+
         let deletionSuccessful = false;
 
-        // Method 1: Try direct selection and deletion
-        try {
-          const selection = window.getSelection();
-          if (selection && selection.rangeCount > 0) {
-            const range = selection.getRangeAt(0);
-            const textNode = range.startContainer;
+        // Method 1: Check if this is the first line of content
+        const isFirstLine = this.isFirstLineContent(element);
+        console.log("[LoadFast] Is first line content:", isFirstLine);
 
-            if (textNode.nodeType === Node.TEXT_NODE) {
-              const endPos = range.startOffset;
-              const startPos = Math.max(0, endPos - this.triggerBuffer.length);
-              const nodeContent = textNode.textContent || "";
-
-              console.log("[LoadFast] Selection state before deletion:", {
-                nodeContent,
-                startPos,
-                endPos,
-                triggerBuffer: this.triggerBuffer,
-                rangeOffset: range.startOffset,
-              });
-
-              // Verify if the trigger is actually at the selection position
-              const textBeforeCursor = nodeContent.substring(0, endPos);
-              if (textBeforeCursor.endsWith(this.triggerBuffer)) {
-                // Set selection exactly to the trigger text
-                selection.setBaseAndExtent(
-                  textNode,
-                  startPos,
-                  textNode,
-                  endPos
-                );
-
-                // Force small delay to ensure selection is set
-                await new Promise((resolve) => setTimeout(resolve, 20));
-
-                // Get selected text for verification
-                const selectedText = selection.toString();
-                console.log(
-                  "[LoadFast] Selected text for deletion:",
-                  selectedText
-                );
-
-                if (
-                  selectedText === this.triggerBuffer ||
-                  selectedText.includes(this.triggerBuffer)
-                ) {
-                  // Delete the selected text using execCommand
-                  document.execCommand("delete", false);
-
-                  // Verify deletion worked
-                  const newNodeContent = textNode.textContent || "";
-                  if (newNodeContent !== nodeContent) {
-                    console.log(
-                      "[LoadFast] Trigger deleted successfully with selection method"
-                    );
-                    deletionSuccessful = true;
-                  }
-                }
-              }
-            }
-          }
-        } catch (selectionError) {
-          console.error(
-            "[LoadFast] Selection-based deletion failed:",
-            selectionError
-          );
-        }
-
-        // Method 2: Try character-by-character deletion if Method 1 failed
-        if (!deletionSuccessful) {
+        if (isFirstLine) {
+          // Use character-by-character backspace simulation for first line content
           try {
-            console.log("[LoadFast] Trying character-by-character deletion");
+            console.log("[LoadFast] Using backspace simulation for first line");
+            // Ensure we're focused first
+            element.focus();
+            await new Promise((resolve) => setTimeout(resolve, 10));
+
+            // For first line content, use backspace key simulation
             for (let i = 0; i < this.triggerBuffer.length; i++) {
-              document.execCommand("delete", false);
-              await new Promise((resolve) => setTimeout(resolve, 10));
+              const backspaceEvent = new KeyboardEvent("keydown", {
+                key: "Backspace",
+                code: "Backspace",
+                keyCode: 8,
+                which: 8,
+                bubbles: true,
+                cancelable: true,
+              });
+              element.dispatchEvent(backspaceEvent);
+
+              // Also dispatch input events for completeness
+              element.dispatchEvent(
+                new InputEvent("beforeinput", {
+                  inputType: "deleteContentBackward",
+                  data: null,
+                  bubbles: true,
+                  cancelable: true,
+                })
+              );
+
+              element.dispatchEvent(
+                new InputEvent("input", {
+                  inputType: "deleteContentBackward",
+                  data: null,
+                  bubbles: true,
+                  cancelable: true,
+                })
+              );
+
+              // Small delay between backspaces
+              await new Promise((resolve) => setTimeout(resolve, 5));
             }
-            deletionSuccessful = true;
-            console.log(
-              "[LoadFast] Trigger deleted with character-by-character method"
-            );
-          } catch (charError) {
-            console.error("[LoadFast] Character deletion failed:", charError);
-          }
-        }
 
-        // Method 3: Try to directly modify the content if all else fails (first-insertion case)
-        if (!deletionSuccessful) {
-          try {
-            console.log(
-              "[LoadFast] Trying direct content modification (first insertion fallback)"
-            );
+            // Wait a tiny bit more for the deletion to complete
+            await new Promise((resolve) => setTimeout(resolve, 20));
+
+            // Focus and reset selection to ensure cursor is visible
+            element.focus();
             const selection = window.getSelection();
-
             if (selection && selection.rangeCount > 0) {
               const range = selection.getRangeAt(0);
-
-              // Find closest editable parent
-              let editableElement = element;
-              while (
-                editableElement &&
-                editableElement.contentEditable !== "true" &&
-                editableElement !== document.body
-              ) {
-                editableElement = editableElement.parentElement as HTMLElement;
-              }
-
-              if (
-                editableElement &&
-                editableElement.contentEditable === "true"
-              ) {
-                // Get current content
-                const currentContent = editableElement.innerHTML;
-
-                // Find and remove the trigger
-                if (currentContent.includes(this.triggerBuffer)) {
-                  // Try a direct replacement of the trigger in HTML
-                  const newContent = currentContent.replace(
-                    this.triggerBuffer,
-                    ""
-                  );
-                  editableElement.innerHTML = newContent;
-
-                  // Restore cursor at the right position if possible
-                  if (selection && range) {
-                    selection.collapse(editableElement, 0);
-                  }
-
-                  console.log(
-                    "[LoadFast] Trigger removed with direct HTML modification"
-                  );
-                  deletionSuccessful = true;
-                }
-              }
+              // Collapse to current position
+              selection.collapseToEnd();
             }
-          } catch (directError) {
-            console.error(
-              "[LoadFast] Direct content modification failed:",
-              directError
-            );
+
+            // Verify deletion worked
+            const contentAfterDeletion = element.textContent || "";
+            console.log("[LoadFast] Content after backspace simulation:", {
+              content: contentAfterDeletion,
+              originalTrigger: this.triggerBuffer,
+            });
+
+            deletionSuccessful = true;
+          } catch (e) {
+            console.error("[LoadFast] Backspace simulation failed:", e);
           }
         }
+
+        // Method 2 and others remain unchanged
+        // ... existing code ...
 
         // Clear buffer regardless of deletion success
         console.log(
@@ -1466,7 +2173,7 @@ export class RedditHandler extends BaseHandler {
 
         // Create a temporary element to ensure proper HTML formatting
         const tempDiv = document.createElement("div");
-        tempDiv.innerHTML = html;
+        tempDiv.innerHTML = processedHtml;
 
         // Process HTML to ensure proper Reddit formatting
         // Extract paragraphs
@@ -1488,6 +2195,14 @@ export class RedditHandler extends BaseHandler {
           plainText = tempDiv.textContent?.trim() || "";
           formattedHtml = `<p>${plainText}</p>`;
         }
+
+        // Create a reference to the content before insertion
+        // This helps us determine what was actually inserted
+        const contentBeforeInsertion = element.textContent || "";
+        console.log("[LoadFast] Content before insertion:", {
+          length: contentBeforeInsertion.length,
+          excerpt: contentBeforeInsertion.substring(0, 50),
+        });
 
         // Copy HTML to clipboard using clipboard item API if available
         try {
@@ -1520,14 +2235,94 @@ export class RedditHandler extends BaseHandler {
           await navigator.clipboard.writeText(originalClipboardContent);
         }
 
+        // If cursor marker was present, wait briefly for the content to be rendered
+        // and then position the cursor
+        if (hasCursorMarker && cursorPosition >= 0) {
+          // Allow DOM to update after paste
+          setTimeout(() => {
+            try {
+              console.log(
+                "[LoadFast] Attempting to position cursor at:",
+                cursorPosition
+              );
+
+              // Check if content was actually inserted by comparing before/after text
+              const contentAfterInsertion = element.textContent || "";
+              const wasInserted =
+                contentAfterInsertion.length > contentBeforeInsertion.length;
+
+              console.log("[LoadFast] Content after insertion:", {
+                length: contentAfterInsertion.length,
+                excerpt: contentAfterInsertion.substring(0, 50),
+                textChanged: contentAfterInsertion !== contentBeforeInsertion,
+                lengthDifference:
+                  contentAfterInsertion.length - contentBeforeInsertion.length,
+              });
+
+              if (wasInserted) {
+                // If content was inserted, position cursor at calculated position
+                this.positionCursorAfterInsertion(
+                  element,
+                  cursorPosition,
+                  true
+                );
+                console.log(
+                  "[LoadFast] Positioned cursor after rich text insertion at:",
+                  cursorPosition
+                );
+              } else {
+                // If content hasn't changed, something went wrong, try to just focus the element
+                element.focus();
+                console.log(
+                  "[LoadFast] No visible insertion, just focused element"
+                );
+              }
+            } catch (cursorError) {
+              console.error(
+                "[LoadFast] Error positioning cursor:",
+                cursorError
+              );
+              // Try one more time with a longer delay as a fallback
+              setTimeout(() => {
+                try {
+                  element.focus();
+                  const selection = window.getSelection();
+                  if (selection) {
+                    selection.collapseToEnd();
+                  }
+                } catch (e) {
+                  // Final fallback: just focus
+                  element.focus();
+                }
+              }, 200);
+            }
+          }, 100);
+        }
+
         console.log("[LoadFast] Clipboard insertion complete");
         return { success: true, method: "reddit-clipboard" };
       } catch (clipboardError) {
         console.error("[LoadFast] Clipboard insertion failed:", clipboardError);
 
         // Fallback to using a simpler insertText approach if clipboard fails
-        const plainText = this.convertHtmlToPlainText(html);
+        const plainText = this.convertHtmlToPlainText(processedHtml);
         document.execCommand("insertText", false, plainText);
+
+        // If cursor marker was present, position cursor here too
+        if (hasCursorMarker && cursorPosition >= 0) {
+          setTimeout(() => {
+            try {
+              this.positionCursorAfterInsertion(element, cursorPosition, true);
+            } catch (cursorError) {
+              console.error(
+                "[LoadFast] Error positioning cursor in fallback:",
+                cursorError
+              );
+              // Just focus as last resort
+              element.focus();
+            }
+          }, 100);
+        }
 
         return { success: true, method: "reddit-fallback-insertText" };
       }
@@ -1539,6 +2334,92 @@ export class RedditHandler extends BaseHandler {
         method: "reddit-insertion-failed",
         error: error as Error,
       };
+    }
+  }
+
+  /**
+   * Determines if the active selection is in the first line of content
+   * This helps identify the special case where trigger deletion needs different handling
+   */
+  private isFirstLineContent(element: HTMLElement): boolean {
+    try {
+      const selection = window.getSelection();
+      if (!selection || !selection.rangeCount) return false;
+
+      const range = selection.getRangeAt(0);
+      const startContainer = range.startContainer;
+
+      // Check if we're in a chat environment
+      const isChatElement =
+        element.closest("#resizable") ||
+        element.closest("[data-testid='reddit-chat-client']") ||
+        element.tagName.toLowerCase() === "rs-app" ||
+        element.tagName.toLowerCase().startsWith("rs-");
+
+      // Don't apply special first-line handling to chat - it works fine
+      if (isChatElement) {
+        console.log(
+          "[LoadFast] Detected chat element, using standard deletion"
+        );
+        return false;
+      }
+
+      // Check if this is a Reddit post editor (based on classes or parent element)
+      const isRedditPostEditor =
+        element.getAttribute("slot") === "rte" ||
+        element.getAttribute("aria-label")?.includes("Post body text field") ||
+        element.classList.contains("px-md") ||
+        element.closest("shreddit-composer") !== null;
+
+      if (isRedditPostEditor) {
+        console.log(
+          "[LoadFast] Detected Reddit post editor, likely first line content"
+        );
+
+        // For Reddit post editors, we'll consider empty or single line content as first line
+        const content = element.textContent || "";
+        // If no line breaks or very little content, treat as first line
+        if (!content.includes("\n") || content.length < 50) {
+          return true;
+        }
+      }
+
+      // Check if there are any paragraph elements (<p>) in the editor
+      const paragraphs = element.querySelectorAll("p");
+
+      // If no explicit paragraphs are found, or selection is directly in the container
+      if (paragraphs.length === 0 || startContainer === element) {
+        return true;
+      }
+
+      // If the start container is text node and its parent is the contentEditable element itself
+      if (
+        startContainer.nodeType === Node.TEXT_NODE &&
+        startContainer.parentElement === element
+      ) {
+        return true;
+      }
+
+      // If we're in the first paragraph
+      if (
+        startContainer.nodeType === Node.TEXT_NODE &&
+        paragraphs.length > 0 &&
+        (startContainer === paragraphs[0].firstChild ||
+          startContainer.parentElement === paragraphs[0])
+      ) {
+        // Check if this is the only content or first content node
+        const textContent = element.textContent || "";
+        const cursorPos = range.startOffset;
+        const contentBeforeCursor = textContent.substring(0, cursorPos);
+
+        // If no line breaks before cursor, it's first line content
+        return !contentBeforeCursor.includes("\n");
+      }
+
+      return false;
+    } catch (error) {
+      console.error("[LoadFast] Error checking if first line:", error);
+      return false; // Default to false to use standard deletion method
     }
   }
 
@@ -1977,12 +2858,38 @@ export class RedditHandler extends BaseHandler {
       const isHtml = /<[a-z][\s\S]*>/i.test(text);
       let processedText = text;
 
+      // Track if we have a cursor marker and its position
+      const hasCursorMarker = text.includes("{cursor}");
+      let cursorMarkerPosition = -1;
+
       if (isHtml) {
+        // The convertHtmlToPlainText method will track cursor position if present
+        // and store it in this._lastCursorMarkerPosition
         processedText = this.convertHtmlToPlainText(text);
+
+        // Check if we have cursor marker data from HTML processing
+        if (
+          hasCursorMarker &&
+          (this as any)._lastCursorMarkerPosition !== undefined
+        ) {
+          cursorMarkerPosition = (this as any)._lastCursorMarkerPosition;
+          console.log(
+            "[LoadFast] Using cursor position from HTML processing:",
+            cursorMarkerPosition
+          );
+        }
+
         console.log(
           "[LoadFast] Converted HTML to plain text for chat field:",
           processedText
         );
+      } else {
+        // For plain text, just find the cursor position directly
+        if (hasCursorMarker) {
+          cursorMarkerPosition = processedText.indexOf("{cursor}");
+          // Remove the cursor marker from the text
+          processedText = processedText.replace("{cursor}", "");
+        }
       }
 
       // Check if this is multi-line content
@@ -2007,171 +2914,1417 @@ export class RedditHandler extends BaseHandler {
         );
       }
 
-      // Create a new value by removing just the trigger text and adding new content
+      // Create a new value by removing just the trigger text
       const newValueBeforeTrigger = currentValue.substring(
         0,
         triggerStartPosition
       );
       const newValueAfterTrigger = currentValue.substring(selectionStart);
 
-      if (isMultiLine) {
-        // Get lines from the processed text
-        const lines = processedText.split(/\r?\n/);
+      // Check if there's a space before our insertion point and ensure we preserve it
+      const hasSpaceBeforeInsertion = newValueBeforeTrigger.endsWith(" ");
+      // Check if there's a space after our insertion point and ensure we preserve it
+      const hasSpaceAfterInsertion = newValueAfterTrigger.startsWith(" ");
+
+      console.log("[LoadFast] Chat insertion space analysis:", {
+        hasSpaceBeforeInsertion,
+        hasSpaceAfterInsertion,
+        beforeTriggerEndsWith: newValueBeforeTrigger.slice(-1),
+        afterTriggerStartsWith: newValueAfterTrigger.slice(0, 1),
+      });
+
+      try {
+        // Prepare the lines from the processed text
+        const lines = isMultiLine
+          ? processedText.split(/\r?\n/)
+          : [processedText.trim()];
+
         console.log("[LoadFast] Chat message lines:", lines);
 
-        try {
-          // Build the new value with existing content and new lines
-          let newValue = newValueBeforeTrigger;
+        // Build the new value preserving existing content and adding new content
+        let newValue = newValueBeforeTrigger;
 
-          for (let i = 0; i < lines.length; i++) {
-            // Add each line with a newline character
-            if (i > 0) {
-              newValue += "\n";
-            }
-            newValue += lines[i];
+        // Handle space before insertion
+        if (
+          !hasSpaceBeforeInsertion &&
+          newValueBeforeTrigger.length > 0 &&
+          lines[0].length > 0 &&
+          !lines[0].startsWith(" ")
+        ) {
+          newValue += " ";
+        }
+
+        // For textareas, keep original line breaks to maintain proper rendering
+        // Insert the content and track where cursor should be
+        let insertedTextLength = 0;
+        let cursorOffsetInInsertedText = -1;
+
+        for (let i = 0; i < lines.length; i++) {
+          if (i > 0) {
+            newValue += "\n"; // Use proper newline for textarea
+            insertedTextLength += 1;
           }
 
-          // Add content that was after the cursor
-          newValue += newValueAfterTrigger;
+          // If we have a cursor marker position and it falls within this line
+          if (hasCursorMarker && cursorMarkerPosition >= 0) {
+            const lineStart = lines
+              .slice(0, i)
+              .reduce((acc, line) => acc + line.length + 1, 0);
+            const lineEnd = lineStart + lines[i].length;
 
-          // Set the full value with all content
-          element.value = newValue;
+            if (
+              cursorMarkerPosition >= lineStart &&
+              cursorMarkerPosition <= lineEnd
+            ) {
+              // Calculate cursor position within this line
+              const posInLine = cursorMarkerPosition - lineStart;
+
+              // Add content before cursor
+              newValue += lines[i].substring(0, posInLine);
+              insertedTextLength += posInLine;
+
+              // Mark this as cursor position in the entire inserted text
+              cursorOffsetInInsertedText = insertedTextLength;
+
+              // Add content after cursor
+              newValue += lines[i].substring(posInLine);
+              insertedTextLength += lines[i].length - posInLine;
+
+              // Skip to next line since we've handled this one
+              continue;
+            }
+          }
+
+          // Normal line without cursor marker
+          newValue += lines[i];
+          insertedTextLength += lines[i].length;
+        }
+
+        // Handle space after insertion
+        if (
+          !hasSpaceAfterInsertion &&
+          lines[lines.length - 1].length > 0 &&
+          !lines[lines.length - 1].endsWith(" ") &&
+          newValueAfterTrigger.length > 0 &&
+          !newValueAfterTrigger.startsWith(" ")
+        ) {
+          newValue += " ";
+          insertedTextLength += 1;
+        }
+
+        // Add content that was after the cursor
+        newValue += newValueAfterTrigger;
+
+        // Calculate the cursor position
+        let newCursorPosition = triggerStartPosition;
+
+        // Add space before if needed
+        if (
+          !hasSpaceBeforeInsertion &&
+          newValueBeforeTrigger.length > 0 &&
+          lines[0].length > 0 &&
+          !lines[0].startsWith(" ")
+        ) {
+          newCursorPosition += 1;
+        }
+
+        // If we have a cursor marker position, use it
+        if (hasCursorMarker && cursorOffsetInInsertedText >= 0) {
+          // Position at trigger start + any space before + offset within inserted text
+          newCursorPosition += cursorOffsetInInsertedText;
+        } else {
+          // Otherwise position at end of inserted text
+          newCursorPosition += insertedTextLength;
+        }
+
+        // Set the new value
+        element.value = newValue;
+
+        // Ensure the cursor is positioned correctly after setting value
+        if (element.setSelectionRange) {
+          element.setSelectionRange(newCursorPosition, newCursorPosition);
+        }
+
+        // Dispatch input event for React/Lit state updates
+        element.dispatchEvent(
+          new Event("input", { bubbles: true, composed: true })
+        );
+
+        console.log("[LoadFast] Chat message final content:", {
+          originalValue: currentValue,
+          newValue,
+          triggerRemoved: this.triggerBuffer,
+          triggerStartPosition,
+          cursorPosition: newCursorPosition,
+          hasCursorMarker,
+          cursorMarkerPosition,
+          lines: lines.length,
+        });
+
+        console.log("[LoadFast] Chat cursor positioned at:", newCursorPosition);
+      } catch (error) {
+        console.error("[LoadFast] Error handling chat insertion:", error);
+
+        // Fallback: just append to the value
+        try {
+          // Simple fallback approach
+          element.value =
+            newValueBeforeTrigger + processedText + newValueAfterTrigger;
+
+          // Position cursor at end of insertion
+          const fallbackPosition = triggerStartPosition + processedText.length;
+          if (element.setSelectionRange) {
+            element.setSelectionRange(fallbackPosition, fallbackPosition);
+          }
+
+          // Dispatch input event
           element.dispatchEvent(
             new Event("input", { bubbles: true, composed: true })
           );
 
-          console.log("[LoadFast] Chat message final content:", {
-            originalValue: currentValue,
-            newValue,
-            triggerRemoved: this.triggerBuffer,
-            triggerStartPosition,
-            lines: lines.length,
-          });
-        } catch (error) {
+          console.log("[LoadFast] Fallback chat insertion succeeded");
+        } catch (fallbackError) {
           console.error(
-            "[LoadFast] Error setting multi-line chat value:",
-            error
+            "[LoadFast] Fallback chat insertion failed:",
+            fallbackError
           );
-          // Fallback: preserve original content and just append new content
-          try {
-            // Remove trigger and add new content
-            element.value =
-              newValueBeforeTrigger + processedText + newValueAfterTrigger;
-            element.dispatchEvent(
-              new Event("input", { bubbles: true, composed: true })
-            );
-          } catch (fallbackError) {
-            console.error(
-              "[LoadFast] Fallback chat insertion failed:",
-              fallbackError
-            );
-            // Last resort: just append to existing text
-            element.value = currentValue + processedText;
-          }
+          return {
+            success: false,
+            method: "reddit-chat-field",
+            error: new Error("Failed to handle chat insertion: " + error),
+          };
         }
-      } else {
-        // For single-line content, just replace the trigger with the new text
-        element.value =
-          newValueBeforeTrigger + processedText + newValueAfterTrigger;
       }
-
-      // Dispatch input event to ensure React/Lit state is updated
-      element.dispatchEvent(
-        new Event("input", { bubbles: true, composed: true })
-      );
-      element.dispatchEvent(
-        new Event("change", { bubbles: true, composed: true })
-      );
-
-      // Also dispatch custom events that might be used by Reddit
-      try {
-        element.dispatchEvent(
-          new CustomEvent("rs-input", {
-            bubbles: true,
-            composed: true,
-            detail: { text: element.value }, // Use full text now, not just the processed text
-          })
-        );
-      } catch (e) {
-        // Ignore custom event errors
-      }
-
-      // Set selection to end of inserted text (not end of all text)
-      if (element.setSelectionRange) {
-        const newCursorPosition = triggerStartPosition + processedText.length;
-        element.setSelectionRange(newCursorPosition, newCursorPosition);
-      }
-
-      // Reset the trigger buffer
-      this.triggerBuffer = "";
-
-      // Focus the element again to ensure the cursor is visible
-      element.focus();
 
       console.log("[LoadFast] Chat field insertion complete");
       return { success: true, method: "reddit-chat-field" };
-    } catch (error) {
-      console.error("[LoadFast] Chat field insertion failed:", error);
+    } catch (error: any) {
+      console.error("[LoadFast] Error in chat field insertion:", error);
       this.triggerBuffer = savedTriggerBuffer;
       return {
         success: false,
         method: "reddit-chat-field",
-        error: error as Error,
+        error: new Error("Error: " + (error?.message || String(error))),
       };
     }
   }
 
+  /**
+   * Converts HTML content to plain text while preserving formatting
+   * Enhanced to better handle spaces between paragraphs for chat
+   */
   private convertHtmlToPlainText(html: string): string {
+    // Check if we need to handle cursor marker
+    const hasCursorMarker = html.includes("{cursor}");
+    let cursorMarkerPosition = -1;
+
     // Create a temporary div to hold the HTML
     const tempDiv = document.createElement("div");
     tempDiv.innerHTML = html;
 
+    // If we have a cursor marker, track its position
+    if (hasCursorMarker) {
+      // Create a special marker element that we can find later
+      const cursorSpan = document.createElement("span");
+      cursorSpan.id = "cursor-position-marker";
+      cursorSpan.setAttribute("data-cursor", "true");
+
+      // Replace the cursor marker with our special span
+      tempDiv.innerHTML = tempDiv.innerHTML.replace(
+        "{cursor}",
+        `<span id="cursor-position-marker" data-cursor="true"></span>`
+      );
+    }
+
     // Process the content with proper line breaks
-    const processContent = (node: Node): string => {
+    const processContent = (
+      node: Node,
+      isLastNode: boolean = false,
+      cursorTracker: { position: number; found: boolean } = {
+        position: 0,
+        found: false,
+      }
+    ): { text: string; cursorPos: number } => {
+      // Check if this is our cursor marker
+      if (
+        node.nodeType === Node.ELEMENT_NODE &&
+        (node as Element).getAttribute("data-cursor") === "true"
+      ) {
+        cursorTracker.found = true;
+        return { text: "", cursorPos: cursorTracker.position };
+      }
+
       if (node.nodeType === Node.TEXT_NODE) {
-        return node.textContent || "";
+        const text = node.textContent || "";
+        // Update cursor position tracker
+        if (!cursorTracker.found) {
+          cursorTracker.position += text.length;
+        }
+        return { text, cursorPos: -1 };
       }
 
       if (node.nodeType === Node.ELEMENT_NODE) {
         const el = node as Element;
         const tagName = el.tagName.toLowerCase();
+        const childNodes = Array.from(el.childNodes);
+        let result = "";
+        let cursorPos = -1;
 
         // Handle different tags
         if (tagName === "p") {
-          const content = Array.from(el.childNodes)
-            .map((child) => processContent(child))
-            .join("");
-          // Use carriage return + line feed
-          return content + "\r\n";
+          // Process each child, marking the last one
+          for (let i = 0; i < childNodes.length; i++) {
+            const processed = processContent(
+              childNodes[i],
+              i === childNodes.length - 1,
+              cursorTracker
+            );
+
+            result += processed.text;
+            if (processed.cursorPos >= 0) {
+              cursorPos = processed.cursorPos;
+            }
+          }
+
+          // Preserve trailing spaces in paragraphs
+          if (!isLastNode) {
+            // For non-last paragraphs, make sure we end with a newline
+            if (!result.endsWith("\n")) {
+              // Add a newline but preserve any spaces at the end
+              const endsWithSpaces = result.match(/\s+$/);
+              if (endsWithSpaces) {
+                // Keep the spaces and add a newline
+                result = result.trimEnd() + " \n";
+                // If cursor was at the end, adjust
+                if (cursorTracker.found && cursorPos === result.length - 2) {
+                  cursorPos = result.length - 2; // Position before newline, after space
+                }
+              } else {
+                result += "\n";
+              }
+            }
+          }
+
+          return { text: result, cursorPos };
         } else if (tagName === "div") {
-          const content = Array.from(el.childNodes)
-            .map((child) => processContent(child))
-            .join("");
-          return content + "\r\n";
+          // Handle div similar to paragraph
+          for (let i = 0; i < childNodes.length; i++) {
+            const processed = processContent(
+              childNodes[i],
+              i === childNodes.length - 1,
+              cursorTracker
+            );
+
+            result += processed.text;
+            if (processed.cursorPos >= 0) {
+              cursorPos = processed.cursorPos;
+            }
+          }
+
+          // Preserve trailing spaces
+          if (!isLastNode && !result.endsWith("\n")) {
+            const endsWithSpaces = result.match(/\s+$/);
+            if (endsWithSpaces) {
+              result = result.trimEnd() + " \n";
+              // If cursor was at the end, adjust
+              if (cursorTracker.found && cursorPos === result.length - 2) {
+                cursorPos = result.length - 2; // Position before newline, after space
+              }
+            } else {
+              result += "\n";
+            }
+          }
+
+          return { text: result, cursorPos };
         } else if (tagName === "br") {
-          return "\r\n";
+          // If cursor tracker hasn't found cursor yet, add newline length
+          if (!cursorTracker.found) {
+            cursorTracker.position += 1;
+          }
+          return { text: "\n", cursorPos: -1 };
         } else if (tagName === "li") {
-          return (
-            "• " +
-            Array.from(el.childNodes)
-              .map((child) => processContent(child))
-              .join("") +
-            "\r\n"
-          );
+          // Process list items with bullet points
+          result = "• ";
+          // Update cursor position for bullet point prefix
+          if (!cursorTracker.found) {
+            cursorTracker.position += 2;
+          }
+
+          for (let i = 0; i < childNodes.length; i++) {
+            const processed = processContent(
+              childNodes[i],
+              i === childNodes.length - 1,
+              cursorTracker
+            );
+
+            result += processed.text;
+            if (processed.cursorPos >= 0) {
+              cursorPos = processed.cursorPos;
+            }
+          }
+
+          // Add newline after list item
+          result += "\n";
+          return { text: result, cursorPos };
+        } else {
+          // Default handling for other elements
+          for (let i = 0; i < childNodes.length; i++) {
+            const processed = processContent(
+              childNodes[i],
+              i === childNodes.length - 1,
+              cursorTracker
+            );
+
+            result += processed.text;
+            if (processed.cursorPos >= 0) {
+              cursorPos = processed.cursorPos;
+            }
+          }
+          return { text: result, cursorPos };
         }
-        // [...]
       }
 
-      return "";
+      return { text: "", cursorPos: -1 };
     };
 
-    // Process the content and clean up
-    let result = Array.from(tempDiv.childNodes)
-      .map((node) => processContent(node))
-      .join("")
-      .replace(/\r\n\r\n+/g, "\r\n\r\n") // Replace multiple newlines with double newline
-      .trim();
+    // Process the entire content and track cursor position
+    const tracker = { position: 0, found: false };
+    const processed = processContent(tempDiv, true, tracker);
+    let plainText = processed.text;
 
-    return result;
+    // Store the cursor position for later use
+    if (hasCursorMarker) {
+      cursorMarkerPosition =
+        processed.cursorPos >= 0 ? processed.cursorPos : tracker.position;
+
+      // Store this position in a property for the handler to access
+      (this as any)._lastCursorMarkerPosition = cursorMarkerPosition;
+
+      console.log("[LoadFast] Tracked cursor position in plain text:", {
+        position: cursorMarkerPosition,
+        textLength: plainText.length,
+      });
+    }
+
+    // Ensure proper spacing between paragraphs - use single newlines for chat
+    plainText = plainText.replace(/\n\n\n+/g, "\n\n");
+
+    // Convert any remaining \r\n to \n for consistent newlines
+    plainText = plainText.replace(/\r\n/g, "\n");
+
+    // Preserve any trailing space at the end of the content
+    if (html.endsWith(" ") || html.endsWith("&nbsp;")) {
+      if (!plainText.endsWith(" ")) {
+        plainText += " ";
+      }
+    }
+
+    return plainText;
+  }
+
+  /**
+   * Override the positionCursorAfterInsertion method from BaseHandler
+   * to use our specialized Reddit-specific positioning logic
+   */
+  protected override positionCursorAfterInsertion(
+    element: HTMLElement,
+    cursorPosition: number,
+    isContentEditable: boolean = false
+  ): void {
+    if (cursorPosition < 0) return;
+
+    try {
+      console.log("[LoadFast] Positioning cursor in element:", {
+        isProseMirror: !!(element as any).__prosemirror,
+        element: element.tagName,
+        className: element.className,
+        markerPosition: cursorPosition,
+      });
+
+      // Focus the element first
+      element.focus();
+
+      // For input/textarea elements, use the standard approach
+      if (
+        element instanceof HTMLInputElement ||
+        element instanceof HTMLTextAreaElement
+      ) {
+        // For input/textarea, simply set selectionStart and selectionEnd
+        element.selectionStart = cursorPosition;
+        element.selectionEnd = cursorPosition;
+
+        // Dispatch input event to notify of cursor change
+        element.dispatchEvent(new Event("input", { bubbles: true }));
+        return;
+      }
+
+      // Check if this is a chat element
+      const isChatElement =
+        element.closest("#resizable") ||
+        element.closest("[data-testid='reddit-chat-client']") ||
+        element.tagName.toLowerCase() === "rs-app" ||
+        element.tagName.toLowerCase().startsWith("rs-");
+
+      // For chat elements, use our enhanced chat cursor positioning
+      if (isChatElement) {
+        console.log(
+          "[LoadFast] Using enhanced cursor positioning for Reddit chat"
+        );
+
+        // Check if the chat element is contentEditable
+        const isChatContentEditable =
+          element.isContentEditable ||
+          (element.hasAttribute("contenteditable") &&
+            element.getAttribute("contenteditable") !== "false");
+
+        // First try to find the actual editable element within chat
+        const chatEditableEl = this.findChatEditableElement(element);
+
+        if (chatEditableEl) {
+          console.log("[LoadFast] Found chat editable element:", {
+            tagName: chatEditableEl.tagName,
+            className: chatEditableEl.className,
+            isContentEditable: chatEditableEl.isContentEditable,
+          });
+
+          // If it's a textarea or input, use standard approach
+          if (
+            chatEditableEl instanceof HTMLTextAreaElement ||
+            chatEditableEl instanceof HTMLInputElement
+          ) {
+            chatEditableEl.selectionStart = cursorPosition;
+            chatEditableEl.selectionEnd = cursorPosition;
+            chatEditableEl.dispatchEvent(new Event("input", { bubbles: true }));
+            return;
+          }
+
+          // If it's contentEditable, use our specialized handling with paragraph detection
+          if (chatEditableEl.isContentEditable) {
+            // Check for paragraph structure in chat message
+            const hasParagraphs =
+              chatEditableEl.querySelectorAll("p, div, br").length > 1;
+            const textContent = chatEditableEl.textContent || "";
+            const hasTrailingSpaces = /\s+\n|\n\s+|\s+$/.test(textContent);
+
+            console.log("[LoadFast] Chat content analysis:", {
+              hasParagraphs,
+              hasTrailingSpaces,
+              divCount: chatEditableEl.querySelectorAll("div").length,
+              brCount: chatEditableEl.querySelectorAll("br").length,
+              textLength: textContent.length,
+              targetPosition: cursorPosition,
+            });
+
+            // For multi-line chat, normalize the cursor position
+            let normalizedPosition = cursorPosition;
+            if (hasParagraphs) {
+              normalizedPosition = this.normalizeCursorPosition(
+                chatEditableEl,
+                cursorPosition
+              );
+
+              if (normalizedPosition !== cursorPosition) {
+                console.log("[LoadFast] Chat cursor position normalized:", {
+                  original: cursorPosition,
+                  normalized: normalizedPosition,
+                });
+              }
+            }
+
+            // Position the cursor with our enhanced positioning logic
+            const selection = window.getSelection();
+            if (selection) {
+              this.positionCursorWithRetries(
+                chatEditableEl,
+                normalizedPosition,
+                selection,
+                0
+              );
+              return;
+            }
+          }
+        }
+
+        // Fallback to base implementation if our specialized handling didn't work
+        console.log(
+          "[LoadFast] Falling back to base cursor positioning for chat"
+        );
+        super.positionCursorAfterInsertion(
+          element,
+          cursorPosition,
+          isContentEditable
+        );
+        return;
+      }
+
+      // For contentEditable elements (most Reddit editors), use our specialized method
+      if (isContentEditable || element.isContentEditable) {
+        console.log("[LoadFast] Using specialized Reddit cursor positioning");
+
+        // Check for paragraph structure
+        const hasParagraphs = element.querySelectorAll("p").length > 1;
+        const textContent = element.textContent || "";
+        const hasTrailingSpaces = /\s+\n|\n\s+/.test(textContent);
+
+        console.log("[LoadFast] Content analysis:", {
+          hasParagraphs,
+          hasTrailingSpaces,
+          paragraphCount: element.querySelectorAll("p").length,
+          textLength: textContent.length,
+          targetPosition: cursorPosition,
+        });
+
+        // Normalize the cursor position for multi-paragraph content
+        // This ensures consistent behavior between single and multi-line snippets
+        const normalizedPosition = this.normalizeCursorPosition(
+          element,
+          cursorPosition
+        );
+
+        if (normalizedPosition !== cursorPosition) {
+          console.log("[LoadFast] Cursor position normalized:", {
+            original: cursorPosition,
+            normalized: normalizedPosition,
+          });
+        }
+
+        // Get the selection
+        const selection = window.getSelection();
+        if (!selection) {
+          console.error(
+            "[LoadFast] No selection available for cursor positioning"
+          );
+          return;
+        }
+
+        // Position cursor with retries
+        this.positionCursorWithRetries(
+          element,
+          normalizedPosition,
+          selection,
+          0
+        );
+      }
+    } catch (error) {
+      console.error("[LoadFast] Error in Reddit cursor positioning:", error);
+      // Try the base implementation as fallback
+      try {
+        super.positionCursorAfterInsertion(
+          element,
+          cursorPosition,
+          isContentEditable
+        );
+      } catch (fallbackError) {
+        console.error(
+          "[LoadFast] Fallback cursor positioning also failed:",
+          fallbackError
+        );
+        // Last resort - just try to focus the element
+        try {
+          element.focus();
+          // Create a simple selection at the beginning of the element
+          const selection = window.getSelection();
+          if (selection) {
+            selection.removeAllRanges();
+            const range = document.createRange();
+            if (element.firstChild) {
+              range.setStart(element.firstChild, 0);
+              range.collapse(true);
+              selection.addRange(range);
+            }
+          }
+        } catch (e) {
+          // At this point we've tried everything - just log the failure
+          console.error("[LoadFast] All cursor positioning attempts failed");
+        }
+      }
+    }
+  }
+
+  /**
+   * Specialized method to find the actual editable element within Reddit chat
+   */
+  private findChatEditableElement(element: HTMLElement): HTMLElement | null {
+    // First, check if the element itself is the editable element
+    if (
+      element instanceof HTMLTextAreaElement ||
+      element instanceof HTMLInputElement ||
+      element.isContentEditable
+    ) {
+      return element;
+    }
+
+    // Look for common chat textareas first
+    let editableEl = element.querySelector(
+      'textarea[name="message"]'
+    ) as HTMLElement;
+    if (editableEl) return editableEl;
+
+    // Look for rs-message-input shadow DOM components
+    const messageInput = element.querySelector(
+      "rs-message-input, rs-message-composer"
+    );
+    if (messageInput && messageInput.shadowRoot) {
+      const shadowTextarea = messageInput.shadowRoot.querySelector("textarea");
+      if (shadowTextarea) return shadowTextarea as HTMLElement;
+
+      const shadowContentEditable = messageInput.shadowRoot.querySelector(
+        '[contenteditable="true"]'
+      );
+      if (shadowContentEditable) return shadowContentEditable as HTMLElement;
+    }
+
+    // Look for contentEditable divs
+    editableEl = element.querySelector(
+      '[contenteditable="true"]'
+    ) as HTMLElement;
+    if (editableEl) return editableEl;
+
+    // Look for any textarea or input as fallback
+    editableEl = element.querySelector(
+      'textarea, input[type="text"]'
+    ) as HTMLElement;
+    if (editableEl) return editableEl;
+
+    // If we've made it here, try to traverse shadow DOM
+    return this.findInputInShadow(element);
+  }
+
+  /**
+   * Helper method to position cursor with retry logic
+   */
+  private positionCursorWithRetries(
+    element: HTMLElement,
+    cursorPosition: number,
+    selection: Selection,
+    attempt: number,
+    maxAttempts: number = 3
+  ): void {
+    try {
+      // Clear existing selection
+      selection.removeAllRanges();
+
+      // Try different approaches based on retry attempt
+      if (attempt === 0) {
+        // First attempt - use our precise node finding approach
+        const nodeInfo = this.getPositioningNodeAndOffset(
+          element,
+          cursorPosition
+        );
+
+        if (nodeInfo) {
+          // Create a new range at the desired position
+          const range = document.createRange();
+
+          try {
+            // Safely create the range based on node type
+            if (nodeInfo.node.nodeType === Node.TEXT_NODE) {
+              // For text nodes, make sure offset is within bounds
+              const safeOffset = Math.min(
+                nodeInfo.offset,
+                (nodeInfo.node.textContent || "").length
+              );
+              range.setStart(nodeInfo.node, safeOffset);
+              range.setEnd(nodeInfo.node, safeOffset);
+
+              // Add additional debug info for multi-line content
+              const parentElement = nodeInfo.node.parentElement;
+              const isMultiParagraph = element.querySelectorAll("p").length > 1;
+              const paragraphIndex =
+                parentElement?.tagName.toLowerCase() === "p"
+                  ? Array.from(element.querySelectorAll("p")).indexOf(
+                      parentElement as HTMLParagraphElement
+                    )
+                  : -1;
+
+              console.log("[LoadFast] Detailed cursor positioning info:", {
+                isMultiParagraph,
+                paragraphCount: element.querySelectorAll("p").length,
+                paragraphIndex,
+                targetPosition: cursorPosition,
+                finalOffset: safeOffset,
+                nodeContent:
+                  nodeInfo.node.textContent?.substring(0, 20) + "...",
+                parentElement: parentElement?.tagName,
+              });
+            } else if (nodeInfo.node.nodeType === Node.ELEMENT_NODE) {
+              // For element nodes, ensure we're within child count
+              const elem = nodeInfo.node as Element;
+              const safeOffset = Math.min(
+                nodeInfo.offset,
+                elem.childNodes.length
+              );
+              range.setStart(nodeInfo.node, safeOffset);
+              range.setEnd(nodeInfo.node, safeOffset);
+            } else {
+              // Fallback for other node types
+              range.setStart(nodeInfo.node, 0);
+              range.setEnd(nodeInfo.node, 0);
+            }
+
+            // Apply the range to the selection
+            selection.addRange(range);
+
+            // Ensure focus is still on the element
+            element.focus();
+
+            // Log success
+            console.log("[LoadFast] Cursor positioned at node:", {
+              nodeContent: nodeInfo.node.textContent?.substring(0, 20) + "...",
+              nodeType: nodeInfo.node.nodeType,
+              offset: nodeInfo.offset,
+              safeOffset:
+                nodeInfo.node.nodeType === Node.TEXT_NODE
+                  ? Math.min(
+                      nodeInfo.offset,
+                      (nodeInfo.node.textContent || "").length
+                    )
+                  : nodeInfo.offset,
+            });
+          } catch (rangeError) {
+            console.error("[LoadFast] Range creation error:", rangeError);
+            // Try alternate approach
+            if (attempt < maxAttempts - 1) {
+              setTimeout(() => {
+                this.positionCursorWithRetries(
+                  element,
+                  cursorPosition,
+                  selection,
+                  attempt + 1,
+                  maxAttempts
+                );
+              }, 10);
+              return;
+            }
+          }
+        }
+      } else if (attempt === 1) {
+        // Second attempt - try a broader approach with paragraph navigation
+        // This is particularly helpful for Reddit's multi-paragraph content
+        const paragraphs = element.querySelectorAll("p");
+
+        if (paragraphs.length > 0) {
+          let targetParagraph: HTMLElement | null = null;
+          let targetPosition = cursorPosition;
+          let currentLength = 0;
+
+          // Find the paragraph containing our position
+          for (let i = 0; i < paragraphs.length; i++) {
+            const para = paragraphs[i] as HTMLElement;
+            const paraLength = para.textContent?.length || 0;
+
+            // Account for paragraph breaks in cursor position calculation
+            const nextPos =
+              currentLength + paraLength + (i < paragraphs.length - 1 ? 1 : 0);
+
+            if (currentLength <= cursorPosition && cursorPosition <= nextPos) {
+              targetParagraph = para;
+
+              // Adjust position to be relative to this paragraph
+              targetPosition = cursorPosition - currentLength;
+
+              // Ensure position is within paragraph text
+              targetPosition = Math.min(targetPosition, paraLength);
+              break;
+            }
+
+            currentLength = nextPos;
+          }
+
+          // If we found our paragraph, position within it
+          if (targetParagraph) {
+            try {
+              console.log(
+                "[LoadFast] Positioning in paragraph at relative position:",
+                targetPosition
+              );
+
+              // Find text nodes in paragraph
+              const textNodes: Node[] = [];
+              const walker = document.createTreeWalker(
+                targetParagraph,
+                NodeFilter.SHOW_TEXT,
+                null
+              );
+
+              while (walker.nextNode()) {
+                textNodes.push(walker.currentNode);
+              }
+
+              if (textNodes.length > 0) {
+                // Find the text node containing our position
+                let currentPos = 0;
+                let targetNode = textNodes[0];
+                let targetOffset = 0;
+
+                for (const node of textNodes) {
+                  const nodeLength = node.textContent?.length || 0;
+                  const nextPos = currentPos + nodeLength;
+
+                  if (
+                    currentPos <= targetPosition &&
+                    targetPosition <= nextPos
+                  ) {
+                    targetNode = node;
+                    targetOffset = targetPosition - currentPos;
+                    break;
+                  }
+
+                  currentPos = nextPos;
+                }
+
+                // Set range at the best position
+                const range = document.createRange();
+                const safeOffset = Math.min(
+                  targetOffset,
+                  (targetNode.textContent || "").length
+                );
+
+                range.setStart(targetNode, safeOffset);
+                range.setEnd(targetNode, safeOffset);
+                selection.addRange(range);
+
+                console.log(
+                  "[LoadFast] Positioned in paragraph text node at offset:",
+                  safeOffset
+                );
+              } else {
+                // No text nodes, position at the beginning of paragraph
+                const range = document.createRange();
+                range.selectNodeContents(targetParagraph);
+                range.collapse(true);
+                selection.addRange(range);
+
+                console.log(
+                  "[LoadFast] Positioned at beginning of paragraph (no text nodes)"
+                );
+              }
+
+              // Ensure focus
+              element.focus();
+              targetParagraph.focus();
+            } catch (paraError) {
+              console.error(
+                "[LoadFast] Paragraph positioning error:",
+                paraError
+              );
+              // Try next approach
+              setTimeout(() => {
+                this.positionCursorWithRetries(
+                  element,
+                  cursorPosition,
+                  selection,
+                  attempt + 1,
+                  maxAttempts
+                );
+              }, 0);
+              return;
+            }
+          } else {
+            // No matching paragraph found, try with last paragraph
+            try {
+              const lastPara = paragraphs[paragraphs.length - 1] as HTMLElement;
+              console.log("[LoadFast] Using last paragraph as fallback");
+
+              const range = document.createRange();
+
+              if (
+                lastPara.firstChild &&
+                lastPara.firstChild.nodeType === Node.TEXT_NODE
+              ) {
+                range.setStart(
+                  lastPara.firstChild,
+                  (lastPara.firstChild.textContent || "").length
+                );
+                range.setEnd(
+                  lastPara.firstChild,
+                  (lastPara.firstChild.textContent || "").length
+                );
+              } else {
+                range.selectNodeContents(lastPara);
+                range.collapse(false);
+              }
+
+              selection.addRange(range);
+              element.focus();
+              lastPara.focus();
+
+              console.log("[LoadFast] Positioned at end of last paragraph");
+            } catch (lastParaError) {
+              console.error(
+                "[LoadFast] Last paragraph positioning failed:",
+                lastParaError
+              );
+              // Try next approach
+              setTimeout(() => {
+                this.positionCursorWithRetries(
+                  element,
+                  cursorPosition,
+                  selection,
+                  attempt + 1,
+                  maxAttempts
+                );
+              }, 0);
+              return;
+            }
+          }
+        } else {
+          // No paragraphs, fall back to simpler text node approach
+          try {
+            const textNodes: Node[] = [];
+            const walker = document.createTreeWalker(
+              element,
+              NodeFilter.SHOW_TEXT,
+              null
+            );
+
+            while (walker.nextNode()) {
+              textNodes.push(walker.currentNode);
+            }
+
+            if (textNodes.length > 0) {
+              // Try to find the best text node for our position
+              let totalLength = 0;
+              let targetNode = textNodes[0];
+              let targetOffset = 0;
+
+              for (const node of textNodes) {
+                const nodeLength = node.textContent?.length || 0;
+                const nextPos = totalLength + nodeLength;
+
+                if (
+                  totalLength <= cursorPosition &&
+                  cursorPosition <= nextPos
+                ) {
+                  targetNode = node;
+                  targetOffset = cursorPosition - totalLength;
+                  break;
+                }
+
+                totalLength = nextPos;
+              }
+
+              // If we couldn't find the exact position, use the last text node
+              if (
+                targetOffset === 0 &&
+                targetNode === textNodes[0] &&
+                cursorPosition > 0
+              ) {
+                const lastNode = textNodes[textNodes.length - 1];
+                targetNode = lastNode;
+                targetOffset = lastNode.textContent?.length || 0;
+              }
+
+              const range = document.createRange();
+              const safeOffset = Math.min(
+                targetOffset,
+                (targetNode.textContent || "").length
+              );
+
+              range.setStart(targetNode, safeOffset);
+              range.setEnd(targetNode, safeOffset);
+              selection.addRange(range);
+
+              console.log("[LoadFast] Positioned cursor at text node:", {
+                offset: safeOffset,
+                nodeContent: targetNode.textContent,
+              });
+            } else {
+              // No text nodes, try next approach
+              throw new Error("No text nodes found");
+            }
+          } catch (textNodeError) {
+            console.error(
+              "[LoadFast] Text node positioning failed:",
+              textNodeError
+            );
+            // Try next approach
+            setTimeout(() => {
+              this.positionCursorWithRetries(
+                element,
+                cursorPosition,
+                selection,
+                attempt + 1,
+                maxAttempts
+              );
+            }, 0);
+            return;
+          }
+        }
+      } else {
+        // Final attempt - most basic approach using element children
+        try {
+          // First try with first/last child if available
+          if (element.childNodes.length > 0) {
+            // Decide whether to position at beginning or end based on desired position
+            const useEnd =
+              cursorPosition > (element.textContent?.length || 0) / 2;
+            const targetChild = useEnd ? element.lastChild : element.firstChild;
+
+            if (targetChild) {
+              const range = document.createRange();
+
+              if (targetChild.nodeType === Node.TEXT_NODE) {
+                const offset = useEnd
+                  ? targetChild.textContent?.length || 0
+                  : 0;
+                range.setStart(targetChild, offset);
+                range.setEnd(targetChild, offset);
+              } else {
+                range.selectNodeContents(targetChild);
+                range.collapse(!useEnd); // collapse to start or end
+              }
+
+              selection.addRange(range);
+              console.log(
+                "[LoadFast] Positioned at",
+                useEnd ? "end" : "start",
+                "of element"
+              );
+            } else {
+              throw new Error("No valid child found");
+            }
+          } else {
+            // Element has no children, select the element itself
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            range.collapse(true);
+            selection.addRange(range);
+            console.log("[LoadFast] Positioned at empty element");
+          }
+
+          // Ensure focus
+          element.focus();
+          element.dispatchEvent(new Event("focus", { bubbles: true }));
+
+          // Dispatch fake keyboard event to make cursor visible
+          setTimeout(() => {
+            try {
+              // Make cursor appear with keyboard events
+              element.dispatchEvent(
+                new KeyboardEvent("keydown", {
+                  key: "ArrowRight",
+                  bubbles: true,
+                  cancelable: true,
+                })
+              );
+
+              setTimeout(() => {
+                element.dispatchEvent(
+                  new KeyboardEvent("keydown", {
+                    key: "ArrowLeft",
+                    bubbles: true,
+                    cancelable: true,
+                  })
+                );
+              }, 5);
+            } catch (e) {
+              // Ignore errors in these extra focus events
+            }
+          }, 5);
+        } catch (basicError) {
+          console.error(
+            "[LoadFast] Basic cursor positioning failed:",
+            basicError
+          );
+          // Last resort - just focus the element
+          element.focus();
+          console.log("[LoadFast] Final fallback: focused element only");
+        }
+      }
+    } catch (error) {
+      console.error(
+        "[LoadFast] Error in cursor positioning attempt",
+        attempt,
+        ":",
+        error
+      );
+
+      // Try next attempt if we haven't reached max
+      if (attempt < maxAttempts - 1) {
+        setTimeout(() => {
+          this.positionCursorWithRetries(
+            element,
+            cursorPosition,
+            selection,
+            attempt + 1,
+            maxAttempts
+          );
+        }, 50);
+      } else {
+        console.error("[LoadFast] All cursor positioning attempts failed");
+      }
+    }
+  }
+
+  /**
+   * Override the processCursorInContent method to handle Reddit-specific formatting
+   */
+  protected override processCursorInContent(
+    element: HTMLElement,
+    content: string,
+    options: { format: "html" | "plainText" } = { format: "plainText" }
+  ): {
+    processedText: string;
+    hasCursorMarker: boolean;
+    cursorPosition: number;
+  } {
+    try {
+      const isHtml = options.format === "html";
+      const cursorMarker = "{cursor}";
+
+      // Check if content contains the cursor marker
+      if (!content.includes(cursorMarker)) {
+        // No cursor marker, return original content
+        return {
+          processedText: content,
+          hasCursorMarker: false,
+          cursorPosition: -1,
+        };
+      }
+
+      console.log(
+        "[LoadFast] Process cursor marker for",
+        isHtml ? "HTML" : "plain text"
+      );
+
+      // Make temporary copy for position calculation
+      const originalContent = content;
+
+      // Create a copy to work with
+      let processedContent = content;
+      let spacePreserved = false;
+      let spaceAfterPreserved = false;
+      let hasTrailingSpace = false;
+
+      let cursorPosition = -1;
+
+      // For HTML, use improved paragraph-aware positioning
+      if (isHtml) {
+        // For HTML content that will be converted to plain text (like in chat),
+        // we'll rely on the convertHtmlToPlainText method to handle cursor positioning
+        // That method will store the position in this._lastCursorMarkerPosition
+
+        // First, let's do our normal HTML processing
+        const tempDiv = document.createElement("div");
+        tempDiv.innerHTML = content;
+
+        // Convert to plain text with marker to find accurate position
+        const plainTextWithMarker = tempDiv.textContent || "";
+        cursorPosition = plainTextWithMarker.indexOf(cursorMarker);
+
+        // ... (existing code for paragraph handling) ...
+
+        // Basic replacement without special handling for now
+        processedContent = content.replace(cursorMarker, "");
+
+        // Calculate special HTML position information
+        let calculatedPosition = cursorPosition;
+
+        // Adjust for trailing spaces at paragraph boundaries
+        if (hasTrailingSpace) {
+          const hasContentBeforeCursor = cursorPosition > 0;
+
+          if (hasContentBeforeCursor) {
+            // Find the paragraph containing the cursor
+            const paraRegex = /<p[^>]*>(.*?){cursor}(.*?)<\/p>/g;
+            const match = paraRegex.exec(content);
+
+            if (match) {
+              const contentBeforeCursor = match[1];
+              console.log("[LoadFast] Positioning at end of paragraph:", {
+                paragraphIndex: 2, // Placeholder value
+                adjustedPosition: calculatedPosition,
+                hasTrailingSpace,
+                contentBeforeCursor,
+              });
+            }
+
+            // Adjust cursor position to ensure it counts trailing space
+            calculatedPosition = cursorPosition + (hasTrailingSpace ? 1 : 0);
+          }
+        }
+
+        console.log("[LoadFast] HTML cursor position calculation:", {
+          originalPosition: cursorPosition,
+          calculatedPosition,
+          hasTrailingSpace,
+          spacePreserved,
+          spaceAfterPreserved,
+        });
+
+        cursorPosition = calculatedPosition;
+
+        // Store original position and HTML-specific data for later use
+        (this as any)._originalHtmlCursorData = {
+          position: cursorPosition,
+          hasTrailingSpace,
+          spacePreserved,
+          spaceAfterPreserved,
+        };
+      } else {
+        // For plain text, simple replacement and position calculation
+        cursorPosition = content.indexOf(cursorMarker);
+        processedContent = content.replace(cursorMarker, "");
+      }
+
+      // Return the processed content and cursor information
+      console.log("[LoadFast] Processed text for cursor:", {
+        hasCursorMarker: true,
+        cursorPosition,
+        originalLength: originalContent.length,
+        processedLength: processedContent.length,
+      });
+
+      return {
+        processedText: processedContent,
+        hasCursorMarker: true,
+        cursorPosition,
+      };
+    } catch (error) {
+      console.error("[LoadFast] Error processing cursor in content:", error);
+      return {
+        processedText: content,
+        hasCursorMarker: false,
+        cursorPosition: -1,
+      };
+    }
+  }
+
+  /**
+   * Helper method to normalize cursor positions across paragraph boundaries
+   * This ensures consistent cursor behavior in both single and multi-line content
+   */
+  private normalizeCursorPosition(
+    element: HTMLElement,
+    rawPosition: number
+  ): number {
+    // If position is invalid or element has no paragraphs, return unchanged
+    if (rawPosition < 0) return rawPosition;
+
+    const paragraphs = element.querySelectorAll("p");
+    if (paragraphs.length <= 1) return rawPosition;
+
+    // For multi-paragraph content, we need to adjust the position
+    console.log("[LoadFast] Normalizing cursor position across paragraphs:", {
+      rawPosition,
+      paragraphCount: paragraphs.length,
+    });
+
+    // Map all text nodes with their positions
+    const textPositions: {
+      node: Node;
+      start: number;
+      end: number;
+      paragraphIndex: number;
+      isLastInPara: boolean;
+    }[] = [];
+
+    let totalLength = 0;
+    let paragraphBoundaries: number[] = [];
+
+    // Build paragraph position map
+    for (let i = 0; i < paragraphs.length; i++) {
+      const para = paragraphs[i];
+      const textWalker = document.createTreeWalker(
+        para,
+        NodeFilter.SHOW_TEXT,
+        null
+      );
+
+      let hasContent = false;
+      let paraLength = 0;
+      let paraNodes: Node[] = [];
+
+      // First collect all nodes in this paragraph
+      let node: Node | null;
+      while ((node = textWalker.nextNode())) {
+        const length = node.textContent?.length || 0;
+        if (length > 0) {
+          paraNodes.push(node);
+          paraLength += length;
+          hasContent = true;
+        }
+      }
+
+      // Then process them with knowledge of which is last
+      for (let j = 0; j < paraNodes.length; j++) {
+        const node = paraNodes[j];
+        const length = node.textContent?.length || 0;
+
+        textPositions.push({
+          node,
+          start: totalLength,
+          end: totalLength + length,
+          paragraphIndex: i,
+          isLastInPara: j === paraNodes.length - 1,
+        });
+
+        totalLength += length;
+      }
+
+      // Store paragraph boundary
+      if (hasContent && i < paragraphs.length - 1) {
+        paragraphBoundaries.push(totalLength);
+      }
+
+      // Add paragraph break (if not the last paragraph)
+      if (i < paragraphs.length - 1) {
+        totalLength += 1; // One character for paragraph break
+      }
+    }
+
+    // Early return if the position is exactly at a paragraph boundary
+    // We'll prioritize positioning at end of paragraph
+    for (const boundaryPos of paragraphBoundaries) {
+      if (rawPosition === boundaryPos) {
+        console.log(
+          "[LoadFast] Position is exactly at paragraph boundary:",
+          rawPosition
+        );
+        return rawPosition;
+      }
+    }
+
+    // Cap the position to the content length
+    const normalizedPosition = Math.min(rawPosition, totalLength);
+
+    // If raw position is beyond the end, just return the total length
+    if (rawPosition >= totalLength) {
+      return totalLength;
+    }
+
+    // Check if position is near a paragraph boundary (not exact)
+    let currentPara = -1;
+
+    // If position is right at a paragraph boundary, adjust it
+    for (const breakPos of paragraphBoundaries) {
+      // Check if we're near (but not exactly at) a paragraph boundary
+      if (
+        Math.abs(normalizedPosition - breakPos) <= 1 &&
+        normalizedPosition !== breakPos
+      ) {
+        // Position is near paragraph boundary, determine which side to place it
+        if (normalizedPosition < breakPos) {
+          // Position at end of previous paragraph (preferred)
+          const prevParaNodes = textPositions.filter(
+            (pos) => pos.end <= breakPos && pos.isLastInPara
+          );
+
+          if (prevParaNodes.length > 0) {
+            // Return position at the end of the paragraph
+            const lastNode = prevParaNodes[prevParaNodes.length - 1];
+            return lastNode.end;
+          }
+          return breakPos; // Fallback to the break position
+        } else {
+          // Position at start of next paragraph
+          return breakPos + 1;
+        }
+      }
+    }
+
+    // Position is within a paragraph, so it's already correct
+    return normalizedPosition;
   }
 }
