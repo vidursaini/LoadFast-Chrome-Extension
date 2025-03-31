@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "LoadFast: Lightning-Fast Text Expansion",
-  "version": "2.0",
+  "version": "2.1.0",
   "description": "The best text expander for Chrome. Expand text with lightning speed. Insert snippets and templates with ease.",
   "permissions": [
     "storage",
