@@ -1,6 +1,8 @@
 import { BaseHandler } from "./baseHandler";
 import { EditorCapabilities } from "../detection/capabilities";
 import { InsertionResult } from "../types/insertionResult";
+import { CURSOR_MARKER } from "../../utils/cursorUtils";
+import { InsertOptions, FormatType } from "../formatting/types/FormattingTypes";
 
 export class GmailHandler extends BaseHandler {
   private static instance: GmailHandler | null = null;
@@ -392,6 +394,7 @@ export class GmailHandler extends BaseHandler {
 
           if (deleteSuccess) {
             const hasHTMLTags = /<[a-z][\s\S]*>/i.test(snippet.content);
+            const hasCursorMarker = snippet.content.includes(CURSOR_MARKER);
 
             // Determine final content to insert with correct spacing
             let contentToInsert = snippet.content;
@@ -414,8 +417,10 @@ export class GmailHandler extends BaseHandler {
               element,
               contentToInsert,
               {
-                format: hasHTMLTags ? "html" : "plainText",
+                format: hasHTMLTags ? "html" : ("plainText" as FormatType),
+                preserveFormatting: true,
                 preserveSpace: hasSpaceBeforeTrigger && hasHTMLTags,
+                hasCursorMarker: hasCursorMarker,
               }
             );
 
@@ -540,9 +545,97 @@ export class GmailHandler extends BaseHandler {
   public async insertText(
     element: HTMLElement,
     text: string,
-    options?: { format?: string; preserveSpace?: boolean }
+    options?: InsertOptions & {
+      preserveSpace?: boolean;
+      hasCursorMarker?: boolean;
+    }
   ): Promise<InsertionResult> {
     try {
+      // Process cursor marker if present
+      let cursorPosition = -1;
+      let processedText = text;
+      let hasCursorMarker = options?.hasCursorMarker || false;
+
+      if (hasCursorMarker) {
+        // Special handling for cursor markers wrapped in spans (for Gmail)
+        // Look for pattern like <span class="cursor-marker"...>{cursor}</span>
+        const spanCursorRegex =
+          /<span[^>]*class="cursor-marker"[^>]*>.*?\{cursor\}.*?<\/span>/i;
+
+        if (spanCursorRegex.test(text)) {
+          console.log("[LoadFast] Detected cursor marker in a span element");
+
+          // Simpler approach: just remove the entire span
+          processedText = text.replace(spanCursorRegex, "");
+
+          // Create a temporary element to determine cursor position
+          const tempDiv = document.createElement("div");
+
+          // We'll insert a special marker at the position where the span was removed
+          // First get the original HTML
+          tempDiv.innerHTML = text;
+          const cursorSpan = tempDiv.querySelector("span.cursor-marker");
+
+          if (cursorSpan) {
+            // Replace the span with a marker character
+            const marker = document.createTextNode("\uFEFF"); // Zero-width non-breaking space
+            cursorSpan.parentNode?.replaceChild(marker, cursorSpan);
+
+            // Get the text content up to our marker to determine cursor position
+            const textContent = tempDiv.textContent || "";
+            const markerPos = textContent.indexOf("\uFEFF");
+
+            if (markerPos !== -1) {
+              cursorPosition = markerPos;
+              hasCursorMarker = true;
+
+              console.log("[LoadFast] Simplified cursor handling:", {
+                cursorPosition,
+                originalHTML: text,
+                processedHTML: processedText,
+              });
+            } else {
+              // Fall back to standard processing if marker not found
+              const cursorInfo = this.processCursorInContent(
+                element,
+                text,
+                options
+              );
+              processedText = cursorInfo.processedText;
+              hasCursorMarker = cursorInfo.hasCursorMarker;
+              cursorPosition = cursorInfo.cursorPosition;
+            }
+          } else {
+            // If we can't find the span for some reason, use standard processing
+            const cursorInfo = this.processCursorInContent(
+              element,
+              text,
+              options
+            );
+            processedText = cursorInfo.processedText;
+            hasCursorMarker = cursorInfo.hasCursorMarker;
+            cursorPosition = cursorInfo.cursorPosition;
+          }
+        } else {
+          // Use the BaseHandler's cursor processing method for normal cursor markers
+          const cursorInfo = this.processCursorInContent(
+            element,
+            text,
+            options
+          );
+          processedText = cursorInfo.processedText;
+          hasCursorMarker = cursorInfo.hasCursorMarker;
+          cursorPosition = cursorInfo.cursorPosition;
+
+          console.log("[LoadFast] Processed cursor marker:", {
+            hasCursorMarker,
+            cursorPosition,
+            originalText: text,
+            processedText,
+          });
+        }
+      }
+
       // For Gmail: Focus the element first to ensure it receives input
       element.focus();
 
@@ -565,36 +658,36 @@ export class GmailHandler extends BaseHandler {
 
       if (options?.format === "html") {
         // Handle HTML insertion with or without space
-        let contentToInsert = text;
+        let contentToInsert = processedText;
 
         if (options.preserveSpace) {
           // Add a space before HTML content
           // Gmail's contenteditable behaves differently with HTML
-          if (text.startsWith("<")) {
+          if (processedText.startsWith("<")) {
             // Insert a non-breaking space as separate text node before HTML
             const range = selection.getRangeAt(0);
             const spaceNode = doc.createTextNode(" ");
             range.insertNode(spaceNode);
 
             // Now insert HTML at the new cursor position
-            doc.execCommand("insertHTML", false, text);
+            doc.execCommand("insertHTML", false, processedText);
           } else {
             // Already has text before HTML tags, just add space
-            contentToInsert = " " + text;
+            contentToInsert = " " + processedText;
             doc.execCommand("insertHTML", false, contentToInsert);
           }
         } else {
           // No space needed, regular insertion
-          doc.execCommand("insertHTML", false, text);
+          doc.execCommand("insertHTML", false, processedText);
         }
       } else {
         // Plain text insertion - execCommand respects spaces
-        if (!doc.execCommand("insertText", false, text)) {
+        if (!doc.execCommand("insertText", false, processedText)) {
           // Fallback method if execCommand fails
           console.log("[LoadFast] execCommand failed, using DOM insertion");
 
           const range = selection.getRangeAt(0);
-          const textNode = doc.createTextNode(text);
+          const textNode = doc.createTextNode(processedText);
           range.insertNode(textNode);
 
           // Move cursor to end of inserted text
@@ -618,12 +711,15 @@ export class GmailHandler extends BaseHandler {
 
             let node;
             while ((node = walk.nextNode())) {
-              if (node.textContent && node.textContent.includes(text)) {
+              if (
+                node.textContent &&
+                node.textContent.includes(processedText)
+              ) {
                 textNodes.push(node);
               }
             }
 
-            if (textNodes.length > 0) {
+            if (textNodes.length > 0 && !hasCursorMarker) {
               // Use the last matching node (most likely our insertion)
               const lastNode = textNodes[textNodes.length - 1];
 
@@ -643,6 +739,23 @@ export class GmailHandler extends BaseHandler {
             console.error("[LoadFast] Error positioning cursor:", e);
           }
         });
+      }
+
+      // If a cursor marker was processed, position the cursor accordingly
+      if (hasCursorMarker && cursorPosition >= 0) {
+        // Use BaseHandler's cursor positioning method
+        // Slight delay to ensure content is properly inserted first
+        setTimeout(() => {
+          this.positionCursorAfterInsertion(
+            element,
+            cursorPosition,
+            element.isContentEditable
+          );
+          console.log(
+            "[LoadFast] Positioned cursor at marker position:",
+            cursorPosition
+          );
+        }, 50);
       }
 
       // Trigger input event so Gmail knows content changed
