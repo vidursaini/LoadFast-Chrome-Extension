@@ -5,7 +5,8 @@ import { InsertionResult } from "../formatting/types/FormattingTypes";
 
 export class XHandler extends BaseHandler {
   protected config: SiteConfig;
-  protected selectors: {
+  protected override selectors: string[] = [];
+  protected selectorsMap: {
     editor: string;
     root: string;
     spaContainer: string;
@@ -34,7 +35,7 @@ export class XHandler extends BaseHandler {
 
     super(xCapabilities);
     this.config = getSiteConfig(window.location.hostname);
-    this.selectors = {
+    this.selectorsMap = {
       editor:
         '[contenteditable="true"], [role="textbox"], [data-testid="searchBox"], textarea',
       root: '[role="textbox"], [contenteditable="true"], [data-testid="searchBox"], textarea',
@@ -45,6 +46,7 @@ export class XHandler extends BaseHandler {
         )
       ),
     };
+    this.selectors = Object.values(this.selectorsMap);
   }
 
   public static getInstance(): XHandler {
@@ -80,9 +82,9 @@ export class XHandler extends BaseHandler {
     text: string
   ): Promise<InsertionResult> {
     try {
-      const editorRoot = element.closest(this.selectors.root);
+      const editorRoot = element.closest(this.selectorsMap.root);
       const textbox =
-        editorRoot?.querySelector(this.selectors.editor) || element;
+        editorRoot?.querySelector(this.selectorsMap.editor) || element;
 
       if (!textbox) {
         console.error("[LoadFast] No editor element found");
@@ -99,6 +101,10 @@ export class XHandler extends BaseHandler {
       try {
         // Handle TEXTAREA elements differently
         if (textbox.tagName === "TEXTAREA") {
+          // Process cursor markers in content
+          const { processedText, hasCursorMarker, cursorPosition } =
+            this.processCursorInContent(textbox as HTMLElement, text);
+
           // For textareas, we need to convert HTML to plain text with X's formatting
           const textarea = textbox as HTMLTextAreaElement;
           const start = textarea.selectionStart || 0;
@@ -107,8 +113,8 @@ export class XHandler extends BaseHandler {
 
           // Convert HTML to X's formatted text
           const formattedText = hasHTMLTags
-            ? this.convertHtmlToPlainText(text)
-            : text;
+            ? this.convertHtmlToPlainText(processedText)
+            : processedText;
 
           // Insert text at cursor position
           textarea.value =
@@ -116,10 +122,27 @@ export class XHandler extends BaseHandler {
             formattedText +
             currentValue.slice(end);
 
-          // Move cursor to end of inserted text
-          const newPosition = start + formattedText.length;
-          textarea.selectionStart = newPosition;
-          textarea.selectionEnd = newPosition;
+          // If there was a cursor marker, position the cursor there
+          if (hasCursorMarker) {
+            // Calculate the final cursor position
+            const finalCursorPosition = start + cursorPosition;
+
+            console.log("[LoadFast] Positioning cursor in textarea:", {
+              start,
+              cursorPosition,
+              finalCursorPosition,
+              hasCursorMarker,
+            });
+
+            // Position cursor at the calculated position
+            textarea.selectionStart = finalCursorPosition;
+            textarea.selectionEnd = finalCursorPosition;
+          } else {
+            // Otherwise move cursor to end of inserted text
+            const newPosition = start + formattedText.length;
+            textarea.selectionStart = newPosition;
+            textarea.selectionEnd = newPosition;
+          }
 
           // Notify the editor
           textarea.dispatchEvent(new Event("input", { bubbles: true }));
@@ -361,10 +384,10 @@ export class XHandler extends BaseHandler {
     }
 
     const isValid =
-      element.matches(this.selectors.editor) ||
-      element.matches(this.selectors.root) ||
-      element.closest(this.selectors.editor) !== null ||
-      element.closest(this.selectors.root) !== null;
+      element.matches(this.selectorsMap.editor) ||
+      element.matches(this.selectorsMap.root) ||
+      element.closest(this.selectorsMap.editor) !== null ||
+      element.closest(this.selectorsMap.root) !== null;
 
     console.log("[LoadFast] Element validation:", {
       element: element.tagName,
@@ -536,7 +559,7 @@ export class XHandler extends BaseHandler {
       }
     });
 
-    const spaContainer = document.querySelector(this.selectors.spaContainer);
+    const spaContainer = document.querySelector(this.selectorsMap.spaContainer);
     if (spaContainer) {
       this.mutationObserver.observe(spaContainer, {
         childList: true,
