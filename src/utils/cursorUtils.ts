@@ -503,7 +503,12 @@ export function positionCursorInElement(
 
     // Use a slight delay to ensure content is fully rendered
     setTimeout(() => {
-      const selection = window.getSelection();
+      // *** Use element's context for document and window ***
+      const ownerDocument = element.ownerDocument;
+      const ownerWindow = ownerDocument.defaultView || window; // Fallback to global window
+      const selection = ownerWindow.getSelection();
+      // *** End context change ***
+
       if (!selection) return;
 
       // Clear any existing selection
@@ -561,12 +566,14 @@ export function positionCursorInElement(
             let targetNode: Node | null = null;
             let nodeOffset = 0;
 
-            // Find all text nodes
-            const walker = document.createTreeWalker(
+            // Find all text nodes using the correct document context
+            // *** Use element's context for TreeWalker ***
+            const walker = ownerDocument.createTreeWalker(
               targetParagraph,
               NodeFilter.SHOW_TEXT,
               null
             );
+            // *** End context change ***
 
             let node: Node | null;
             while ((node = walker.nextNode())) {
@@ -600,7 +607,9 @@ export function positionCursorInElement(
               });
 
               try {
-                const range = document.createRange();
+                // *** Use element's context for Range ***
+                const range = ownerDocument.createRange();
+                // *** End context change ***
                 range.setStart(targetNode, nodeOffset);
                 range.setEnd(targetNode, nodeOffset);
                 selection.addRange(range);
@@ -610,7 +619,9 @@ export function positionCursorInElement(
 
                 // Fallback: position at end of paragraph
                 try {
-                  const range = document.createRange();
+                  // *** Use element's context for Range ***
+                  const range = ownerDocument.createRange();
+                  // *** End context change ***
                   range.selectNodeContents(targetParagraph);
                   range.collapse(false);
                   selection.addRange(range);
@@ -625,9 +636,11 @@ export function positionCursorInElement(
 
               // Force ProseMirror to update its own cursor state with multiple events
               element.dispatchEvent(new Event("focus", { bubbles: true }));
-              document.dispatchEvent(
+              // *** Use element's context for document event ***
+              ownerDocument.dispatchEvent(
                 new MouseEvent("mouseup", { bubbles: true })
               );
+              // *** End context change ***
 
               // Simulate slight cursor movement to trigger cursor visibility
               setTimeout(() => {
@@ -713,7 +726,9 @@ export function positionCursorInElement(
 
               try {
                 // Create range at end of text
-                const range = document.createRange();
+                // *** Use element's context for Range ***
+                const range = ownerDocument.createRange();
+                // *** End context change ***
                 range.setStart(textNode, textLength);
                 range.setEnd(textNode, textLength);
 
@@ -733,7 +748,9 @@ export function positionCursorInElement(
 
                 // Fallback to selecting the whole node
                 try {
-                  const range = document.createRange();
+                  // *** Use element's context for Range ***
+                  const range = ownerDocument.createRange();
+                  // *** End context change ***
                   range.selectNodeContents(middleParagraph);
                   range.collapse(false);
                   selection.addRange(range);
@@ -745,9 +762,11 @@ export function positionCursorInElement(
 
               // Dispatch multiple events to ensure cursor visibility
               element.dispatchEvent(new Event("focus", { bubbles: true }));
-              document.dispatchEvent(
+              // *** Use element's context for document event ***
+              ownerDocument.dispatchEvent(
                 new MouseEvent("mouseup", { bubbles: true })
               );
+              // *** End context change ***
               element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
               // Wait a bit and apply more events to ensure cursor is visible
@@ -793,11 +812,13 @@ export function positionCursorInElement(
         let targetOffset = 0;
 
         // Walk through text nodes to find the right position
-        const walker = document.createTreeWalker(
+        // *** Use element's context for TreeWalker ***
+        const walker = ownerDocument.createTreeWalker(
           element,
           NodeFilter.SHOW_TEXT,
           null
         );
+        // *** End context change ***
 
         let node: Node | null;
         while ((node = walker.nextNode())) {
@@ -807,7 +828,7 @@ export function positionCursorInElement(
           // If this node contains our target position
           if (
             textLength <= markerPosition &&
-            markerPosition < textLength + nodeLength
+            markerPosition <= textLength + nodeLength // Use <= for positioning at end
           ) {
             targetNode = node;
             targetOffset = markerPosition - textLength;
@@ -819,16 +840,20 @@ export function positionCursorInElement(
 
         // If we found a valid position, set the cursor there
         if (targetNode) {
-          const range = document.createRange();
+          // *** Use element's context for Range ***
+          const range = ownerDocument.createRange();
+          // *** End context change ***
           range.setStart(targetNode, targetOffset);
           range.setEnd(targetNode, targetOffset);
           selection.addRange(range);
           element.focus();
         } else {
-          // Fallback: position at end
-          const range = document.createRange();
+          // Fallback: position at end if markerPosition exceeds total length
+          // *** Use element's context for Range ***
+          const range = ownerDocument.createRange();
+          // *** End context change ***
           range.selectNodeContents(element);
-          range.collapse(false);
+          range.collapse(false); // Collapse to the end
           selection.addRange(range);
           element.focus();
         }

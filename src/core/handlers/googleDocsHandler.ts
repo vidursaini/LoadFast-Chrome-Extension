@@ -4,6 +4,16 @@ import {
   InsertionResult,
 } from "../formatting/types/FormattingTypes";
 import { EditorCapabilities } from "../detection/capabilities";
+import {
+  convertHtmlToPlainTextWithProperLineBreaks,
+  CURSOR_MARKER,
+} from "../../utils/cursorUtils";
+
+// Define a unique HTML span marker
+const CURSOR_MARKER_SPAN_ID = "__loadfast-cursor-span__";
+// Add a ZWSP inside span for potential visibility/selection quirk handling, though it might get removed.
+// The primary location mechanism is the ID.
+const CURSOR_MARKER_SPAN_HTML = `<span id="${CURSOR_MARKER_SPAN_ID}">\u200B</span>`;
 
 export class GoogleDocsHandler extends BaseHandler {
   public static readonly handlerName = "GoogleDocsHandler";
@@ -298,12 +308,45 @@ export class GoogleDocsHandler extends BaseHandler {
             continue;
           }
 
+          // *** Prepare content with MARKER SPAN if marker exists ***
+          let contentToInsert = snippet.content;
+          const hasCursorMarker = snippet.content.includes(CURSOR_MARKER);
+          let formatForInsertion: "html" | "plainText" = /<[a-z][\s\S]*>/i.test(
+            snippet.content
+          )
+            ? "html"
+            : "plainText";
+
+          if (hasCursorMarker) {
+            if (formatForInsertion === "html") {
+              // Only replace if original content is HTML
+              contentToInsert = snippet.content.replace(
+                CURSOR_MARKER,
+                CURSOR_MARKER_SPAN_HTML // Use marker span
+              );
+              console.log(
+                "[LoadFast] Replaced cursor marker with SPAN marker in HTML."
+              );
+            } else {
+              // For plain text, we can't reliably insert the span marker via paste.
+              // We'll insert plain text and place cursor at end (or handle differently if needed).
+              contentToInsert = snippet.content.replace(CURSOR_MARKER, ""); // Just remove marker
+              console.warn(
+                "[LoadFast] Cursor marker in plain text snippet for Docs. Cannot use span marker. Cursor will be at end."
+              );
+              // Keep track that we intended to place cursor, even if we can't use the span
+              // hasCursorMarker = true; // Variable already set
+            }
+          }
+
+          // Determine final insertion options (format might have changed if original was plain text)
+          const insertionOptions: InsertOptions = {
+            format: formatForInsertion, // Use the determined format
+          };
+          // *** End marker preparation ***
+
           await this.ensureEditorReady(editor);
-
-          // First, explicitly delete the trigger text
           console.log("[LoadFast] Deleting trigger text:", snippet.trigger);
-
-          // Simulate Backspace key presses for each character in the trigger
           for (let i = 0; i < snippet.trigger.length; i++) {
             // Dispatch keydown event
             editor.dispatchEvent(
@@ -317,7 +360,6 @@ export class GoogleDocsHandler extends BaseHandler {
                 composed: true,
               })
             );
-
             // Dispatch beforeinput event
             editor.dispatchEvent(
               new InputEvent("beforeinput", {
@@ -326,7 +368,6 @@ export class GoogleDocsHandler extends BaseHandler {
                 cancelable: true,
               })
             );
-
             // Dispatch input event
             editor.dispatchEvent(
               new InputEvent("input", {
@@ -335,47 +376,97 @@ export class GoogleDocsHandler extends BaseHandler {
                 cancelable: true,
               })
             );
-
-            // Short delay between deletions
             await new Promise((resolve) => setTimeout(resolve, 5));
           }
-
-          // Wait a bit after deletion
           await new Promise((resolve) => setTimeout(resolve, 20));
 
-          // Check if content contains HTML tags
-          const hasHTMLTags = /<[a-z][\s\S]*>/i.test(snippet.content);
-          const options: InsertOptions = {
-            format: hasHTMLTags ? "html" : "plainText",
-          };
-
+          // Content analysis
           console.log("[LoadFast] Content analysis:", {
-            hasHTMLTags,
-            format: options.format,
-            content: snippet.content,
+            hasHTMLTags: formatForInsertion === "html", // Based on determined format
+            format: insertionOptions.format,
           });
 
-          // Then proceed with insertion using proper format
-          let success = await this.tryClipboardPaste(
-            editor,
-            snippet.content,
-            options
-          );
-          if (!success) {
-            success = await this.tryInputEvent(editor, snippet.content);
-          }
-          if (!success) {
-            success = await this.tryCharacterSimulation(
+          // *** Prioritize Clipboard Paste ***
+          let success = false;
+          if (this.capabilities.supportsClipboard) {
+            success = await this.tryClipboardPaste(
               editor,
-              snippet.content
+              contentToInsert, // Use content with span marker (if HTML) or cleaned text
+              insertionOptions
             );
+          } else {
+            console.warn("[LoadFast] Clipboard paste not supported, skipping.");
+          }
+          // *** Fallbacks are less likely to work well with the span marker, but kept for now ***
+          if (!success) {
+            console.log(
+              "[LoadFast] Clipboard paste failed or not supported, trying fallbacks."
+            );
+            let plainTextForFallbacks = contentToInsert;
+            // If format was HTML (meaning span marker *might* be in contentToInsert), convert carefully
+            if (insertionOptions.format === "html") {
+              // Convert to plain text, removing the span marker if it exists
+              const tempDiv = document.createElement("div");
+              tempDiv.innerHTML = contentToInsert;
+              const spanMarker = tempDiv.querySelector(
+                `#${CURSOR_MARKER_SPAN_ID}`
+              );
+              if (spanMarker) spanMarker.remove();
+              plainTextForFallbacks =
+                convertHtmlToPlainTextWithProperLineBreaks(
+                  tempDiv.innerHTML,
+                  true
+                );
+              console.log(
+                "[LoadFast] Converted HTML to plain text for fallback, removing span marker."
+              );
+            } else {
+              // If original was plain text, contentToInsert is already the cleaned text
+              plainTextForFallbacks = contentToInsert;
+            }
+            // Prefer tryInputEvent if available
+            if (this.capabilities.supportsDirectInsertion) {
+              success = await this.tryInputEvent(editor, plainTextForFallbacks);
+              if (!success) console.log("[LoadFast] tryInputEvent failed.");
+            }
+            // Then try character simulation
+            if (!success && this.capabilities.supportsKeyboardEvents) {
+              success = await this.tryCharacterSimulation(
+                editor,
+                plainTextForFallbacks
+              );
+              if (!success)
+                console.log("[LoadFast] tryCharacterSimulation failed.");
+            }
           }
 
+          // *** Position cursor using SPAN marker ***
           if (success) {
             console.log("[LoadFast] Text insertion completed");
+            // Only attempt span positioning if the format was HTML and a marker existed
+            if (hasCursorMarker && insertionOptions.format === "html") {
+              console.log(
+                "[LoadFast] Attempting to position cursor via SPAN marker."
+              );
+              await this.findAndPlaceCursorAfterPaste(
+                editor as HTMLElement,
+                CURSOR_MARKER_SPAN_ID // Pass span ID
+              );
+            } else if (hasCursorMarker) {
+              console.log(
+                "[LoadFast] Cursor marker was present but in plain text; cursor placed at end by default."
+              );
+            }
             this.buffer = "";
             break;
+          } else {
+            console.log(
+              "[LoadFast] Insertion failed for trigger:",
+              snippet.trigger
+            );
+            // Optional: Clean up span if insertion failed? Difficult.
           }
+          // *** End cursor positioning ***
         }
       }
     } catch (error) {
@@ -395,116 +486,88 @@ export class GoogleDocsHandler extends BaseHandler {
 
   private async tryClipboardPaste(
     editor: Element,
-    text: string,
+    text: string, // May contain span marker if HTML
     options?: InsertOptions
   ): Promise<boolean> {
     try {
       console.log("[LoadFast] Starting clipboard paste with:", {
-        text,
         format: options?.format,
         isHTML: options?.format === "html",
       });
-
-      // Ensure editor is focused
       (editor as HTMLElement).focus();
-
-      // Create clipboard data
       const clipboardData = new DataTransfer();
 
       if (options?.format === "html") {
-        console.log("[LoadFast] Processing HTML content:", text);
-
-        // Parse the HTML content
+        console.log(
+          "[LoadFast] Processing HTML content (with potential span marker):"
+        );
         const parser = new DOMParser();
         const doc = parser.parseFromString(text, "text/html");
-
-        // Create a structured HTML document for Google Docs
         let richText = "";
         let plainText = "";
 
-        // Process each paragraph
         Array.from(doc.body.childNodes).forEach((node) => {
           if (
             node.nodeType === Node.ELEMENT_NODE &&
             (node as Element).tagName.toLowerCase() === "p"
           ) {
             const p = node as Element;
-            let paragraphContent = "";
-            let paragraphPlainText = "";
-
-            // Process paragraph content
-            Array.from(p.childNodes).forEach((child) => {
-              if (child.nodeType === Node.TEXT_NODE) {
-                paragraphContent += child.textContent;
-                paragraphPlainText += child.textContent;
-              } else if (child.nodeType === Node.ELEMENT_NODE) {
-                const el = child as Element;
-                const tag = el.tagName.toLowerCase();
-                const text = el.textContent || "";
-
-                if (tag === "strong" || tag === "b") {
-                  // Use Google Docs' native bold text formatting structure
-                  paragraphContent += `<span style="font-weight:700" class="kix-text docs-font-weight-bold kix-font-weight-bold kix-line-break-before">${text}</span>`;
-                } else {
-                  paragraphContent += text;
-                }
-                paragraphPlainText += text;
-              }
-            });
-
-            // Add paragraph with Google Docs styling
-            richText += `<div style="line-height:1.38;margin-top:0pt;margin-bottom:0pt;" class="kix-line-break kix-style-left">${paragraphContent}</div><br>`;
-            plainText += paragraphPlainText + "\n";
+            // Use innerHTML to preserve span marker within paragraph
+            richText += `<div style="line-height:1.38;margin-top:0pt;margin-bottom:0pt;" class="kix-line-break kix-style-left">${p.innerHTML}</div><br>`;
+            // Remove span marker for plain text version
+            const tempP = p.cloneNode(true) as HTMLElement;
+            tempP.querySelector(`#${CURSOR_MARKER_SPAN_ID}`)?.remove();
+            plainText += (tempP.textContent || "") + "\n";
+          } else if (node.nodeType === Node.TEXT_NODE) {
+            richText += node.textContent;
+            plainText += node.textContent; // Span marker shouldn't be loose text
+          } else if (node.nodeType === Node.ELEMENT_NODE) {
+            // Handle other top-level elements, preserving innerHTML for rich text
+            richText += (node as Element).outerHTML;
+            // Remove span marker for plain text version
+            const tempNode = node.cloneNode(true) as HTMLElement;
+            tempNode.querySelector(`#${CURSOR_MARKER_SPAN_ID}`)?.remove();
+            plainText += tempNode.textContent;
           }
         });
-
-        // Remove trailing <br> if it exists
         richText = richText.replace(/<br>$/, "");
-
-        // Wrap in proper Google Docs structure
         const wrappedHtml = `<div class="kix-selection-overlay kix-overlay" contenteditable="true" role="textbox" aria-label="Document content" g_editable="true" tabindex="0"><div class="kix-paragraphs-blocks-container">${richText}</div></div>`;
 
-        console.log("[LoadFast] Converted HTML:", wrappedHtml);
+        console.log("[LoadFast] Converted HTML (with potential span marker):");
 
-        // Set both text/html and text/plain formats
+        // text/html should contain the span marker
+        // text/plain should NOT contain it
         clipboardData.setData("text/html", wrappedHtml);
-        clipboardData.setData("text/plain", plainText.trim());
+        clipboardData.setData("text/plain", plainText.trim()); // Already removed span
 
-        // Create and dispatch paste event with appropriate MIME types
         const pasteEvent = new ClipboardEvent("paste", {
           bubbles: true,
           cancelable: true,
           clipboardData: clipboardData,
         });
-
-        console.log("[LoadFast] Dispatching paste event with HTML");
+        console.log(
+          "[LoadFast] Dispatching paste event with HTML (with potential span marker)"
+        );
         const success = editor.dispatchEvent(pasteEvent);
-
         if (!success) {
           console.log("[LoadFast] Paste event failed, trying execCommand");
-          // Try execCommand as fallback
           document.execCommand("insertHTML", false, wrappedHtml);
         }
-
         return true;
       }
 
-      // For plain text, use original clipboard paste method
+      // For plain text (marker should already be removed)
       clipboardData.setData("text/plain", text);
-
       const pasteEvent = new ClipboardEvent("paste", {
         bubbles: true,
         cancelable: true,
         clipboardData: clipboardData,
       });
-
-      console.log("[LoadFast] Dispatching paste event");
+      console.log("[LoadFast] Dispatching paste event (plain text)");
       const success = editor.dispatchEvent(pasteEvent);
-
       if (!success) {
         document.execCommand("insertText", false, text);
       }
-
       return true;
     } catch (error) {
       console.error("[LoadFast] Clipboard paste failed:", error);
@@ -513,9 +576,8 @@ export class GoogleDocsHandler extends BaseHandler {
   }
 
   private async tryInputEvent(editor: Element, text: string): Promise<boolean> {
+    console.warn("[LoadFast] tryInputEvent used as fallback.");
     try {
-      await this.deleteText(editor, this.buffer.length);
-
       editor.dispatchEvent(
         new InputEvent("beforeinput", {
           bubbles: true,
@@ -524,7 +586,6 @@ export class GoogleDocsHandler extends BaseHandler {
           data: text,
         })
       );
-
       editor.dispatchEvent(
         new InputEvent("input", {
           bubbles: true,
@@ -533,7 +594,6 @@ export class GoogleDocsHandler extends BaseHandler {
           data: text,
         })
       );
-
       return true;
     } catch (error) {
       console.log("[LoadFast] Input event failed:", error);
@@ -545,9 +605,8 @@ export class GoogleDocsHandler extends BaseHandler {
     editor: Element,
     text: string
   ): Promise<boolean> {
+    console.warn("[LoadFast] tryCharacterSimulation used as fallback.");
     try {
-      await this.deleteText(editor, this.buffer.length);
-
       for (const char of text) {
         editor.dispatchEvent(
           new KeyboardEvent("keydown", {
@@ -559,6 +618,14 @@ export class GoogleDocsHandler extends BaseHandler {
           })
         );
         await new Promise((resolve) => setTimeout(resolve, 5));
+        editor.dispatchEvent(
+          new InputEvent("input", {
+            inputType: "insertText",
+            data: char,
+            bubbles: true,
+          })
+        );
+        await new Promise((resolve) => setTimeout(resolve, 2));
       }
       return true;
     } catch (error) {
@@ -567,101 +634,213 @@ export class GoogleDocsHandler extends BaseHandler {
     }
   }
 
-  private async deleteText(editor: Element, length: number): Promise<boolean> {
-    try {
-      (editor as HTMLElement).focus();
+  // *** Update findAndPlaceCursorAfterPaste to use SPAN ID logic ***
+  private async findAndPlaceCursorAfterPaste(
+    editor: HTMLElement,
+    markerId: string // Will be the span ID
+  ): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 200)); // Slightly longer delay maybe needed
 
-      // Select the text to delete (last 'length' characters)
-      const selection = window.getSelection();
-      const range = document.createRange();
+    const ownerDocument = editor.ownerDocument;
+    const ownerWindow = ownerDocument.defaultView;
+    if (!ownerDocument || !ownerWindow) {
+      console.error("[LoadFast] Cannot access editor document or window.");
+      return;
+    }
 
-      // Move cursor to the end
-      const textNodes = Array.from(editor.childNodes).filter(
-        (node) => node.nodeType === Node.TEXT_NODE
+    console.log("[LoadFast] Searching for SPAN marker with ID:", markerId);
+
+    // Find the span marker by ID within the editor context
+    // Use querySelector on the editor element itself for better scoping
+    const markerSpan = editor.querySelector<HTMLElement>(`#${markerId}`);
+
+    if (markerSpan) {
+      console.log("[LoadFast] Found SPAN marker element:", markerSpan);
+      try {
+        const range = ownerDocument.createRange();
+        const selection = ownerWindow.getSelection();
+
+        if (selection) {
+          // Position the range start right before the span
+          range.setStartBefore(markerSpan);
+          // Collapse the range to its start point
+          range.collapse(true);
+
+          // Set the document selection to the collapsed range
+          selection.removeAllRanges();
+          selection.addRange(range);
+          console.log("[LoadFast] Selection collapsed to marker span start.");
+
+          // Remove the marker span from the DOM
+          markerSpan.remove();
+          console.log("[LoadFast] SPAN Marker removed, cursor positioned.");
+
+          editor.focus();
+          // Trigger input event after modification
+          editor.dispatchEvent(
+            new Event("input", { bubbles: true, cancelable: true })
+          );
+        } else {
+          console.error("[LoadFast] Could not get selection object in iframe.");
+          // Fallback: Try removing the span anyway
+          markerSpan.remove();
+        }
+      } catch (e) {
+        console.error("[LoadFast] Error positioning cursor at SPAN marker:", e);
+        // Fallback: Try removing the span anyway if cursor positioning failed
+        try {
+          markerSpan?.remove();
+        } catch (removeError) {
+          console.error(
+            "[LoadFast] Error removing marker span on fallback:",
+            removeError
+          );
+        }
+      }
+    } else {
+      console.warn(
+        "[LoadFast] SPAN marker ID not found after paste:",
+        markerId
       );
-      if (textNodes.length > 0) {
-        const lastTextNode = textNodes[textNodes.length - 1];
-        range.setStart(
-          lastTextNode,
-          Math.max(0, lastTextNode.textContent?.length || 0 - length)
-        );
-        range.setEnd(lastTextNode, lastTextNode.textContent?.length || 0);
-        selection?.removeAllRanges();
-        selection?.addRange(range);
-      }
-
-      // Delete the selected text
-      for (let i = 0; i < length; i++) {
-        editor.dispatchEvent(
-          new KeyboardEvent("keydown", {
-            key: "Backspace",
-            code: "Backspace",
-            bubbles: true,
-            cancelable: true,
-            composed: true,
-          })
-        );
-
-        document.execCommand("delete", false);
-
-        await new Promise((resolve) => setTimeout(resolve, 10));
-      }
-
-      return true;
-    } catch (error) {
-      console.error("[LoadFast] Delete text failed:", error);
-      return false;
     }
   }
 
+  // *** Update insertText similarly ***
   async insertText(
     element: HTMLElement,
     text: string,
     options: InsertOptions = { format: "plainText" }
   ): Promise<InsertionResult> {
     try {
-      // Detect if content contains HTML tags
-      const hasHTMLTags = /<[a-z][\s\S]*>/i.test(text);
+      // Determine the intended final format, defaulting to plainText
+      let finalFormat: "html" | "plainText";
+      const originalHasHtmlTags = /<[a-z][\s\S]*>/i.test(text); // Check original text
 
-      // Override format to html if HTML tags are detected
-      if (hasHTMLTags && options.format === "plainText") {
-        console.log("[LoadFast] HTML tags detected, setting format to html");
-        options.format = "html";
+      if (
+        options.format === "html" ||
+        (options.format !== "plainText" && originalHasHtmlTags)
+      ) {
+        // Treat as HTML if explicitly requested OR if it's not plainText but contains HTML tags
+        finalFormat = "html";
+      } else {
+        // Otherwise, treat as plainText
+        finalFormat = "plainText";
+      }
+      console.log(
+        `[LoadFast] Determined final format for insertText: ${finalFormat}`
+      );
+
+      // *** Prepare content with SPAN marker (only if format is HTML) ***
+      let textToInsert = text;
+      const hasCursorMarker = text.includes(CURSOR_MARKER);
+      if (hasCursorMarker) {
+        if (finalFormat === "html") {
+          textToInsert = text.replace(CURSOR_MARKER, CURSOR_MARKER_SPAN_HTML);
+          console.log(
+            "[LoadFast] insertText: Replaced cursor marker with SPAN marker."
+          );
+        } else {
+          textToInsert = text.replace(CURSOR_MARKER, ""); // Just remove for plain text
+          console.warn(
+            "[LoadFast] insertText: Cursor marker in plain text. Cannot use span. Cursor at end."
+          );
+        }
       }
 
+      // Ensure textToInsert is plain text if finalFormat dictates it
+      if (finalFormat === "plainText" && originalHasHtmlTags) {
+        console.log(
+          "[LoadFast] insertText: Converting original HTML to plain text for final insertion."
+        );
+        // Ensure no span marker is left if conversion happens after marker logic
+        const tempDiv = document.createElement("div");
+        tempDiv.innerHTML = textToInsert; // May contain span if logic was different, but safer to handle
+        tempDiv.querySelector(`#${CURSOR_MARKER_SPAN_ID}`)?.remove(); // Remove span if present
+        textToInsert = convertHtmlToPlainTextWithProperLineBreaks(
+          tempDiv.innerHTML,
+          true
+        );
+      }
+
+      const finalOptions: InsertOptions = { format: finalFormat };
+
       console.log("[LoadFast] insertText called with:", {
-        text,
-        format: options.format,
+        format: finalOptions.format,
         element: element.tagName,
-        hasFormatting: hasHTMLTags,
+        hasFormatting: finalFormat === "html",
       });
 
       const editor = this.getActiveEditor();
-
       if (!editor) {
-        console.error("[LoadFast] Could not find active editor");
-        return { success: false, method: "google-docs" };
+        console.error("[LoadFast] Could not find active editor for insertText");
+        return {
+          success: false,
+          method: "google-docs",
+          error: new Error("No active editor found"),
+        };
       }
-
-      console.log("[LoadFast] Found active editor:", {
+      console.log("[LoadFast] Found active editor for insertText:", {
         tagName: editor.tagName,
-        isContentEditable: (editor as HTMLElement).isContentEditable,
-        innerHTML: editor.innerHTML.substring(0, 100) + "...",
       });
-
       await this.ensureEditorReady(editor);
 
-      // Try all insertion methods
-      let success = await this.tryClipboardPaste(editor, text, options);
-      console.log("[LoadFast] Clipboard paste result:", success);
-
-      if (!success) {
-        success = await this.tryInputEvent(editor, text);
-        console.log("[LoadFast] Input event result:", success);
+      // *** Use textToInsert (with potential span marker) for insertion methods ***
+      let success = false;
+      if (this.capabilities.supportsClipboard) {
+        success = await this.tryClipboardPaste(
+          editor,
+          textToInsert,
+          finalOptions
+        );
+      } else {
+        console.warn("[LoadFast] insertText: Clipboard paste not supported.");
       }
+
+      // *** Fallbacks for plain text ***
       if (!success) {
-        success = await this.tryCharacterSimulation(editor, text);
-        console.log("[LoadFast] Character simulation result:", success);
+        console.log(
+          "[LoadFast] insertText: Clipboard paste failed or not supported, trying fallbacks."
+        );
+        // textToInsert should already be in the correct format (plain/html) based on finalFormat
+        let plainTextForFallbacks = textToInsert;
+        if (finalOptions.format === "html") {
+          // If it was HTML, it contains the span. Convert to plain text for fallbacks.
+          console.log(
+            "[LoadFast] insertText fallback: Converting HTML with span to plain text."
+          );
+          const tempDiv = document.createElement("div");
+          tempDiv.innerHTML = textToInsert;
+          tempDiv.querySelector(`#${CURSOR_MARKER_SPAN_ID}`)?.remove();
+          plainTextForFallbacks = convertHtmlToPlainTextWithProperLineBreaks(
+            tempDiv.innerHTML,
+            true
+          );
+        } // No 'else' needed, if finalFormat was 'plainText', textToInsert is already plain.
+
+        if (!success && this.capabilities.supportsDirectInsertion) {
+          success = await this.tryInputEvent(editor, plainTextForFallbacks);
+        }
+        if (!success && this.capabilities.supportsKeyboardEvents) {
+          success = await this.tryCharacterSimulation(
+            editor,
+            plainTextForFallbacks
+          );
+        }
+      }
+
+      // *** Position cursor after successful insertion using SPAN marker ***
+      if (success && hasCursorMarker && finalOptions.format === "html") {
+        console.log(
+          "[LoadFast] insertText: Attempting to position cursor via SPAN marker."
+        );
+        await this.findAndPlaceCursorAfterPaste(
+          editor as HTMLElement,
+          CURSOR_MARKER_SPAN_ID
+        );
+      } else if (success && hasCursorMarker) {
+        console.log(
+          "[LoadFast] insertText: Cursor marker was present but in plain text; cursor placed at end."
+        );
       }
 
       return { success, method: "google-docs" };
