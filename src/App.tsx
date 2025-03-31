@@ -166,6 +166,13 @@ const ButtonAccount = ({
   const [manualToken, setManualToken] = useState("");
   const { toast } = useToast();
   const accountRef = useRef<HTMLDivElement>(null);
+  const tokenInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (showTokenInput && tokenInputRef.current) {
+      tokenInputRef.current.focus();
+    }
+  }, [showTokenInput]);
 
   useEffect(() => {
     // Get initial user data
@@ -343,11 +350,12 @@ const ButtonAccount = ({
                       clipRule="evenodd"
                     />
                   </svg>
-                  Enter Token Manually
+                  Enter License Key
                 </button>
                 {showTokenInput && (
                   <div className="mt-2 space-y-2">
                     <input
+                      ref={tokenInputRef}
                       type="text"
                       value={manualToken}
                       onChange={(e) => setManualToken(e.target.value)}
@@ -686,6 +694,9 @@ export default function TextExpander() {
       setSnippets((prev) =>
         prev.map((s) => (s.id === updatedSnippet.id ? updatedSnippet : s))
       );
+
+      // Update the selected snippet if it's the one being edited
+      setSelectedSnippet(updatedSnippet);
 
       setIsEditingSnippet(false);
       setTriggerError("");
