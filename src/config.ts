@@ -1,17 +1,12 @@
 // You can toggle this during development
-export const isDevelopment = false;
+export const isDevelopment = process.env.NODE_ENV === "development";
 
-// Debug mode for logging
-export const isDebug = false;
+// Debug mode for logging - true in development, false in production
+export const isDebug = process.env.NODE_ENV !== "production";
 
 export const config = {
-  baseUrl:
-    process.env.NODE_ENV === "development"
-      ? "http://localhost:3000"
-      : "https://loadfast.store",
-  allowedOrigins: isDevelopment
-    ? ["http://localhost:3000", "https://loadfast.store"]
-    : ["https://loadfast.store"],
+  baseUrl: "https://loadfast.store", // Always use production URL
+  allowedOrigins: ["https://loadfast.store"], // Always use production origins
   debug: isDebug,
   auth: {
     extensionEndpoint: "/api/auth/extension",

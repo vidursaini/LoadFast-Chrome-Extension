@@ -3,8 +3,9 @@
   "version": "1.0.0",
   "description": "My awesome text expander extension",
   "scripts": {
-    "dev": "cross-env parcel popup/index.html",
-    "build": "rm -rf dist && cross-env parcel build \"src/background.ts\" \"src/content.ts\" \"popup/index.html\" --dist-dir dist --no-source-maps && npm run move-files && npm run copy-public",
+    "dev": "cross-env NODE_ENV=development parcel popup/index.html",
+    "build": "rm -rf dist && cross-env NODE_ENV=development parcel build \"src/background.ts\" \"src/content.ts\" \"popup/index.html\" --dist-dir dist --no-source-maps && npm run move-files && npm run copy-public",
+    "build-prod": "rm -rf dist && cross-env NODE_ENV=production parcel build \"src/background.ts\" \"src/content.ts\" \"popup/index.html\" --dist-dir dist --no-source-maps && npm run move-files && npm run copy-public && node scripts/disable-console.js && node scripts/verify-build.js",
     "copy-public": "copyfiles -u 1 \"public/**/*\" dist/",
     "move-files": "mv dist/src/background.js dist/ && mv dist/src/content.js dist/ && rm -rf dist/src"
   },

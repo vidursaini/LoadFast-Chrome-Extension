@@ -1,25 +1,61 @@
-console.log("Background script starting...");
+// ===================================================
+// This section will be automatically updated by the build script
+// In development: DEBUG = true
+// In production: DEBUG = false
+// The build system will specifically look for this pattern
+// ===================================================
+const DEBUG = true;
+// ===================================================
+
+// Create empty function for no-op operations
+const noop = function () {};
+
+// Completely override all console methods if in production
+if (!DEBUG) {
+  // Store originals in case we need them
+  const originalConsole = {
+    log: console.log,
+    error: console.error,
+    warn: console.warn,
+    info: console.info,
+    debug: console.debug,
+  };
+
+  // Replace with no-ops
+  console.log = noop;
+  console.error = noop;
+  console.warn = noop;
+  console.info = noop;
+  console.debug = noop;
+}
+
+// Helper functions that respect the DEBUG flag
+function debugLog(...args) {
+  if (DEBUG) {
+    console.log(...args);
+  }
+}
+
+function debugError(...args) {
+  if (DEBUG) {
+    console.error(...args);
+  }
+}
+
+debugLog("Background script starting...");
 
 // Initialize storage with default snippets on installation
 chrome.runtime.onInstalled.addListener(async (details) => {
-  console.log("Extension installed/updated:", details.reason);
+  debugLog("Extension installed/updated:", details.reason);
 
   if (details.reason === "install") {
-    console.log("Initializing extension storage...");
+    debugLog("Initializing extension storage...");
     try {
       await chrome.storage.sync.set({
         snippets: [
           {
             trigger: "!test",
             content: "This is a test snippet",
-          },
-          {
-            trigger: "/hello",
-            content: "Hello, world!",
-          },
-          {
-            trigger: "@thanks",
-            content: "Thank you for your help!",
           },
         ],
         settings: {
@@ -29,38 +65,38 @@ chrome.runtime.onInstalled.addListener(async (details) => {
           sanitize: true,
         },
       });
-      console.log("Storage initialized successfully");
+      debugLog("Storage initialized successfully");
 
       // Verify storage was set correctly
       const result = await chrome.storage.sync.get(["snippets", "settings"]);
-      console.log("Storage verification:", result);
+      debugLog("Storage verification:", result);
     } catch (error) {
-      console.error("Error initializing storage:", error);
+      debugError("Error initializing storage:", error);
     }
   }
 });
 
 // Handle messages from content script
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  console.log("Background received message:", message);
-  console.log("Message sender:", sender);
+  debugLog("Background received message:", message);
+  debugLog("Message sender:", sender);
 
   if (message.type === "GET_SNIPPETS") {
-    console.log("Handling GET_SNIPPETS request");
+    debugLog("Handling GET_SNIPPETS request");
     chrome.storage.sync.get(["snippets"], (result) => {
-      console.log("Retrieved snippets:", result.snippets);
+      debugLog("Retrieved snippets:", result.snippets);
       sendResponse({ snippets: result.snippets || [] });
     });
     return true; // Keep the message channel open for async response
   }
 
   if (message.type === "SAVE_SNIPPET") {
-    console.log("Handling SAVE_SNIPPET request");
+    debugLog("Handling SAVE_SNIPPET request");
     chrome.storage.sync.get(["snippets"], (result) => {
       const snippets = result.snippets || [];
       snippets.push(message.snippet);
       chrome.storage.sync.set({ snippets }, () => {
-        console.log("Snippet saved successfully");
+        debugLog("Snippet saved successfully");
         sendResponse({ success: true });
       });
     });
@@ -70,13 +106,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 // Keep service worker alive
 chrome.runtime.onConnect.addListener(function (port) {
-  console.log("New port connected:", port.name);
+  debugLog("New port connected:", port.name);
 
   port.onMessage.addListener((msg) => {
-    console.log("Port message received:", msg);
+    debugLog("Port message received:", msg);
   });
 
   port.onDisconnect.addListener(function () {
-    console.log("Port disconnected:", port.name);
+    debugLog("Port disconnected:", port.name);
   });
 });

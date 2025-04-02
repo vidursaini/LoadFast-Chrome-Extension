@@ -365,7 +365,7 @@ const ButtonAccount = ({
                       value={manualToken}
                       onChange={(e) => setManualToken(e.target.value)}
                       onKeyDown={handleKeyDown}
-                      placeholder="Enter your permanent token"
+                      placeholder="Enter your license key"
                       className="w-full px-3 py-1.5 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                     <button
@@ -373,7 +373,7 @@ const ButtonAccount = ({
                       disabled={isLoading}
                       className="w-full px-3 py-1.5 text-sm bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors disabled:bg-blue-300"
                     >
-                      {isLoading ? "Verifying..." : "Submit Token"}
+                      {isLoading ? "Verifying..." : "Submit"}
                     </button>
                   </div>
                 )}

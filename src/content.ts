@@ -8,6 +8,24 @@ import {
   FormatOptions,
   FormatType,
 } from "./core/formatting/types/FormattingTypes";
+import { integrateLogger } from "./lib/loggerIntegration";
+
+// Helper function to conditionally log based on debug flag
+function debugLog(...args: any[]) {
+  if (config.debug) {
+    console.log(...args);
+  }
+}
+
+// Helper function for errors
+function debugError(...args: any[]) {
+  if (config.debug) {
+    console.error(...args);
+  }
+}
+
+// This is now a no-op function
+integrateLogger();
 
 // Add this interface at the top of the file
 interface Snippet {

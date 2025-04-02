@@ -6,6 +6,11 @@ import {
   getAuthState,
 } from "./lib/auth";
 import { snippetService } from "./lib/snippetService";
+// Import but don't use the logger integration
+import { integrateLogger } from "./lib/loggerIntegration";
+
+// This is now a no-op function
+integrateLogger();
 
 console.log("[LoadFast] Background script starting...");
 console.log("[LoadFast] Debug mode:", config.debug);
@@ -102,22 +107,6 @@ const DEFAULT_SNIPPETS = [
     trigger: ".hi",
     content: "test",
     category: "Templates",
-    type: "text" as const,
-    isFavorite: false,
-  },
-  {
-    id: crypto.randomUUID(),
-    trigger: "hello",
-    content: "Hello world",
-    category: "Messages",
-    type: "text" as const,
-    isFavorite: false,
-  },
-  {
-    id: crypto.randomUUID(),
-    trigger: "@thanks",
-    content: "Thank you for your help!",
-    category: "Messages",
     type: "text" as const,
     isFavorite: false,
   },
