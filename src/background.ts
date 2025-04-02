@@ -10,8 +10,44 @@ import { snippetService } from "./lib/snippetService";
 console.log("[LoadFast] Background script starting...");
 console.log("[LoadFast] Debug mode:", config.debug);
 
+// Add a function to retry authentication with exponential backoff
+const authenticateWithRetry = async (
+  shouldOpenSettings: boolean = false
+): Promise<boolean> => {
+  const MAX_RETRIES = 3;
+  const BASE_DELAY = 2000; // 2 seconds
+  let retries = 0;
+
+  while (retries < MAX_RETRIES) {
+    try {
+      console.log(
+        `[LoadFast] Authenticating (attempt ${retries + 1}/${MAX_RETRIES})...`
+      );
+      const isAuthenticated = await authenticateExtension(shouldOpenSettings);
+      return isAuthenticated;
+    } catch (error) {
+      retries++;
+      const delay = BASE_DELAY * Math.pow(2, retries - 1); // Exponential backoff
+      console.error(
+        `[LoadFast] Authentication attempt ${retries} failed:`,
+        error
+      );
+
+      if (retries >= MAX_RETRIES) {
+        console.error("[LoadFast] All authentication attempts failed");
+        return false;
+      }
+
+      console.log(`[LoadFast] Retrying in ${delay}ms...`);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+
+  return false;
+};
+
 // Initialize authentication on startup - don't open settings page
-authenticateExtension(false)
+authenticateWithRetry(false)
   .then(async (isAuthenticated) => {
     if (isAuthenticated) {
       // After successful authentication, sync snippets
@@ -20,10 +56,15 @@ authenticateExtension(false)
       } catch (error) {
         console.error("[LoadFast] Initial sync failed:", error);
       }
+    } else {
+      // If authentication failed, we'll still use local snippets
+      console.log(
+        "[LoadFast] Authentication unsuccessful, using local snippets only"
+      );
     }
   })
   .catch((error) => {
-    console.error("[LoadFast] Initial authentication failed:", error);
+    console.error("[LoadFast] Initial authentication process failed:", error);
   });
 
 // Remove periodic auth check and only keep snippet sync

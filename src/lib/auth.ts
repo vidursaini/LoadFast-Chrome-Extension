@@ -18,52 +18,103 @@ export interface AuthState {
 }
 
 export async function verifyToken(token: string): Promise<boolean> {
-  try {
-    console.log("[LoadFast] Verifying token with server...");
-    const response = await fetch(`${config.baseUrl}/api/token`, {
-      method: "GET",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        "x-api-token": token,
-      },
-    });
+  const MAX_RETRIES = 3;
+  const RETRY_DELAY = 1000; // 1 second
 
-    const data = await response.json();
-    console.log("[LoadFast] Token verification response:", data);
+  let retries = 0;
 
-    if (!response.ok) {
-      console.error("[LoadFast] Token verification failed:", data);
+  while (retries < MAX_RETRIES) {
+    try {
+      console.log(
+        `[LoadFast] Verifying token with server... (attempt ${
+          retries + 1
+        }/${MAX_RETRIES})`
+      );
+      const response = await fetch(`${config.baseUrl}/api/token`, {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          "x-api-token": token,
+          // Add cache control header
+          "Cache-Control": "no-cache, no-store",
+        },
+        // Add credentials to ensure cookies are sent
+        credentials: "include",
+        // Disable cache
+        cache: "no-store",
+        // Add mode to handle CORS
+        mode: "cors",
+      });
+
+      const data = await response.json();
+      console.log("[LoadFast] Token verification response:", data);
+
+      if (!response.ok) {
+        console.error("[LoadFast] Token verification failed:", data);
+        return false;
+      }
+
+      // Check for valid response according to server implementation
+      const isValid = !!(data.userId && data.hasAccess);
+
+      if (isValid) {
+        console.log("[LoadFast] Token verified successfully");
+        await chrome.storage.local.set({
+          isAuthenticated: true,
+          token,
+          userEmail: data.email || "User",
+          hasAccess: true,
+        });
+
+        // Notify UI of successful authentication
+        chrome.runtime.sendMessage({
+          type: "UPDATE_AUTH_STATUS",
+          isAuthenticated: true,
+        });
+
+        return true;
+      }
+
+      console.log(
+        "[LoadFast] Token invalid or user does not have access:",
+        data
+      );
       return false;
+    } catch (error) {
+      retries++;
+      console.error(
+        `[LoadFast] Token verification error (attempt ${retries}/${MAX_RETRIES}):`,
+        error
+      );
+
+      // Log detailed network error information
+      if (error instanceof TypeError && error.message === "Failed to fetch") {
+        console.log("[LoadFast] Network error - this could be due to:");
+        console.log(
+          "- CORS issues: The server may not allow requests from the extension"
+        );
+        console.log(
+          "- Cloudflare blocking: Security rules may be blocking the request"
+        );
+        console.log(
+          "- Server unreachable: The server might be down or DNS issues"
+        );
+      }
+
+      if (retries >= MAX_RETRIES) {
+        console.error("[LoadFast] Maximum retry attempts reached");
+        return false;
+      }
+
+      // Wait before retrying
+      await new Promise((resolve) =>
+        setTimeout(resolve, RETRY_DELAY * Math.pow(2, retries - 1))
+      );
     }
-
-    // Check for valid response according to server implementation
-    const isValid = !!(data.userId && data.hasAccess);
-
-    if (isValid) {
-      console.log("[LoadFast] Token verified successfully");
-      await chrome.storage.local.set({
-        isAuthenticated: true,
-        token,
-        userEmail: data.email || "User",
-        hasAccess: true,
-      });
-
-      // Notify UI of successful authentication
-      chrome.runtime.sendMessage({
-        type: "UPDATE_AUTH_STATUS",
-        isAuthenticated: true,
-      });
-
-      return true;
-    }
-
-    console.log("[LoadFast] Token invalid or user does not have access:", data);
-    return false;
-  } catch (error) {
-    console.error("[LoadFast] Token verification error:", error);
-    return false;
   }
+
+  return false;
 }
 
 export async function checkAuthStatus(): Promise<boolean> {
