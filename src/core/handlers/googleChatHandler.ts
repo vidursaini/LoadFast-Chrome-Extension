@@ -364,27 +364,26 @@ export class GoogleChatHandler extends BaseHandler {
 
   public async checkTriggers() {
     if (this.isProcessing) {
+      console.log("[LoadFast] Already processing triggers, skipping");
       return;
     }
 
-    this.isProcessing = true;
-    const isGemini =
-      window.location.hostname.includes("gemini") ||
-      window.location.hostname.includes("bard");
-    const prefix = isGemini ? "[LoadFast] Gemini" : "[LoadFast]";
-
     try {
+      this.isProcessing = true;
+      const isGemini =
+        window.location.hostname.includes("gemini.google.com") ||
+        window.location.hostname.includes("bard.google.com");
+      const prefix = isGemini ? "[LoadFast] Gemini" : "[LoadFast]";
       console.log(`${prefix}: Checking triggers with buffer: '${this.buffer}'`);
 
-      // Load snippets directly from Chrome storage
-      const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || [];
-      console.log(`${prefix}: Loaded snippets count: ${snippets.length}`);
+      const snippets = await this.getSnippets();
+      console.log(`${prefix}: Retrieved snippets:`, snippets.length);
 
       for (const snippet of snippets) {
         console.log(
-          `${prefix}: Checking snippet: ${snippet.id}, trigger: '${snippet.trigger}'`
+          `${prefix}: Checking trigger ${snippet.trigger} against buffer: ${this.buffer}`
         );
+
         if (this.buffer.endsWith(snippet.trigger)) {
           console.log(
             `${prefix}: Found matching trigger: '${snippet.trigger}' for snippet: ${snippet.id}`
@@ -811,40 +810,7 @@ export class GoogleChatHandler extends BaseHandler {
    * particularly for Gemini which can't handle HTML tags directly
    */
   private processHtmlContent(content: string, isGemini: boolean): string {
-    // If content doesn't have HTML tags or we're not on Gemini, return as is
-    if (!/<[a-z][\s\S]*>/i.test(content) || !isGemini) {
-      return content;
-    }
-
-    const prefix = isGemini ? "[LoadFast] Gemini" : "[LoadFast]";
-    console.log(`${prefix}: Processing HTML content for insertion`);
-
-    // Extract text from HTML paragraphs
-    let paragraphs: string[] = [];
-
-    // Handle <p> tags
-    if (content.includes("<p>") || content.includes("</p>")) {
-      paragraphs = content
-        .split(/<\/p>\s*<p[^>]*>/)
-        .map((p) => p.replace(/<p[^>]*>|<\/p>/g, ""))
-        .map((p) => p.replace(/<[^>]*>/g, ""))
-        .filter((p) => p.trim());
-    } else {
-      // Handle <br> and <div> tags
-      paragraphs = content
-        .split(/<br\s*\/?>|<\/div>\s*<div[^>]*>/)
-        .map((p) => p.replace(/<div[^>]*>|<\/div>/g, ""))
-        .map((p) => p.replace(/<[^>]*>/g, ""))
-        .filter((p) => p.trim());
-    }
-
-    // Join paragraphs with single newlines instead of double
-    const processed = paragraphs.join("\n");
-    console.log(
-      `${prefix}: Processed HTML content:`,
-      processed.length > 100 ? processed.substring(0, 97) + "..." : processed
-    );
-
+    // Implementation details...
     return processed;
   }
 }

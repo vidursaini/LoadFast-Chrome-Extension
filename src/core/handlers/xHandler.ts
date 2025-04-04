@@ -413,8 +413,7 @@ export class XHandler extends BaseHandler {
         this.triggerBuffer
       );
 
-      const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || [];
+      const snippets = await this.getSnippets();
 
       for (const snippet of snippets) {
         if (this.triggerBuffer.endsWith(snippet.trigger)) {

@@ -53,7 +53,7 @@ export class InputMonitor {
 
     try {
       this.isProcessing = true;
-      const result = await chrome.storage.sync.get(["snippets"]);
+      const result = await chrome.storage.local.get(["snippets"]);
       const snippets = result.snippets || {};
       const currentText = this.buffer.getText();
 

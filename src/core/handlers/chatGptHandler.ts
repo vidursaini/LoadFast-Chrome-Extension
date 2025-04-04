@@ -151,8 +151,7 @@ export class ChatGptHandler extends BaseHandler {
       this.isProcessing = true;
       console.log("[LoadFast] Checking triggers with buffer:", this.buffer);
 
-      const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || [];
+      const snippets = await this.getSnippets();
 
       for (const snippet of snippets) {
         if (this.buffer.endsWith(snippet.trigger)) {
@@ -899,6 +898,16 @@ export class ChatGptHandler extends BaseHandler {
       }
     } catch (error) {
       console.error("[LoadFast] Error in positionCursorAfterInsertion:", error);
+    }
+  }
+
+  async getSnippets() {
+    try {
+      const result = await chrome.storage.local.get(["snippets"]);
+      return result.snippets || [];
+    } catch (error) {
+      console.error("[LoadFast] Error getting snippets:", error);
+      return [];
     }
   }
 }

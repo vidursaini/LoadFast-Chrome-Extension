@@ -319,7 +319,7 @@ export class GeminiHandler extends BaseHandler {
 
   private async checkTriggers(element: HTMLElement): Promise<void> {
     if (this.isProcessing) {
-      console.log("[LoadFast] Gemini already checking triggers, skipping");
+      console.log("[LoadFast] Already processing a trigger, skipping");
       return;
     }
 
@@ -330,8 +330,7 @@ export class GeminiHandler extends BaseHandler {
         this.buffer
       );
 
-      const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || [];
+      const snippets = await this.getSnippets();
       console.log("[LoadFast] Gemini loaded snippets:", snippets.length);
 
       for (const snippet of snippets) {

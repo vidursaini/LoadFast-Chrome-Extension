@@ -178,14 +178,9 @@ export class BlueSkyHandler extends BaseHandler {
 
     try {
       this.isProcessing = true;
-      console.log(
-        "[LoadFast] Checking triggers with BlueSky buffer:",
-        this.buffer
-      );
+      console.log("[LoadFast] Checking triggers with buffer:", this.buffer);
 
-      const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || [];
-
+      const snippets = await this.getSnippets();
       console.log("[LoadFast] Retrieved snippets for BlueSky:", snippets);
 
       for (const snippet of snippets) {

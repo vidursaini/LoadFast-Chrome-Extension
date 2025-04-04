@@ -206,9 +206,8 @@ export class SlackHandler extends BaseHandler {
         return;
       }
 
-      const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || [];
-      console.log("[LoadFast] Checking against", snippets.length, "snippets");
+      const snippets = await this.getSnippets();
+      console.log("[LoadFast] Retrieved snippets for Slack:", snippets);
 
       // Loop through snippets array
       for (const snippet of snippets) {

@@ -1,5 +1,6 @@
 import { config } from "../config";
 import { getAuthState } from "./auth";
+import DOMPurify from "dompurify";
 
 interface Snippet {
   id: string;
@@ -68,8 +69,8 @@ export const snippetService = {
         const snippets = await response.json();
         const extensionSnippets = snippets.map(convertToExtensionFormat);
 
-        // Update chrome.storage.sync with the latest snippets
-        await chrome.storage.sync.set({ snippets: extensionSnippets });
+        // Update chrome.storage.local with the latest snippets
+        await chrome.storage.local.set({ snippets: extensionSnippets });
         console.log(
           "[LoadFast] Snippets fetched and stored successfully:",
           extensionSnippets.length
@@ -107,7 +108,9 @@ export const snippetService = {
 
           // Return any local snippets as fallback
           try {
-            const { snippets = [] } = await chrome.storage.sync.get("snippets");
+            const { snippets = [] } = await chrome.storage.local.get(
+              "snippets"
+            );
             console.log(
               "[LoadFast] Using local snippets as fallback:",
               snippets.length
@@ -134,7 +137,7 @@ export const snippetService = {
   },
 
   // Create a new snippet
-  async createSnippet(snippet: Omit<Snippet, "id">): Promise<Snippet> {
+  async createSnippet(snippetData: Omit<Snippet, "id">): Promise<Snippet> {
     const MAX_RETRIES = 3;
     const RETRY_DELAY = 1000;
     let retries = 0;
@@ -151,18 +154,22 @@ export const snippetService = {
             retries + 1
           }/${MAX_RETRIES})...`
         );
+
+        // Create snippet in the backend
         const response = await fetch(`${config.baseUrl}/api/snippets`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Accept: "application/json",
             Authorization: `Bearer ${authState.token}`,
             "Cache-Control": "no-cache, no-store",
           },
           credentials: "include",
           cache: "no-store",
           mode: "cors",
-          body: JSON.stringify(snippet),
+          body: JSON.stringify({
+            ...snippetData,
+            content: DOMPurify.sanitize(snippetData.content),
+          }),
         });
 
         if (!response.ok) {
@@ -172,39 +179,31 @@ export const snippetService = {
         const createdSnippet = await response.json();
         const extensionSnippet = convertToExtensionFormat(createdSnippet);
 
-        // Update chrome.storage.sync with the new snippet
-        const { snippets = [] } = await chrome.storage.sync.get("snippets");
-        await chrome.storage.sync.set({
+        // Update chrome.storage.local with the new snippet
+        const { snippets = [] } = await chrome.storage.local.get("snippets");
+        await chrome.storage.local.set({
           snippets: [...snippets, extensionSnippet],
         });
 
         return extensionSnippet;
       } catch (error) {
-        retries++;
         console.error(
-          `[LoadFast] Error creating snippet (attempt ${retries}/${MAX_RETRIES}):`,
+          `[LoadFast] Error creating snippet (attempt ${
+            retries + 1
+          }/${MAX_RETRIES}):`,
           error
         );
 
-        if (error instanceof TypeError && error.message === "Failed to fetch") {
-          console.log(
-            "[LoadFast] Network error when creating snippet - likely CORS or Cloudflare issue"
-          );
-        }
-
-        if (retries >= MAX_RETRIES) {
-          console.error(
-            "[LoadFast] Maximum retry attempts reached for creating snippet"
-          );
+        if (retries < MAX_RETRIES - 1) {
+          await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY));
+          retries++;
+        } else {
           throw error;
         }
-
-        await new Promise((resolve) =>
-          setTimeout(resolve, RETRY_DELAY * Math.pow(2, retries - 1))
-        );
       }
     }
 
+    // This line should never be reached due to the throw in the catch block
     throw new Error("Failed to create snippet after maximum retries");
   },
 
@@ -247,45 +246,37 @@ export const snippetService = {
         const updatedSnippet = await response.json();
         const extensionSnippet = convertToExtensionFormat(updatedSnippet);
 
-        // Update chrome.storage.sync with the updated snippet
-        const { snippets = [] } = await chrome.storage.sync.get("snippets");
+        // Update chrome.storage.local with the updated snippet
+        const { snippets = [] } = await chrome.storage.local.get("snippets");
         const updatedSnippets = snippets.map((s: Snippet) =>
           s.id === extensionSnippet.id ? extensionSnippet : s
         );
-        await chrome.storage.sync.set({ snippets: updatedSnippets });
+        await chrome.storage.local.set({ snippets: updatedSnippets });
 
         return extensionSnippet;
       } catch (error) {
-        retries++;
         console.error(
-          `[LoadFast] Error updating snippet (attempt ${retries}/${MAX_RETRIES}):`,
+          `[LoadFast] Error updating snippet (attempt ${
+            retries + 1
+          }/${MAX_RETRIES}):`,
           error
         );
 
-        if (error instanceof TypeError && error.message === "Failed to fetch") {
-          console.log(
-            "[LoadFast] Network error when updating snippet - likely CORS or Cloudflare issue"
-          );
-        }
-
-        if (retries >= MAX_RETRIES) {
-          console.error(
-            "[LoadFast] Maximum retry attempts reached for updating snippet"
-          );
+        if (retries < MAX_RETRIES - 1) {
+          await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY));
+          retries++;
+        } else {
           throw error;
         }
-
-        await new Promise((resolve) =>
-          setTimeout(resolve, RETRY_DELAY * Math.pow(2, retries - 1))
-        );
       }
     }
 
+    // This line should never be reached due to the throw in the catch block
     throw new Error("Failed to update snippet after maximum retries");
   },
 
   // Delete a snippet
-  async deleteSnippet(snippetId: string): Promise<void> {
+  async deleteSnippet(id: string): Promise<void> {
     const MAX_RETRIES = 3;
     const RETRY_DELAY = 1000;
     let retries = 0;
@@ -302,84 +293,96 @@ export const snippetService = {
             retries + 1
           }/${MAX_RETRIES})...`
         );
-        const response = await fetch(`${config.baseUrl}/api/snippets`, {
+        const response = await fetch(`${config.baseUrl}/api/snippets/${id}`, {
           method: "DELETE",
           headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
             Authorization: `Bearer ${authState.token}`,
             "Cache-Control": "no-cache, no-store",
           },
           credentials: "include",
           cache: "no-store",
           mode: "cors",
-          body: JSON.stringify({ id: snippetId }),
         });
 
         if (!response.ok) {
           throw new Error(`Failed to delete snippet: ${response.statusText}`);
         }
 
-        // Update chrome.storage.sync by removing the deleted snippet
-        const { snippets = [] } = await chrome.storage.sync.get("snippets");
+        // Update chrome.storage.local by removing the deleted snippet
+        const { snippets = [] } = await chrome.storage.local.get("snippets");
         const updatedSnippets = snippets.filter(
-          (s: Snippet) => s.id !== snippetId
+          (snippet: Snippet) => snippet.id !== id
         );
-        await chrome.storage.sync.set({ snippets: updatedSnippets });
+        await chrome.storage.local.set({ snippets: updatedSnippets });
 
         return;
       } catch (error) {
-        retries++;
         console.error(
-          `[LoadFast] Error deleting snippet (attempt ${retries}/${MAX_RETRIES}):`,
+          `[LoadFast] Error deleting snippet (attempt ${
+            retries + 1
+          }/${MAX_RETRIES}):`,
           error
         );
 
-        if (error instanceof TypeError && error.message === "Failed to fetch") {
-          console.log(
-            "[LoadFast] Network error when deleting snippet - likely CORS or Cloudflare issue"
-          );
-        }
-
-        if (retries >= MAX_RETRIES) {
-          console.error(
-            "[LoadFast] Maximum retry attempts reached for deleting snippet"
-          );
+        if (retries < MAX_RETRIES - 1) {
+          await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY));
+          retries++;
+        } else {
           throw error;
         }
-
-        await new Promise((resolve) =>
-          setTimeout(resolve, RETRY_DELAY * Math.pow(2, retries - 1))
-        );
       }
     }
 
+    // This line should never be reached due to the throw in the catch block
     throw new Error("Failed to delete snippet after maximum retries");
   },
 
-  // Sync snippets between extension and backend
-  async syncSnippets(): Promise<void> {
+  // Sync snippets between backend and local storage
+  async syncSnippets(): Promise<Snippet[]> {
     try {
-      const authState = await getAuthState();
-      if (!authState.token) {
-        console.log("[LoadFast] No auth token, skipping sync");
-        return;
-      }
-
       // Fetch snippets from backend
       const backendSnippets = await this.fetchSnippets();
 
-      // Get current extension snippets
-      const { snippets: extensionSnippets = [] } =
-        await chrome.storage.sync.get("snippets");
+      // Get local snippets from chrome.storage.local
+      const { snippets: localSnippets = [] } = await chrome.storage.local.get(
+        "snippets"
+      );
 
-      // Update chrome.storage.sync with the merged snippets
-      await chrome.storage.sync.set({ snippets: backendSnippets });
+      // Update chrome.storage.local with the latest snippets
+      await chrome.storage.local.set({ snippets: backendSnippets });
 
-      console.log("[LoadFast] Snippets synced successfully");
+      return backendSnippets;
     } catch (error) {
       console.error("[LoadFast] Error syncing snippets:", error);
-      throw error;
+      return [];
+    }
+  },
+
+  // Get snippets for extension
+  async getSnippets(): Promise<Snippet[]> {
+    try {
+      const { snippets = [] } = await chrome.storage.local.get("snippets");
+      return snippets;
+    } catch (error) {
+      console.error("[LoadFast] Error getting snippets:", error);
+      return [];
+    }
+  },
+
+  // Merge snippets from backend and extension
+  async mergeSnippets(): Promise<void> {
+    try {
+      // Get backend snippets
+      const backendSnippets = await this.fetchSnippets();
+
+      // Get extension snippets
+      const { snippets: extensionSnippets = [] } =
+        await chrome.storage.local.get("snippets");
+
+      // Update chrome.storage.local with the merged snippets
+      await chrome.storage.local.set({ snippets: backendSnippets });
+    } catch (error) {
+      console.error("[LoadFast] Error merging snippets:", error);
     }
   },
 };

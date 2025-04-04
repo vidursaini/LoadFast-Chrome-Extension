@@ -143,8 +143,7 @@ export class ProductHuntHandler extends BaseHandler {
         this.triggerBuffer
       );
 
-      const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || [];
+      const snippets = await this.getSnippets();
       console.log("[LoadFast] Loaded snippets:", snippets);
 
       // Loop through snippets array

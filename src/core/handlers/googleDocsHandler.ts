@@ -290,8 +290,7 @@ export class GoogleDocsHandler extends BaseHandler {
 
     try {
       this.isProcessing = true;
-      const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || [];
+      const snippets = await this.getSnippets();
 
       console.log("[LoadFast] Checking triggers:", {
         buffer: this.buffer,

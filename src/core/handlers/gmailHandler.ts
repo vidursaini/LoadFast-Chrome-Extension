@@ -356,8 +356,7 @@ export class GmailHandler extends BaseHandler {
       this.isProcessing = true;
       console.log("[LoadFast] Checking triggers with buffer:", this.buffer);
 
-      const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || [];
+      const snippets = await this.getSnippets();
 
       console.log("[LoadFast] Retrieved snippets:", snippets);
 

@@ -207,9 +207,8 @@ export class LinkedinHandler extends BaseHandler {
         this.buffer
       );
 
-      const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || [];
-      console.log("[LoadFast] LinkedIn loaded snippets:", snippets.length);
+      const snippets = await this.getSnippets();
+      console.log("[LoadFast] Retrieved snippets for LinkedIn:", snippets);
 
       for (const snippet of snippets) {
         console.log(

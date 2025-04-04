@@ -494,8 +494,8 @@ export default function TextExpander() {
 
   const loadSnippets = async () => {
     try {
-      // First try to get snippets from chrome.storage.sync
-      const result = await chrome.storage.sync.get(["snippets"]);
+      // First try to get snippets from chrome.storage.local
+      const result = await chrome.storage.local.get(["snippets"]);
       const localSnippets = result.snippets || [];
       setSnippets(localSnippets);
 
@@ -504,7 +504,7 @@ export default function TextExpander() {
       if (authState.token) {
         await snippetService.syncSnippets();
         // Reload snippets from storage after sync
-        const { snippets: updatedSnippets } = await chrome.storage.sync.get(
+        const { snippets: updatedSnippets } = await chrome.storage.local.get(
           "snippets"
         );
         setSnippets(updatedSnippets || []);
@@ -517,15 +517,18 @@ export default function TextExpander() {
   // Add this helper function to check storage stats
   const getStorageStats = async () => {
     try {
-      const { snippets = [] } = await chrome.storage.sync.get("snippets");
+      const { snippets = [] } = await chrome.storage.local.get("snippets");
       const totalSize = new Blob([JSON.stringify(snippets)]).size;
       const snippetCount = snippets.length;
 
       console.log("Storage Stats:", {
         totalSnippets: snippetCount,
         usedSpace: `${(totalSize / 1024).toFixed(2)}KB`,
-        remainingSnippets: 512 - snippetCount,
-        remainingSpace: `${((100 * 1024 - totalSize) / 1024).toFixed(2)}KB`,
+        // With local storage, we have much higher limits - using a large number to indicate effectively unlimited
+        remainingSnippets: 1000000,
+        remainingSpace: `${((5 * 1024 * 1024 - totalSize) / 1024).toFixed(
+          2
+        )}KB`,
       });
 
       return {
@@ -539,15 +542,16 @@ export default function TextExpander() {
   };
 
   const updateStorageStats = async () => {
-    const { snippets = [] } = await chrome.storage.sync.get("snippets");
+    const { snippets = [] } = await chrome.storage.local.get("snippets");
     const totalSize = new Blob([JSON.stringify(snippets)]).size;
     const snippetCount = snippets.length;
 
     setStorageStats({
       totalSnippets: snippetCount,
       usedSpace: `${(totalSize / 1024).toFixed(2)}KB`,
-      remainingSnippets: 512 - snippetCount,
-      remainingSpace: `${((100 * 1024 - totalSize) / 1024).toFixed(2)}KB`,
+      // With local storage, we have much higher limits - using a large number to indicate effectively unlimited
+      remainingSnippets: 1000000,
+      remainingSpace: `${((5 * 1024 * 1024 - totalSize) / 1024).toFixed(2)}KB`,
     });
   };
 
@@ -729,7 +733,7 @@ export default function TextExpander() {
   };
 
   const checkSnippets = async () => {
-    const { snippets } = await chrome.storage.sync.get("snippets");
+    const { snippets } = await chrome.storage.local.get("snippets");
     console.log("Stored Snippets:", snippets);
   };
 

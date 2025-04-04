@@ -205,8 +205,7 @@ export class ClaudeHandler extends BaseHandler {
         this.buffer
       );
 
-      const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || [];
+      const snippets = await this.getSnippets();
 
       console.log("[LoadFast] Retrieved snippets for Claude:", snippets);
 

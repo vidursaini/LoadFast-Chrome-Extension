@@ -51,7 +51,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   if (details.reason === "install") {
     debugLog("Initializing extension storage...");
     try {
-      await chrome.storage.sync.set({
+      await chrome.storage.local.set({
         snippets: [
           {
             trigger: "!test",
@@ -68,7 +68,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
       debugLog("Storage initialized successfully");
 
       // Verify storage was set correctly
-      const result = await chrome.storage.sync.get(["snippets", "settings"]);
+      const result = await chrome.storage.local.get(["snippets", "settings"]);
       debugLog("Storage verification:", result);
     } catch (error) {
       debugError("Error initializing storage:", error);
@@ -83,7 +83,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === "GET_SNIPPETS") {
     debugLog("Handling GET_SNIPPETS request");
-    chrome.storage.sync.get(["snippets"], (result) => {
+    chrome.storage.local.get(["snippets"], (result) => {
       debugLog("Retrieved snippets:", result.snippets);
       sendResponse({ snippets: result.snippets || [] });
     });
@@ -92,10 +92,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === "SAVE_SNIPPET") {
     debugLog("Handling SAVE_SNIPPET request");
-    chrome.storage.sync.get(["snippets"], (result) => {
+    chrome.storage.local.get(["snippets"], (result) => {
       const snippets = result.snippets || [];
       snippets.push(message.snippet);
-      chrome.storage.sync.set({ snippets }, () => {
+      chrome.storage.local.set({ snippets }, () => {
         debugLog("Snippet saved successfully");
         sendResponse({ success: true });
       });

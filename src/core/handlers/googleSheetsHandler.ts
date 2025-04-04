@@ -155,10 +155,8 @@ export class GoogleSheetsHandler extends BaseHandler {
       this.isProcessing = true;
       console.log("[LoadFast] Checking triggers with buffer:", this.buffer);
 
-      const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || [];
-
-      console.log("[LoadFast] Retrieved snippets:", snippets);
+      const snippets = await this.getSnippets();
+      console.log("[LoadFast] Retrieved snippets for Google Sheets:", snippets);
 
       for (const snippet of snippets) {
         if (this.buffer.endsWith(snippet.trigger)) {

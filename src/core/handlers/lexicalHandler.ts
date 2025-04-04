@@ -216,10 +216,13 @@ export class LexicalHandler extends BaseHandler {
 
     try {
       this.isProcessing = true;
-      const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || [];
+      console.log(
+        "[LoadFast] Checking triggers with buffer:",
+        this.triggerBuffer
+      );
 
-      console.log("[LoadFast] Checking triggers on platform:", this.platform);
+      const snippets = await this.getSnippets();
+      console.log("[LoadFast] Retrieved snippets:", snippets);
 
       for (const snippet of snippets) {
         if (this.triggerBuffer.endsWith(snippet.trigger)) {

@@ -314,9 +314,14 @@ export class WhatsAppHandler extends BaseHandler {
 
     try {
       this.isProcessing = true;
-      const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || [];
+      console.log(
+        "[LoadFast] Checking triggers with buffer:",
+        this.triggerBuffer
+      );
 
+      const snippets = await this.getSnippets();
+
+      // Process snippets and check for triggers
       console.log("[LoadFast] Checking triggers on WhatsApp");
 
       for (const snippet of snippets) {

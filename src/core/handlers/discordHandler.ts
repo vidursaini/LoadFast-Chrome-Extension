@@ -159,9 +159,8 @@ export class DiscordHandler extends BaseHandler {
         this.triggerBuffer
       );
 
-      const result = await chrome.storage.sync.get(["snippets"]);
-      const snippets = result.snippets || [];
-      console.log("[LoadFast] Loaded snippets:", snippets);
+      const snippets = await this.getSnippets();
+      console.log("[LoadFast] Retrieved snippets for Discord:", snippets);
 
       // Loop through snippets array
       for (const snippet of snippets) {

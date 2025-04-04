@@ -668,4 +668,18 @@ export abstract class BaseHandler {
   public isHandlerInitialized(): boolean {
     return this.isInitialized;
   }
+
+  /**
+   * Helper method to get snippets from storage
+   * @returns Array of snippets or empty array if none found
+   */
+  protected async getSnippets() {
+    try {
+      const result = await chrome.storage.local.get(["snippets"]);
+      return result.snippets || [];
+    } catch (error) {
+      console.error("[LoadFast] Error getting snippets:", error);
+      return [];
+    }
+  }
 }

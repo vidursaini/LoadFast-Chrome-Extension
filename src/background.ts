@@ -119,7 +119,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   try {
     if (details.reason === "install") {
       console.log("[LoadFast] Initializing extension storage...");
-      await chrome.storage.sync.set({ snippets: DEFAULT_SNIPPETS });
+      await chrome.storage.local.set({ snippets: DEFAULT_SNIPPETS });
       console.log("[LoadFast] Storage initialized successfully");
 
       // Only open settings page on fresh install
@@ -142,6 +142,18 @@ chrome.runtime.onInstalled.addListener(async (details) => {
     }
   } catch (error) {
     console.error("[LoadFast] Error managing storage:", error);
+  }
+
+  try {
+    // Check if default snippets already exist
+    chrome.storage.local.get(["snippets"], (result) => {
+      if (!result.snippets || result.snippets.length === 0) {
+        console.log("[LoadFast] Initializing default snippets...");
+        chrome.storage.local.set({ snippets: DEFAULT_SNIPPETS });
+      }
+    });
+  } catch (error) {
+    console.error("[LoadFast] Error initializing default snippets:", error);
   }
 });
 
@@ -168,7 +180,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === "GET_SNIPPETS") {
     console.log("[LoadFast] Received GET_SNIPPETS request");
-    chrome.storage.sync.get(["snippets"], (result) => {
+    chrome.storage.local.get(["snippets"], (result) => {
       if (chrome.runtime.lastError) {
         console.error(
           "[LoadFast] Error fetching snippets:",
@@ -189,7 +201,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (snippets.length === 0) {
         snippets = DEFAULT_SNIPPETS;
         // Store default snippets
-        chrome.storage.sync.set({ snippets: DEFAULT_SNIPPETS });
+        chrome.storage.local.set({ snippets: DEFAULT_SNIPPETS });
         console.log(
           "[LoadFast] No snippets found, using defaults:",
           DEFAULT_SNIPPETS
