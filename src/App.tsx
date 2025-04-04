@@ -437,11 +437,17 @@ export default function TextExpander() {
   const [isValidTrigger, setIsValidTrigger] = useState<boolean>(true);
   const addModalRef = useRef<HTMLDivElement>(null);
   const editModalRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     loadSnippets();
     checkInitialAuthStatus();
     setupAuthListener();
+
+    // Auto-focus the search input when the component mounts
+    if (searchInputRef.current) {
+      searchInputRef.current.focus();
+    }
   }, []);
 
   useEffect(() => {
@@ -798,6 +804,7 @@ export default function TextExpander() {
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
           <input
+            ref={searchInputRef}
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
