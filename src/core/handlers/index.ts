@@ -18,6 +18,7 @@ export { SlackHandler } from "./slackHandler";
 export { BlueSkyHandler } from "./blueSkyHandler";
 export { LinkedinHandler } from "./linkedinHandler";
 export { ProductHuntHandler } from "./productHuntHandler";
+export { TikTokHandler } from "./tikTokHandler";
 
 import { EditorType } from "../detection/editorDetector";
 import { BaseHandler } from "./baseHandler";
@@ -39,6 +40,7 @@ import { SlackHandler } from "./slackHandler";
 import { BlueSkyHandler } from "./blueSkyHandler";
 import { LinkedinHandler } from "./linkedinHandler";
 import { ProductHuntHandler } from "./productHuntHandler";
+import { TikTokHandler } from "./tikTokHandler";
 
 export function getHandler(type: EditorType): BaseHandler {
   switch (type) {
@@ -74,6 +76,8 @@ export function getHandler(type: EditorType): BaseHandler {
       return LinkedinHandler.getInstance();
     case EditorType.ProductHunt:
       return ProductHuntHandler.getInstance();
+    case EditorType.TikTok:
+      return TikTokHandler.getInstance();
     default:
       return new MonitoringHandler();
   }

@@ -21,6 +21,7 @@ export enum EditorType {
   BlueSky = "blueSky",
   LinkedIn = "linkedin",
   ProductHunt = "productHunt",
+  TikTok = "tiktok",
 }
 
 export interface EditorInfo {
@@ -31,6 +32,17 @@ export interface EditorInfo {
 
 export class EditorDetector {
   detect(element: HTMLElement): EditorInfo {
+    // Check for TikTok editor
+    if (
+      window.location.hostname.includes("tiktok.com") &&
+      (element.classList.contains("public-DraftEditor-content") ||
+        element.closest(".public-DraftEditor-content") !== null ||
+        element.closest(".DraftEditor-root") !== null ||
+        element.matches('div[contenteditable="true"][data-gramm="false"]'))
+    ) {
+      return { type: EditorType.TikTok };
+    }
+
     // Check for ProductHunt editor
     if (
       window.location.hostname.includes("producthunt.com") &&

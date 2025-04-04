@@ -20,6 +20,7 @@ import { SlackHandler } from "./slackHandler";
 import { BlueSkyHandler } from "./blueSkyHandler";
 import { LinkedinHandler } from "./linkedinHandler";
 import { ProductHuntHandler } from "./productHuntHandler";
+import { TikTokHandler } from "./tikTokHandler";
 
 interface HandlerRegistration {
   handler: {
@@ -139,6 +140,12 @@ export class HandlerManager {
         if (productHuntHandler) {
           productHuntHandler.initialize();
         }
+      } else if (hostname.includes("tiktok.com")) {
+        console.log("[LoadFast] Initializing TikTokHandler for TikTok...");
+        const tikTokHandler = TikTokHandler.getInstance();
+        if (tikTokHandler) {
+          tikTokHandler.initialize();
+        }
       } else {
         console.log("[LoadFast] Initializing UniversalHandler...");
         const universalHandler = UniversalHandler.getInstance();
@@ -168,6 +175,17 @@ export class HandlerManager {
           name: string;
         },
         100,
+        ["plainText", "html"]
+      );
+
+      // Register TikTok handler with higher priority
+      this.registerHandler(
+        "tiktok.com",
+        TikTokHandler as unknown as {
+          getInstance(): BaseHandler;
+          name: string;
+        },
+        15,
         ["plainText", "html"]
       );
 
@@ -708,7 +726,8 @@ export class HandlerManager {
       !hostname.includes("facebook.com") &&
       !hostname.includes("messenger.com") &&
       !hostname.includes("instagram.com") &&
-      !hostname.includes("threads.net")
+      !hostname.includes("threads.net") &&
+      !hostname.includes("tiktok.com")
     ) {
       for (const registration of this.handlers.values()) {
         if (registration.handler.name === "UniversalHandler") {
