@@ -832,8 +832,11 @@ export default function TextExpander() {
       {/* Add Snippet Dialog */}
       {isAddingSnippet && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center">
-          <div ref={addModalRef} className="bg-white rounded-lg w-[500px] p-6">
-            <div className="space-y-4">
+          <div
+            ref={addModalRef}
+            className="bg-white rounded-lg w-[500px] p-6 max-h-[90vh] flex flex-col"
+          >
+            <div className="space-y-4 overflow-y-auto pr-2">
               <div className="flex items-center justify-between">
                 <h2 className="text-xl font-semibold">Add New Snippet</h2>
                 <Button
@@ -909,30 +912,28 @@ export default function TextExpander() {
                   <option value="Code">Code</option>
                 </select>
               </div>
-              <div className="flex justify-end gap-2 mt-6">
-                <button
-                  onClick={closeAddModal}
-                  className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleAddSnippet}
-                  disabled={
-                    !isValidTrigger ||
-                    !newSnippet.trigger ||
-                    !newSnippet.content
-                  }
-                  className={cn(
-                    "px-4 py-2 rounded-lg transition-colors",
-                    isValidTrigger && newSnippet.trigger && newSnippet.content
-                      ? "bg-blue-500 text-white hover:bg-blue-600"
-                      : "bg-gray-300 text-gray-500 cursor-not-allowed"
-                  )}
-                >
-                  Add Snippet
-                </button>
-              </div>
+            </div>
+            <div className="flex justify-end gap-2 mt-6 pt-2 border-t">
+              <button
+                onClick={closeAddModal}
+                className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleAddSnippet}
+                disabled={
+                  !isValidTrigger || !newSnippet.trigger || !newSnippet.content
+                }
+                className={cn(
+                  "px-4 py-2 rounded-lg transition-colors",
+                  isValidTrigger && newSnippet.trigger && newSnippet.content
+                    ? "bg-blue-500 text-white hover:bg-blue-600"
+                    : "bg-gray-300 text-gray-500 cursor-not-allowed"
+                )}
+              >
+                Add Snippet
+              </button>
             </div>
           </div>
         </div>
@@ -1148,7 +1149,10 @@ export default function TextExpander() {
       {/* Edit Snippet Dialog */}
       {isEditingSnippet && editingSnippet && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center">
-          <div ref={editModalRef} className="bg-white rounded-lg w-[500px] p-6">
+          <div
+            ref={editModalRef}
+            className="bg-white rounded-lg w-[500px] p-6 max-h-[90vh] flex flex-col"
+          >
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-semibold">Edit Snippet</h2>
               <button
@@ -1170,7 +1174,7 @@ export default function TextExpander() {
                 />
               </button>
             </div>
-            <div className="space-y-4">
+            <div className="space-y-4 overflow-y-auto pr-2 flex-1">
               <div>
                 <label className="block text-sm font-medium mb-1">
                   Trigger
@@ -1230,39 +1234,39 @@ export default function TextExpander() {
                   <option value="ai prompts">AI Prompts</option>
                 </select>
               </div>
-              <div className="flex justify-between mt-6">
+            </div>
+            <div className="flex justify-between mt-6 pt-2 border-t">
+              <button
+                onClick={handleDeleteSnippet}
+                className="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600"
+              >
+                Delete Snippet
+              </button>
+              <div className="flex gap-2">
                 <button
-                  onClick={handleDeleteSnippet}
-                  className="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600"
+                  onClick={closeEditModal}
+                  className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg"
                 >
-                  Delete Snippet
+                  Cancel
                 </button>
-                <div className="flex gap-2">
-                  <button
-                    onClick={closeEditModal}
-                    className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={handleUpdateSnippet}
-                    disabled={
-                      !isValidTrigger ||
-                      !editingSnippet.trigger ||
-                      !editingSnippet.content
-                    }
-                    className={cn(
-                      "px-4 py-2 rounded-lg transition-colors",
-                      isValidTrigger &&
-                        editingSnippet.trigger &&
-                        editingSnippet.content
-                        ? "bg-blue-500 text-white hover:bg-blue-600"
-                        : "bg-gray-300 text-gray-500 cursor-not-allowed"
-                    )}
-                  >
-                    Save Changes
-                  </button>
-                </div>
+                <button
+                  onClick={handleUpdateSnippet}
+                  disabled={
+                    !isValidTrigger ||
+                    !editingSnippet.trigger ||
+                    !editingSnippet.content
+                  }
+                  className={cn(
+                    "px-4 py-2 rounded-lg transition-colors",
+                    isValidTrigger &&
+                      editingSnippet.trigger &&
+                      editingSnippet.content
+                      ? "bg-blue-500 text-white hover:bg-blue-600"
+                      : "bg-gray-300 text-gray-500 cursor-not-allowed"
+                  )}
+                >
+                  Save Changes
+                </button>
               </div>
             </div>
           </div>
