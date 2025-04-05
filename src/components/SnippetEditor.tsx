@@ -36,6 +36,7 @@ const SnippetEditor: React.FC<Props> = ({
     initialSnippet || {
       id: "",
       trigger: "",
+      label: "",
       content: "",
       type: "text",
       category: "templates",
@@ -63,6 +64,20 @@ const SnippetEditor: React.FC<Props> = ({
         </DialogHeader>
         <div className="grid gap-4 py-4">
           <div className="grid grid-cols-4 gap-4">
+            <Label htmlFor="label" className="text-right">
+              Label
+            </Label>
+            <Input
+              id="label"
+              value={snippet.label}
+              onChange={(e) =>
+                setSnippet({ ...snippet, label: e.target.value })
+              }
+              className="col-span-3"
+              placeholder="A descriptive name for your snippet"
+            />
+          </div>
+          <div className="grid grid-cols-4 gap-4">
             <Label htmlFor="trigger" className="text-right">
               Trigger
             </Label>
@@ -73,6 +88,7 @@ const SnippetEditor: React.FC<Props> = ({
                 setSnippet({ ...snippet, trigger: e.target.value })
               }
               className="col-span-3"
+              placeholder=".example"
             />
           </div>
           <div className="grid grid-cols-4 gap-4">
@@ -100,10 +116,10 @@ const SnippetEditor: React.FC<Props> = ({
                 <SelectValue placeholder="Select category" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="text">Text</SelectItem>
-                <SelectItem value="code">Code</SelectItem>
-                <SelectItem value="template">Template</SelectItem>
-                <SelectItem value="message">Message</SelectItem>
+                <SelectItem value="AI Prompts">AI Prompts</SelectItem>
+                <SelectItem value="Templates">Templates</SelectItem>
+                <SelectItem value="Messages">Messages</SelectItem>
+                <SelectItem value="Code">Code</SelectItem>
               </SelectContent>
             </Select>
           </div>

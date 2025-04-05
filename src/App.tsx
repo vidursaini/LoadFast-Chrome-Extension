@@ -60,15 +60,6 @@ import { verifyToken, clearAuthState } from "./lib/auth";
 import { config } from "./config";
 import { snippetService } from "./lib/snippetService";
 
-interface Snippet {
-  id: string;
-  trigger: string;
-  content: string;
-  category: string;
-  type: "text" | "code" | "template" | "message";
-  isFavorite: boolean;
-}
-
 // Add this boolean flag to easily toggle the billing button
 const showBillingButton = false; // Set to true to enable the billing button
 
@@ -411,14 +402,17 @@ const ButtonAccount = ({
 };
 
 export default function TextExpander() {
-  const [snippets, setSnippets] = useState<Snippet[]>([]);
+  const [snippets, setSnippets] = useState<SnippetType[]>([]);
   const [filter, setFilter] = useState("all");
-  const [selectedSnippet, setSelectedSnippet] = useState<Snippet | null>(null);
+  const [selectedSnippet, setSelectedSnippet] = useState<SnippetType | null>(
+    null
+  );
   const [isAddingSnippet, setIsAddingSnippet] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [hasAccess, setHasAccess] = useState(false);
   const [newSnippet, setNewSnippet] = useState({
     trigger: "",
+    label: "",
     content: "",
     type: "text" as const,
     category: "",
@@ -432,7 +426,9 @@ export default function TextExpander() {
     remainingSpace: "100KB",
   });
   const [isEditingSnippet, setIsEditingSnippet] = useState(false);
-  const [editingSnippet, setEditingSnippet] = useState<Snippet | null>(null);
+  const [editingSnippet, setEditingSnippet] = useState<SnippetType | null>(
+    null
+  );
   const [triggerError, setTriggerError] = useState<string>("");
   const [isValidTrigger, setIsValidTrigger] = useState<boolean>(true);
   const addModalRef = useRef<HTMLDivElement>(null);
@@ -448,6 +444,38 @@ export default function TextExpander() {
     if (searchInputRef.current) {
       searchInputRef.current.focus();
     }
+
+    // Add global styles for RichTextEditor toolbar
+    const styleElement = document.createElement("style");
+    styleElement.innerHTML = `
+      .tiptap-toolbar, .tiptap .toolbar, .tiptap [role="toolbar"] {
+        position: sticky;
+        top: 0;
+        background-color: white;
+        z-index: 20;
+        padding: 8px;
+        border-bottom: 1px solid #e5e7eb;
+      }
+      .ProseMirror {
+        min-height: 200px;
+        padding: 16px;
+        overflow-y: auto;
+        max-height: calc(90vh - 15rem);
+      }
+      .tiptap-editor {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+      }
+    `;
+    document.head.appendChild(styleElement);
+
+    // Cleanup styles on component unmount
+    return () => {
+      if (styleElement.parentNode) {
+        styleElement.parentNode.removeChild(styleElement);
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -483,6 +511,7 @@ export default function TextExpander() {
     setIsAddingSnippet(false);
     setNewSnippet({
       trigger: "",
+      label: "",
       content: "",
       type: "text",
       category: "",
@@ -620,6 +649,7 @@ export default function TextExpander() {
       // Create snippet in backend and sync with extension storage
       const createdSnippet = await snippetService.createSnippet({
         trigger: newSnippet.trigger,
+        label: newSnippet.label,
         content: DOMPurify.sanitize(newSnippet.content),
         category: newSnippet.category,
         type: newSnippet.type,
@@ -631,6 +661,7 @@ export default function TextExpander() {
       setTriggerError("");
       setNewSnippet({
         trigger: "",
+        label: "",
         content: "",
         type: "text",
         category: "",
@@ -662,12 +693,34 @@ export default function TextExpander() {
   };
 
   const filteredSnippets = snippets.filter((snippet) => {
-    // First check if the snippet matches the search query
-    const matchesSearch = searchQuery
-      ? snippet.trigger.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        snippet.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        snippet.content.toLowerCase().includes(searchQuery.toLowerCase())
-      : true;
+    // If no search query, just apply category filters
+    if (!searchQuery.trim()) {
+      const matchesFilter =
+        filter === "all"
+          ? true
+          : filter === "favorites"
+          ? snippet.isFavorite
+          : snippet.category.toLowerCase() === filter.toLowerCase();
+      return matchesFilter;
+    }
+
+    // Split search query into individual terms for more flexible matching
+    const searchTerms = searchQuery.toLowerCase().trim().split(/\s+/);
+
+    // Check if each field contains the search terms (non-consecutive matching)
+    const triggerText = snippet.trigger.toLowerCase();
+    const labelText = (snippet.label || "").toLowerCase();
+    const categoryText = snippet.category.toLowerCase();
+    const contentText = snippet.content.toLowerCase();
+
+    // Check if all terms are found in any field
+    const matchesSearch = searchTerms.every(
+      (term) =>
+        triggerText.includes(term) ||
+        labelText.includes(term) ||
+        categoryText.includes(term) ||
+        contentText.includes(term)
+    );
 
     // Then apply category filters
     const matchesFilter =
@@ -845,86 +898,124 @@ export default function TextExpander() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center">
           <div
             ref={addModalRef}
-            className="bg-white rounded-lg w-[500px] p-6 max-h-[90vh] flex flex-col"
+            className="bg-white rounded-lg w-[800px] p-6 max-h-[90vh] flex flex-col"
           >
-            <div className="space-y-4 overflow-y-auto pr-2">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xl font-semibold">Add New Snippet</h2>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() =>
-                    setNewSnippet((prev) => ({
-                      ...prev,
-                      isFavorite: !prev.isFavorite,
-                    }))
-                  }
-                  className="hover:bg-transparent"
-                >
-                  <Star
-                    className={cn(
-                      "h-5 w-5 transition-colors",
-                      newSnippet.isFavorite
-                        ? "text-yellow-400 fill-yellow-400"
-                        : "text-gray-400 hover:text-yellow-400"
-                    )}
-                  />
-                </Button>
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  Trigger
-                </label>
-                <input
-                  value={newSnippet.trigger}
-                  onChange={(e) => {
-                    const newTrigger = e.target.value;
-                    setNewSnippet({ ...newSnippet, trigger: newTrigger });
-                    validateTrigger(newTrigger);
-                  }}
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-xl font-semibold">Add New Snippet</h2>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  setNewSnippet((prev) => ({
+                    ...prev,
+                    isFavorite: !prev.isFavorite,
+                  }))
+                }
+                className="hover:bg-transparent"
+              >
+                <Star
                   className={cn(
-                    "w-full px-3 py-2 border rounded-lg transition-colors",
-                    !isValidTrigger
-                      ? "border-red-500 bg-red-50"
-                      : "border-gray-200"
+                    "h-5 w-5 transition-colors",
+                    newSnippet.isFavorite
+                      ? "text-yellow-400 fill-yellow-400"
+                      : "text-gray-400 hover:text-yellow-400"
                   )}
-                  placeholder=".example"
                 />
-                {triggerError && (
-                  <p className="text-red-500 text-sm mt-1">{triggerError}</p>
-                )}
+              </Button>
+            </div>
+            <div className="flex flex-1 overflow-hidden">
+              {/* Left column - Label, Trigger, Category - Fixed position */}
+              <div className="w-1/3 pr-6 overflow-y-auto max-h-[calc(90vh-11rem)] flex-shrink-0">
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-bold mb-1">
+                      Label
+                    </label>
+                    <p className="text-xs text-gray-500 mb-1">
+                      A descriptive name for your snippet that helps you
+                      identify it
+                    </p>
+                    <input
+                      type="text"
+                      value={newSnippet.label}
+                      onChange={(e) =>
+                        setNewSnippet({ ...newSnippet, label: e.target.value })
+                      }
+                      placeholder="My Greeting Snippet"
+                      className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-bold mb-1">
+                      Trigger
+                    </label>
+                    <p className="text-xs text-gray-500 mb-1">
+                      The text you'll type to expand this snippet (e.g. .hello,
+                      @thanks)
+                    </p>
+                    <input
+                      value={newSnippet.trigger}
+                      onChange={(e) => {
+                        const newTrigger = e.target.value;
+                        setNewSnippet({ ...newSnippet, trigger: newTrigger });
+                        validateTrigger(newTrigger);
+                      }}
+                      className={cn(
+                        "w-full px-3 py-2 border rounded-lg transition-colors",
+                        !isValidTrigger
+                          ? "border-red-500 bg-red-50"
+                          : "border-gray-200"
+                      )}
+                      placeholder=".example"
+                    />
+                    {triggerError && (
+                      <p className="text-red-500 text-sm mt-1">
+                        {triggerError}
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="block text-sm font-bold mb-1">
+                      Category
+                    </label>
+                    <select
+                      value={newSnippet.category}
+                      onChange={(e) =>
+                        setNewSnippet({
+                          ...newSnippet,
+                          category: e.target.value,
+                        })
+                      }
+                      className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="">Select category</option>
+                      <option value="AI Prompts">AI Prompts</option>
+                      <option value="Templates">Templates</option>
+                      <option value="Messages">Messages</option>
+                      <option value="Code">Code</option>
+                    </select>
+                  </div>
+                </div>
               </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  Content
-                </label>
-                <RichTextEditor
-                  content={newSnippet.content}
-                  onChange={(content) =>
-                    setNewSnippet({ ...newSnippet, content: content })
-                  }
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  Category
-                </label>
-                <select
-                  value={newSnippet.category}
-                  onChange={(e) =>
-                    setNewSnippet({ ...newSnippet, category: e.target.value })
-                  }
-                  className="w-full px-3 py-2 border rounded-lg"
-                >
-                  <option value="">Select category</option>
-                  <option value="AI Prompts">AI Prompts</option>
-                  <option value="Templates">Templates</option>
-                  <option value="Messages">Messages</option>
-                  <option value="Code">Code</option>
-                </select>
+
+              {/* Right column - Content with sticky header */}
+              <div className="w-2/3 flex flex-col max-h-[calc(90vh-11rem)] overflow-hidden">
+                <div className="sticky top-0 bg-white z-10 mb-2">
+                  <label className="block text-sm font-bold mb-1">
+                    Content
+                  </label>
+                </div>
+                <div className="flex-1 overflow-y-auto rounded-lg border border-gray-200">
+                  <RichTextEditor
+                    content={newSnippet.content}
+                    onChange={(content) =>
+                      setNewSnippet({ ...newSnippet, content: content })
+                    }
+                  />
+                </div>
               </div>
             </div>
-            <div className="flex justify-end gap-2 mt-6 pt-2 border-t">
+            <div className="flex justify-end gap-2 mt-6 pt-4 border-t">
               <button
                 onClick={closeAddModal}
                 className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg"
@@ -934,11 +1025,19 @@ export default function TextExpander() {
               <button
                 onClick={handleAddSnippet}
                 disabled={
-                  !isValidTrigger || !newSnippet.trigger || !newSnippet.content
+                  !isValidTrigger ||
+                  !newSnippet.trigger ||
+                  !newSnippet.content ||
+                  !newSnippet.category ||
+                  !newSnippet.label
                 }
                 className={cn(
                   "px-4 py-2 rounded-lg transition-colors",
-                  isValidTrigger && newSnippet.trigger && newSnippet.content
+                  isValidTrigger &&
+                    newSnippet.trigger &&
+                    newSnippet.content &&
+                    newSnippet.category &&
+                    newSnippet.label
                     ? "bg-blue-500 text-white hover:bg-blue-600"
                     : "bg-gray-300 text-gray-500 cursor-not-allowed"
                 )}
@@ -1057,28 +1156,63 @@ export default function TextExpander() {
                 className={cn(
                   "p-3 rounded-lg cursor-pointer mb-2 transition-colors",
                   selectedSnippet?.id === snippet.id
-                    ? "bg-blue-50 border border-blue-200"
+                    ? "bg-blue-500 text-white"
                     : "hover:bg-gray-50 border border-transparent"
                 )}
                 onClick={() => setSelectedSnippet(snippet)}
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-3">
-                      <div className="flex-shrink-0">
+                    <div className="flex items-center gap-3 mb-1">
+                      <div
+                        className={cn(
+                          "flex-shrink-0",
+                          selectedSnippet?.id === snippet.id
+                            ? "text-white"
+                            : "text-gray-500"
+                        )}
+                      >
                         {getCategoryIcon(snippet.category)}
                       </div>
                       <div className="font-medium truncate">
-                        {snippet.trigger}
+                        {snippet.label || snippet.trigger}
                       </div>
                     </div>
-                    <div className="text-sm text-gray-500 truncate pl-7">
-                      {stripHtmlAndTruncate(snippet.content)}
+                    <div className="flex items-center justify-between pl-7 pr-2">
+                      <div
+                        className={cn(
+                          "text-sm truncate w-full",
+                          selectedSnippet?.id === snippet.id
+                            ? "text-white/80"
+                            : "text-gray-500"
+                        )}
+                      >
+                        {stripHtmlAndTruncate(snippet.content)}
+                      </div>
                     </div>
                   </div>
-                  {snippet.isFavorite && (
-                    <Star className="h-4 w-4 text-yellow-400 fill-yellow-400 flex-shrink-0" />
-                  )}
+                  <div className="flex items-center gap-2">
+                    <div
+                      className={cn(
+                        "text-xs px-2 py-0.5 rounded-full",
+                        selectedSnippet?.id === snippet.id
+                          ? "bg-white/20 text-white font-medium"
+                          : "bg-gray-100 text-gray-600"
+                      )}
+                    >
+                      {snippet.trigger}
+                    </div>
+                    {snippet.isFavorite && (
+                      <Star
+                        className={cn(
+                          "h-4 w-4 flex-shrink-0",
+                          selectedSnippet?.id === snippet.id
+                            ? "text-white fill-white"
+                            : "text-yellow-400 fill-yellow-400"
+                        )}
+                      />
+                    )}
+                  </div>
                 </div>
               </div>
             ))
@@ -1090,11 +1224,17 @@ export default function TextExpander() {
           {selectedSnippet ? (
             <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="text-lg font-semibold">
-                    {selectedSnippet.trigger}
+                    {selectedSnippet.label || selectedSnippet.trigger}
                   </h3>
-                  <span className="px-2 py-1 text-xs rounded-full bg-blue-100 text-blue-700">
+                  <span className="text-sm px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">
+                    {selectedSnippet.trigger}
+                  </span>
+                  <span className="px-2 py-1 text-xs rounded-full bg-blue-100 text-blue-700 flex items-center gap-1">
+                    <span className="flex-shrink-0">
+                      {getCategoryIcon(selectedSnippet.category)}
+                    </span>
                     {selectedSnippet.category}
                   </span>
                 </div>
@@ -1162,7 +1302,7 @@ export default function TextExpander() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center">
           <div
             ref={editModalRef}
-            className="bg-white rounded-lg w-[500px] p-6 max-h-[90vh] flex flex-col"
+            className="bg-white rounded-lg w-[800px] p-6 max-h-[90vh] flex flex-col"
           >
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-semibold">Edit Snippet</h2>
@@ -1185,68 +1325,106 @@ export default function TextExpander() {
                 />
               </button>
             </div>
-            <div className="space-y-4 overflow-y-auto pr-2 flex-1">
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  Trigger
-                </label>
-                <input
-                  value={editingSnippet.trigger}
-                  onChange={(e) => {
-                    const newTrigger = e.target.value;
-                    setEditingSnippet({
-                      ...editingSnippet,
-                      trigger: newTrigger,
-                    });
-                    validateTrigger(newTrigger, editingSnippet.id);
-                  }}
-                  className={cn(
-                    "w-full px-3 py-2 border rounded-lg transition-colors",
-                    !isValidTrigger
-                      ? "border-red-500 bg-red-50"
-                      : "border-gray-200"
-                  )}
-                />
-                {triggerError && (
-                  <p className="text-red-500 text-sm mt-1">{triggerError}</p>
-                )}
+            <div className="flex flex-1 overflow-hidden">
+              {/* Left column - Label, Trigger, Category - Fixed position */}
+              <div className="w-1/3 pr-6 overflow-y-auto max-h-[calc(90vh-11rem)] flex-shrink-0">
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-bold mb-1">
+                      Label
+                    </label>
+                    <p className="text-xs text-gray-500 mb-1">
+                      A descriptive name for your snippet that helps you
+                      identify it
+                    </p>
+                    <input
+                      type="text"
+                      value={editingSnippet.label || ""}
+                      onChange={(e) =>
+                        setEditingSnippet({
+                          ...editingSnippet,
+                          label: e.target.value,
+                        })
+                      }
+                      className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-bold mb-1">
+                      Trigger
+                    </label>
+                    <p className="text-xs text-gray-500 mb-1">
+                      The text you'll type to expand this snippet (e.g. .hello,
+                      @thanks)
+                    </p>
+                    <input
+                      type="text"
+                      value={editingSnippet.trigger}
+                      onChange={(e) => {
+                        const newTrigger = e.target.value;
+                        setEditingSnippet({
+                          ...editingSnippet,
+                          trigger: newTrigger,
+                        });
+                        validateTrigger(newTrigger, editingSnippet.id);
+                      }}
+                      className={cn(
+                        "w-full px-3 py-2 border rounded-lg transition-colors",
+                        !isValidTrigger
+                          ? "border-red-500 bg-red-50"
+                          : "border-gray-200"
+                      )}
+                    />
+                    {triggerError && (
+                      <p className="text-red-500 text-sm mt-1">
+                        {triggerError}
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="block text-sm font-bold mb-1">
+                      Category
+                    </label>
+                    <select
+                      value={editingSnippet.category}
+                      onChange={(e) =>
+                        setEditingSnippet({
+                          ...editingSnippet,
+                          category: e.target.value,
+                        })
+                      }
+                      className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="AI Prompts">AI Prompts</option>
+                      <option value="Templates">Templates</option>
+                      <option value="Messages">Messages</option>
+                      <option value="Code">Code</option>
+                    </select>
+                  </div>
+                </div>
               </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  Content
-                </label>
-                <RichTextEditor
-                  content={editingSnippet.content}
-                  onChange={(content) =>
-                    setEditingSnippet({
-                      ...editingSnippet,
-                      content: content,
-                    })
-                  }
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  Category
-                </label>
-                <select
-                  value={editingSnippet.category}
-                  onChange={(e) =>
-                    setEditingSnippet({
-                      ...editingSnippet,
-                      category: e.target.value,
-                    })
-                  }
-                  className="w-full px-3 py-2 border rounded-lg"
-                >
-                  <option value="templates">Templates</option>
-                  <option value="messages">Messages</option>
-                  <option value="code">Code</option>
-                  <option value="ai prompts">AI Prompts</option>
-                </select>
+
+              {/* Right column - Content with sticky header */}
+              <div className="w-2/3 flex flex-col max-h-[calc(90vh-11rem)] overflow-hidden">
+                <div className="sticky top-0 bg-white z-10 mb-2">
+                  <label className="block text-sm font-bold mb-1">
+                    Content
+                  </label>
+                </div>
+                <div className="flex-1 overflow-y-auto rounded-lg border border-gray-200">
+                  <RichTextEditor
+                    content={editingSnippet.content}
+                    onChange={(content) =>
+                      setEditingSnippet({
+                        ...editingSnippet,
+                        content: content,
+                      })
+                    }
+                  />
+                </div>
               </div>
             </div>
-            <div className="flex justify-between mt-6 pt-2 border-t">
+            <div className="flex justify-between mt-6 pt-4 border-t">
               <button
                 onClick={handleDeleteSnippet}
                 className="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600"
@@ -1265,13 +1443,17 @@ export default function TextExpander() {
                   disabled={
                     !isValidTrigger ||
                     !editingSnippet.trigger ||
-                    !editingSnippet.content
+                    !editingSnippet.content ||
+                    !editingSnippet.category ||
+                    !editingSnippet.label
                   }
                   className={cn(
                     "px-4 py-2 rounded-lg transition-colors",
                     isValidTrigger &&
                       editingSnippet.trigger &&
-                      editingSnippet.content
+                      editingSnippet.content &&
+                      editingSnippet.category &&
+                      editingSnippet.label
                       ? "bg-blue-500 text-white hover:bg-blue-600"
                       : "bg-gray-300 text-gray-500 cursor-not-allowed"
                   )}

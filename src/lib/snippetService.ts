@@ -5,6 +5,7 @@ import DOMPurify from "dompurify";
 interface Snippet {
   id: string;
   trigger: string;
+  label: string;
   content: string;
   category: string;
   type: "text" | "code" | "template" | "message";
@@ -15,6 +16,7 @@ interface Snippet {
 const convertToExtensionFormat = (snippet: any): Snippet => ({
   id: snippet._id,
   trigger: snippet.trigger,
+  label: snippet.label || "", // Fallback for backward compatibility
   content: snippet.content,
   category: snippet.category,
   type: snippet.type || "text",
@@ -25,6 +27,7 @@ const convertToExtensionFormat = (snippet: any): Snippet => ({
 const convertToMongoFormat = (snippet: Snippet) => ({
   _id: snippet.id,
   trigger: snippet.trigger,
+  label: snippet.label,
   content: snippet.content,
   category: snippet.category,
   type: snippet.type,

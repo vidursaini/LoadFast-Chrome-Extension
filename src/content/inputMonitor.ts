@@ -7,6 +7,7 @@ import { UniversalHandler } from "../core/handlers/universalHandler";
 
 interface Snippet {
   trigger: string;
+  label?: string;
   content: string;
   type: string;
 }
