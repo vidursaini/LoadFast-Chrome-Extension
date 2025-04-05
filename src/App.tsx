@@ -747,6 +747,9 @@ export default function TextExpander() {
     try {
       if (!editingSnippet) return;
 
+      // Log basic information
+      console.log("[LoadFast] Updating snippet:", editingSnippet.id);
+
       if (
         isDuplicateTrigger(editingSnippet.trigger, snippets, editingSnippet.id)
       ) {
@@ -756,15 +759,39 @@ export default function TextExpander() {
         return;
       }
 
-      // Update snippet in backend and sync with extension storage
-      const updatedSnippet = await snippetService.updateSnippet(editingSnippet);
+      // Create a fresh copy with all fields explicitly specified
+      const snippetToUpdate = {
+        id: editingSnippet.id,
+        trigger: editingSnippet.trigger,
+        label: editingSnippet.label || editingSnippet.trigger, // Ensure label is never empty
+        content: editingSnippet.content,
+        category: editingSnippet.category,
+        type: editingSnippet.type || "text",
+        isFavorite: editingSnippet.isFavorite,
+      };
 
-      setSnippets((prev) =>
-        prev.map((s) => (s.id === updatedSnippet.id ? updatedSnippet : s))
+      // Update snippet in backend and sync with extension storage
+      const updatedSnippet = await snippetService.updateSnippet(
+        snippetToUpdate
+      );
+
+      // Reload all snippets from storage to ensure we're using the latest data
+      const { snippets: freshSnippets } = await chrome.storage.local.get(
+        "snippets"
+      );
+
+      // Update state with fresh data from storage
+      setSnippets(freshSnippets);
+
+      // Find the updated snippet in the freshly loaded data
+      const freshUpdatedSnippet = freshSnippets.find(
+        (s: any) => s.id === updatedSnippet.id
       );
 
       // Update the selected snippet if it's the one being edited
-      setSelectedSnippet(updatedSnippet);
+      if (selectedSnippet?.id === updatedSnippet.id && freshUpdatedSnippet) {
+        setSelectedSnippet(freshUpdatedSnippet);
+      }
 
       setIsEditingSnippet(false);
       setTriggerError("");
@@ -898,13 +925,11 @@ export default function TextExpander() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center">
           <div
             ref={addModalRef}
-            className="bg-white rounded-lg w-[800px] p-6 max-h-[90vh] flex flex-col"
+            className="bg-white rounded-lg w-[800px] p-6 max-h-[117vh] flex flex-col"
           >
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-semibold">Add New Snippet</h2>
-              <Button
-                variant="ghost"
-                size="sm"
+              <button
                 onClick={() =>
                   setNewSnippet((prev) => ({
                     ...prev,
@@ -921,11 +946,11 @@ export default function TextExpander() {
                       : "text-gray-400 hover:text-yellow-400"
                   )}
                 />
-              </Button>
+              </button>
             </div>
             <div className="flex flex-1 overflow-hidden">
               {/* Left column - Label, Trigger, Category - Fixed position */}
-              <div className="w-1/3 pr-6 overflow-y-auto max-h-[calc(90vh-11rem)] flex-shrink-0">
+              <div className="w-1/4 pr-6 overflow-y-auto max-h-[calc(117vh-11rem)] flex-shrink-0">
                 <div className="space-y-4">
                   <div>
                     <label className="block text-sm font-bold mb-1">
@@ -999,7 +1024,7 @@ export default function TextExpander() {
               </div>
 
               {/* Right column - Content with sticky header */}
-              <div className="w-2/3 flex flex-col max-h-[calc(90vh-11rem)] overflow-hidden">
+              <div className="w-3/4 flex flex-col max-h-[calc(117vh-11rem)] overflow-hidden">
                 <div className="sticky top-0 bg-white z-10 mb-2">
                   <label className="block text-sm font-bold mb-1">
                     Content
@@ -1302,7 +1327,7 @@ export default function TextExpander() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center">
           <div
             ref={editModalRef}
-            className="bg-white rounded-lg w-[800px] p-6 max-h-[90vh] flex flex-col"
+            className="bg-white rounded-lg w-[800px] p-6 max-h-[117vh] flex flex-col"
           >
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-semibold">Edit Snippet</h2>
@@ -1327,7 +1352,7 @@ export default function TextExpander() {
             </div>
             <div className="flex flex-1 overflow-hidden">
               {/* Left column - Label, Trigger, Category - Fixed position */}
-              <div className="w-1/3 pr-6 overflow-y-auto max-h-[calc(90vh-11rem)] flex-shrink-0">
+              <div className="w-1/4 pr-6 overflow-y-auto max-h-[calc(117vh-11rem)] flex-shrink-0">
                 <div className="space-y-4">
                   <div>
                     <label className="block text-sm font-bold mb-1">
@@ -1405,7 +1430,7 @@ export default function TextExpander() {
               </div>
 
               {/* Right column - Content with sticky header */}
-              <div className="w-2/3 flex flex-col max-h-[calc(90vh-11rem)] overflow-hidden">
+              <div className="w-3/4 flex flex-col max-h-[calc(117vh-11rem)] overflow-hidden">
                 <div className="sticky top-0 bg-white z-10 mb-2">
                   <label className="block text-sm font-bold mb-1">
                     Content

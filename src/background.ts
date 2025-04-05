@@ -105,6 +105,7 @@ const DEFAULT_SNIPPETS = [
   {
     id: crypto.randomUUID(),
     trigger: ".hi",
+    label: "Greeting",
     content: "test",
     category: "Templates",
     type: "text" as const,

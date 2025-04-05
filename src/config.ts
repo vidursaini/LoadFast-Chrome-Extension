@@ -5,8 +5,11 @@ export const isDevelopment = process.env.NODE_ENV === "development";
 export const isDebug = process.env.NODE_ENV !== "production";
 
 export const config = {
-  baseUrl: "https://loadfast.store", // Always use production URL
-  allowedOrigins: ["https://loadfast.store"], // Always use production origins
+  // Use localhost in development, production URL otherwise
+  baseUrl: isDevelopment ? "http://localhost:3000" : "https://loadfast.store",
+  allowedOrigins: isDevelopment
+    ? ["http://localhost:3000"]
+    : ["https://loadfast.store"],
   debug: isDebug,
   auth: {
     extensionEndpoint: "/api/auth/extension",

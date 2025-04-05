@@ -13,26 +13,36 @@ interface Snippet {
 }
 
 // Convert MongoDB snippet to extension format
-const convertToExtensionFormat = (snippet: any): Snippet => ({
-  id: snippet._id,
-  trigger: snippet.trigger,
-  label: snippet.label || "", // Fallback for backward compatibility
-  content: snippet.content,
-  category: snippet.category,
-  type: snippet.type || "text",
-  isFavorite: snippet.isFavorite || false,
-});
+const convertToExtensionFormat = (snippet: any): Snippet => {
+  // Make sure we always have a label, using trigger as fallback
+  const label = snippet.label || snippet.trigger || "";
+
+  return {
+    id: snippet._id,
+    trigger: snippet.trigger,
+    label, // Use the processed label
+    content: snippet.content,
+    category: snippet.category,
+    type: snippet.type || "text",
+    isFavorite: snippet.isFavorite || false,
+  };
+};
 
 // Convert extension snippet to MongoDB format
-const convertToMongoFormat = (snippet: Snippet) => ({
-  _id: snippet.id,
-  trigger: snippet.trigger,
-  label: snippet.label,
-  content: snippet.content,
-  category: snippet.category,
-  type: snippet.type,
-  isFavorite: snippet.isFavorite,
-});
+const convertToMongoFormat = (snippet: Snippet) => {
+  // Make sure we always have a label, using trigger as fallback
+  const label = snippet.label || snippet.trigger;
+
+  return {
+    _id: snippet.id,
+    trigger: snippet.trigger,
+    label, // Use the processed label
+    content: snippet.content,
+    category: snippet.category,
+    type: snippet.type,
+    isFavorite: snippet.isFavorite,
+  };
+};
 
 export const snippetService = {
   // Fetch all snippets from the backend
@@ -228,6 +238,19 @@ export const snippetService = {
             retries + 1
           }/${MAX_RETRIES})...`
         );
+
+        // Create a fresh object to avoid any reference issues
+        const mongoSnippet = {
+          _id: snippet.id,
+          trigger: snippet.trigger,
+          label: snippet.label, // Ensure label is included
+          content: DOMPurify.sanitize(snippet.content),
+          category: snippet.category,
+          type: snippet.type,
+          isFavorite: snippet.isFavorite,
+        };
+
+        // Actual update request
         const response = await fetch(`${config.baseUrl}/api/snippets`, {
           method: "PUT",
           headers: {
@@ -239,7 +262,7 @@ export const snippetService = {
           credentials: "include",
           cache: "no-store",
           mode: "cors",
-          body: JSON.stringify(convertToMongoFormat(snippet)),
+          body: JSON.stringify(mongoSnippet),
         });
 
         if (!response.ok) {
@@ -247,13 +270,24 @@ export const snippetService = {
         }
 
         const updatedSnippet = await response.json();
-        const extensionSnippet = convertToExtensionFormat(updatedSnippet);
+
+        // Force label to be present in the extension format
+        const extensionSnippet = {
+          ...convertToExtensionFormat(updatedSnippet),
+          label: updatedSnippet.label || updatedSnippet.trigger, // Ensure label is never empty
+        };
 
         // Update chrome.storage.local with the updated snippet
         const { snippets = [] } = await chrome.storage.local.get("snippets");
-        const updatedSnippets = snippets.map((s: Snippet) =>
-          s.id === extensionSnippet.id ? extensionSnippet : s
-        );
+
+        // Create a completely new array for the updated snippets to avoid reference issues
+        const updatedSnippets = snippets.map((s: Snippet) => {
+          if (s.id === extensionSnippet.id) {
+            return { ...extensionSnippet }; // Create a new object to avoid reference issues
+          }
+          return { ...s }; // Create new object for all items to avoid reference issues
+        });
+
         await chrome.storage.local.set({ snippets: updatedSnippets });
 
         return extensionSnippet;
