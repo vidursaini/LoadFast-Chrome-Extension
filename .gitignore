@@ -2,3 +2,4 @@
 .env.local 
 .parcel-cache/
 dist/
+node_modules/

@@ -13,9 +13,12 @@
   "author": "Vidur Saini",
   "license": "ISC",
   "devDependencies": {
+    "@parcel/config-default": "^2.14.4",
+    "@parcel/core": "^2.14.4",
     "@parcel/optimizer-terser": "^2.9.0",
     "@parcel/packager-js": "^2.9.0",
     "@parcel/resolver-default": "^2.13.3",
+    "@parcel/transformer-js": "^2.14.4",
     "@parcel/transformer-postcss": "^2.13.3",
     "@parcel/transformer-react-refresh-wrap": "^2.4.1",
     "@parcel/transformer-typescript-tsc": "^2.9.0",
