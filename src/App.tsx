@@ -28,7 +28,7 @@ import {
   TooltipTrigger,
 } from "./components/ui/tooltip";
 import { useToast } from "./components/ui/use-toast";
-import { Snippet as SnippetType } from "./types";
+import { Snippet as SnippetType } from "./types.d";
 import SearchBar from "./components/SearchBar";
 import CategoryFilter from "./components/CategoryFilter";
 import SnippetList from "./components/SnippetList";
