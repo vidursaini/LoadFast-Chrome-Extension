@@ -7,6 +7,8 @@
     "dev:firefox": "wxt -b firefox",
     "build": "wxt build",
     "build:firefox": "wxt build -b firefox",
+    "build:prod": "wxt build && node scripts/prepare-production.js && node scripts/disable-console.js && node scripts/verify-build.js",
+    "build:prod:firefox": "wxt build -b firefox && node scripts/prepare-production.js && node scripts/disable-console.js && node scripts/verify-build.js",
     "zip": "wxt zip",
     "zip:firefox": "wxt zip -b firefox",
     "compile": "tsc --noEmit",

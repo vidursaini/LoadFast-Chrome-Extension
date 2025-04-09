@@ -40,15 +40,43 @@ function disableConsoleLogs(filePath) {
       modified = true;
     }
 
-    // Step 3: Inject console disabler at the very top of the file as a failsafe
+    // Step 3: Inject more robust console disabler that overwrites prototypes
+    // This is more aggressive and will affect all modules that use console
     const consoleDisabler = `
 // PRODUCTION BUILD - Console methods disabled
-(function(){var n=function(){};console.log=n;console.error=n;console.warn=n;console.info=n;console.debug=n;})();
+(function(){
+  // Keep original references in case we need them for errors
+  var _origConsole = {
+    log: console.log,
+    error: console.error,
+    warn: console.warn,
+    info: console.info,
+    debug: console.debug
+  };
+  
+  // This approach overwrites the methods themselves
+  console.log = function(){};
+  console.error = function(){};
+  console.warn = function(){};
+  console.info = function(){};
+  console.debug = function(){};
+  
+  // Also disable console.log.apply pattern
+  var methods = ['log', 'error', 'warn', 'info', 'debug'];
+  methods.forEach(function(method) {
+    // Save original
+    var original = console[method];
+    // Replace with noop that returns original for method properties
+    console[method] = Object.assign(function(){}, original);
+  });
+})();
 `;
 
     modifiedContent = consoleDisabler + modifiedContent;
     console.log(
-      `✅ Injected console disabler at top of ${path.basename(filePath)}`
+      `✅ Injected enhanced console disabler at top of ${path.basename(
+        filePath
+      )}`
     );
     modified = true;
 
@@ -67,10 +95,19 @@ function disableConsoleLogs(filePath) {
   }
 }
 
-// Files to process
+// WXT output directories
 const files = [
-  path.join(__dirname, "../dist/background.js"),
-  path.join(__dirname, "../dist/content.js"),
+  path.join(__dirname, "../.output/chrome-mv3/background.js"),
+  path.join(__dirname, "../.output/chrome-mv3/content-scripts/content.js"),
+  // Look for any chunks that might contain code
+  ...(fs.existsSync(path.join(__dirname, "../.output/chrome-mv3/chunks"))
+    ? fs
+        .readdirSync(path.join(__dirname, "../.output/chrome-mv3/chunks"))
+        .filter((file) => file.endsWith(".js"))
+        .map((file) =>
+          path.join(__dirname, "../.output/chrome-mv3/chunks", file)
+        )
+    : []),
 ];
 
 // Process all files

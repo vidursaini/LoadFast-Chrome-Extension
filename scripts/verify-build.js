@@ -25,21 +25,40 @@ function checkFile(filePath) {
     const hasDebugConfigFalse =
       content.includes("debug:false") && !content.includes("debug:true");
 
+    // Check for our enhanced disabler signatures
+    const hasEnhancedDisabler =
+      content.includes("_origConsole") && content.includes("methods.forEach");
+
     console.log(`✓ Has console disabler: ${hasConsoleDisabler}`);
+    console.log(`✓ Has enhanced disabler: ${hasEnhancedDisabler}`);
     console.log(`✓ Has DEBUG = false: ${hasDebugFalse}`);
     console.log(`✓ Has debug:false in config: ${hasDebugConfigFalse}`);
 
-    return hasConsoleDisabler || hasDebugFalse || hasDebugConfigFalse;
+    return (
+      hasConsoleDisabler ||
+      hasDebugFalse ||
+      hasDebugConfigFalse ||
+      hasEnhancedDisabler
+    );
   } catch (err) {
     console.error(`❌ Error checking ${path.basename(filePath)}:`, err);
     return false;
   }
 }
 
-// Files to check
+// WXT output files to check
 const files = [
-  path.join(__dirname, "../dist/background.js"),
-  path.join(__dirname, "../dist/content.js"),
+  path.join(__dirname, "../.output/chrome-mv3/background.js"),
+  path.join(__dirname, "../.output/chrome-mv3/content-scripts/content.js"),
+  // Check chunks that might contain console logs
+  ...(fs.existsSync(path.join(__dirname, "../.output/chrome-mv3/chunks"))
+    ? fs
+        .readdirSync(path.join(__dirname, "../.output/chrome-mv3/chunks"))
+        .filter((file) => file.endsWith(".js"))
+        .map((file) =>
+          path.join(__dirname, "../.output/chrome-mv3/chunks", file)
+        )
+    : []),
 ];
 
 // Check all files

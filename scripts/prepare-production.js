@@ -40,15 +40,25 @@ function processFile(filePath) {
         );
       }
 
-      // Pattern 3: console directly (aggressive approach)
+      // Pattern 3: Remove console calls more aggressively
       const originalLength = content.length;
 
-      // Replace all console.log calls with empty functions
-      content = content.replace(/console\.log\(/g, "false&&console.log(");
-      content = content.replace(/console\.error\(/g, "false&&console.error(");
-      content = content.replace(/console\.warn\(/g, "false&&console.warn(");
-      content = content.replace(/console\.info\(/g, "false&&console.info(");
-      content = content.replace(/console\.debug\(/g, "false&&console.debug(");
+      // More robust approach to disable console calls
+      // This matches both console.log('x') and console['log']('x') patterns
+      content = content.replace(
+        /console\.(log|error|warn|info|debug)\(/g,
+        "false&&console.$1("
+      );
+      content = content.replace(
+        /console\[(['"])(?:log|error|warn|info|debug)\1\]\(/g,
+        "false&&console['log']("
+      );
+
+      // Also handle calls to console directly
+      content = content.replace(
+        /console\[(['"])(?:log|error|warn|info|debug)\1\][\s\n]*=[\s\n]*function/g,
+        "false&&console['log']=function"
+      );
 
       if (content.length !== originalLength) {
         modified = true;
@@ -76,10 +86,19 @@ function processFile(filePath) {
   }
 }
 
-// Process both background.js and content.js
+// WXT output files
 const files = [
-  path.join(__dirname, "../dist/background.js"),
-  path.join(__dirname, "../dist/content.js"),
+  path.join(__dirname, "../.output/chrome-mv3/background.js"),
+  path.join(__dirname, "../.output/chrome-mv3/content-scripts/content.js"),
+  // Process chunks that might contain code
+  ...(fs.existsSync(path.join(__dirname, "../.output/chrome-mv3/chunks"))
+    ? fs
+        .readdirSync(path.join(__dirname, "../.output/chrome-mv3/chunks"))
+        .filter((file) => file.endsWith(".js"))
+        .map((file) =>
+          path.join(__dirname, "../.output/chrome-mv3/chunks", file)
+        )
+    : []),
 ];
 
 let success = true;
