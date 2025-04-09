@@ -44,6 +44,9 @@ export class LexicalHandler extends BaseHandler {
       'div[aria-label="Write a reply"]',
       'div[aria-label="Start a thread..."]',
       'div[data-lexical-editor="true"][spellcheck="true"]',
+      // Instagram comment textarea (new addition)
+      'textarea[aria-label="Add a comment…"]',
+      "textarea.x1i0vuye",
     ],
     PARAGRAPH: ["p.xdj266r", "p.xat24cr", "p.x5yr21d"], // Paragraph selectors for Facebook/Instagram/Threads
   };
@@ -102,6 +105,18 @@ export class LexicalHandler extends BaseHandler {
         this.platform = "instagram";
       } else if (hostname.includes("threads.net")) {
         this.platform = "threads";
+      }
+
+      // Double-check for Instagram by looking for specific elements
+      if (
+        (this.platform === "unknown" &&
+          document.querySelector('textarea[aria-label="Add a comment…"]')) ||
+        document.querySelector("textarea.x1i0vuye")
+      ) {
+        this.platform = "instagram";
+        console.log(
+          "[LoadFast] Detected Instagram platform via textarea elements"
+        );
       }
 
       console.log(
@@ -166,9 +181,17 @@ export class LexicalHandler extends BaseHandler {
       const activeElement = document.activeElement;
       if (!this.isLexicalEditor(activeElement as HTMLElement)) return;
 
+      // Check if the active element is a textarea
+      const isTextarea = activeElement instanceof HTMLTextAreaElement;
+
       if (event.key.length === 1 || event.key === ".") {
         this.triggerBuffer += event.key;
-        console.log("[LoadFast] Buffer updated:", this.triggerBuffer);
+        console.log(
+          "[LoadFast] Buffer updated:",
+          this.triggerBuffer,
+          "element type:",
+          isTextarea ? "textarea" : "contenteditable"
+        );
         await this.checkTriggers(activeElement as HTMLElement);
       } else if (event.key === "Backspace" || event.key === "Delete") {
         // Remove last character from buffer on deletion
@@ -199,16 +222,24 @@ export class LexicalHandler extends BaseHandler {
     if (!element) return false;
     const isMatch = element.matches(this.selectors.join(","));
 
-    if (isMatch) {
-      console.log("[LoadFast] Found Lexical editor (direct match):", {
+    // Check if the element is a textarea for Instagram comments
+    const isTextarea =
+      element.tagName === "TEXTAREA" &&
+      (element.getAttribute("aria-label") === "Add a comment…" ||
+        element.classList.contains("x1i0vuye"));
+
+    if (isMatch || isTextarea) {
+      console.log("[LoadFast] Found editor:", {
         element: element.tagName,
         class: element.className,
         role: element.getAttribute("role"),
+        ariaLabel: element.getAttribute("aria-label"),
         platform: this.platform,
         hostname: window.location.hostname,
+        isTextarea,
       });
     }
-    return isMatch;
+    return isMatch || isTextarea;
   }
 
   private async checkTriggers(element: HTMLElement): Promise<void> {
@@ -224,6 +255,9 @@ export class LexicalHandler extends BaseHandler {
       const snippets = await this.getSnippets();
       console.log("[LoadFast] Retrieved snippets:", snippets);
 
+      // Check if element is a textarea (for Instagram comments)
+      const isTextarea = element.tagName === "TEXTAREA";
+
       for (const snippet of snippets) {
         if (this.triggerBuffer.endsWith(snippet.trigger)) {
           console.log("[LoadFast] Trigger matched:", snippet.trigger);
@@ -234,25 +268,98 @@ export class LexicalHandler extends BaseHandler {
           try {
             let deletionSuccess = false;
 
-            // For Facebook/Messenger, use backspace simulation
-            // First, simulate backspace events to delete the trigger
-            for (let i = 0; i < snippet.trigger.length; i++) {
-              const backspaceEvent = new KeyboardEvent("keydown", {
-                key: "Backspace",
-                code: "Backspace",
-                keyCode: 8,
-                which: 8,
-                bubbles: true,
-                cancelable: true,
-              });
-              element.dispatchEvent(backspaceEvent);
-              // Small delay between backspaces
-              await new Promise((resolve) => setTimeout(resolve, 5));
-            }
-            deletionSuccess = true;
+            if (isTextarea) {
+              // Handle textarea deletion for the trigger first
+              const textarea = element as HTMLTextAreaElement;
+              const currentPos = textarea.selectionStart || 0;
+              const triggerLength = snippet.trigger.length;
 
-            // Wait a bit after deletion
-            await new Promise((resolve) => setTimeout(resolve, 20));
+              // Delete the trigger text
+              if (currentPos >= triggerLength) {
+                // Calculate new position after removing trigger
+                const newPos = currentPos - triggerLength;
+
+                // Get text before and after trigger
+                const textBefore = textarea.value.substring(0, newPos);
+                const textAfter = textarea.value.substring(currentPos);
+
+                // Set new value without trigger
+                textarea.value = textBefore + textAfter;
+
+                // Set cursor position
+                textarea.setSelectionRange(newPos, newPos);
+
+                // Trigger input event
+                textarea.dispatchEvent(new Event("input", { bubbles: true }));
+
+                // Give a small delay for the deletion to register
+                await new Promise((resolve) => setTimeout(resolve, 20));
+              }
+
+              // For textareas, use a simplified approach to insert content
+              // Check if content contains HTML and convert properly
+              const hasHTMLTags = /<[a-z][\s\S]*>/i.test(snippet.content);
+
+              // Process content first - handle both HTML and plain text
+              let processedText = snippet.content;
+
+              // Remove cursor marker for textareas
+              processedText = processedText.replace(/\{cursor\}/g, "");
+
+              // Convert HTML to plain text with proper line breaks if needed
+              if (hasHTMLTags) {
+                processedText = this.convertHtmlToTextareaText(processedText);
+                console.log(
+                  "[LoadFast] Converted HTML to plain text for textarea:",
+                  processedText
+                );
+              }
+
+              // Get current cursor position after trigger deletion
+              const curPos = textarea.selectionStart || 0;
+
+              // Get text before and after cursor
+              const textBefore = textarea.value.substring(0, curPos);
+              const textAfter = textarea.value.substring(curPos);
+
+              // Set new value with inserted text
+              textarea.value = textBefore + processedText + textAfter;
+
+              // Set cursor position after inserted text
+              const newPos = curPos + processedText.length;
+              textarea.setSelectionRange(newPos, newPos);
+
+              // Trigger input event
+              textarea.dispatchEvent(new Event("input", { bubbles: true }));
+
+              console.log("[LoadFast] Text inserted in textarea successfully");
+
+              // Signal deletion success so we don't skip insertion
+              deletionSuccess = true;
+
+              // Return early to prevent the additional insertion that happens after this block
+              return;
+            } else {
+              // For Facebook/Messenger, use backspace simulation
+              // First, simulate backspace events to delete the trigger
+              for (let i = 0; i < snippet.trigger.length; i++) {
+                const backspaceEvent = new KeyboardEvent("keydown", {
+                  key: "Backspace",
+                  code: "Backspace",
+                  keyCode: 8,
+                  which: 8,
+                  bubbles: true,
+                  cancelable: true,
+                });
+                element.dispatchEvent(backspaceEvent);
+                // Small delay between backspaces
+                await new Promise((resolve) => setTimeout(resolve, 5));
+              }
+              deletionSuccess = true;
+
+              // Wait a bit after deletion
+              await new Promise((resolve) => setTimeout(resolve, 20));
+            }
 
             if (!deletionSuccess) {
               console.log("[LoadFast] Deletion failed, skipping insertion");
@@ -260,7 +367,9 @@ export class LexicalHandler extends BaseHandler {
             }
 
             // Ensure cursor is at the current position
-            this.ensureCursorAtCurrentPosition(element);
+            if (!isTextarea) {
+              this.ensureCursorAtCurrentPosition(element);
+            }
 
             // Check if content looks like HTML
             const hasHTMLTags = /<[a-z][\s\S]*>/i.test(snippet.content);
@@ -268,197 +377,234 @@ export class LexicalHandler extends BaseHandler {
             // First check if there's a cursor marker
             const hasCursorMarker = snippet.content.includes("{cursor}");
 
-            // Process content for cursor marker without any HTML conversion yet
-            const { processedText, cursorPosition } =
-              this.processCursorInContent(element, snippet.content, {
-                format: hasHTMLTags ? "html" : "plainText",
-              });
+            if (isTextarea) {
+              // For textareas, use a simplified approach
+              // Remove cursor marker for textareas
+              const processedText = snippet.content.replace(/\{cursor\}/g, "");
 
-            // For HTML content, convert to properly formatted plain text with \r\n line breaks
-            let contentToInsert = processedText;
-            let cursorPosInFinalText = cursorPosition;
+              // Insert text at current position
+              const textarea = element as HTMLTextAreaElement;
+              const curPos = textarea.selectionStart || 0;
 
-            if (hasHTMLTags) {
-              // If we have a cursor marker and HTML, we need special handling
-              if (hasCursorMarker) {
-                // Create a version with the cursor marker still in it for position tracking
-                const originalWithMarker = snippet.content;
+              // Get text before and after cursor
+              const textBefore = textarea.value.substring(0, curPos);
+              const textAfter = textarea.value.substring(curPos);
 
-                // Use Lexical-specific conversion for marker position calculation
-                const lexicalTextWithMarker =
-                  this.convertHtmlToLexicalText(originalWithMarker);
-                const markerPosInLexical =
-                  lexicalTextWithMarker.indexOf("{cursor}");
+              // Set new value with inserted text
+              textarea.value = textBefore + processedText + textAfter;
 
-                // Now get the real content without marker for insertion (use standard conversion)
-                contentToInsert = this.convertHtmlToPlainText(processedText);
+              // Set cursor position after inserted text
+              const newPos = curPos + processedText.length;
+              textarea.setSelectionRange(newPos, newPos);
 
-                if (markerPosInLexical !== -1) {
-                  // We found the marker in the Lexical text - use this position
-                  cursorPosInFinalText = markerPosInLexical;
-                  console.log(
-                    "[LoadFast] Found cursor marker in Lexical-specific text at position:",
-                    markerPosInLexical
-                  );
-                }
-              } else {
-                contentToInsert = this.convertHtmlToPlainText(processedText);
-              }
+              // Trigger input event
+              textarea.dispatchEvent(new Event("input", { bubbles: true }));
 
-              console.log(
-                "[LoadFast] Converted HTML to plain text:",
-                contentToInsert,
-                "Cursor position:",
-                cursorPosInFinalText
-              );
-            }
+              console.log("[LoadFast] Text inserted in textarea successfully");
+            } else {
+              // Process content for cursor marker without any HTML conversion yet
+              const { processedText, cursorPosition } =
+                this.processCursorInContent(element, snippet.content, {
+                  format: hasHTMLTags ? "html" : "plainText",
+                });
 
-            // Check if this is multi-line content
-            const isMultiLine =
-              contentToInsert.includes("\r\n") ||
-              contentToInsert.includes("\n");
-            console.log("[LoadFast] Content has multiple lines:", isMultiLine);
+              // For HTML content, convert to properly formatted plain text with \r\n line breaks
+              let contentToInsert = processedText;
+              let cursorPosInFinalText = cursorPosition;
 
-            // Focus on element
-            element.focus();
+              if (hasHTMLTags) {
+                // If we have a cursor marker and HTML, we need special handling
+                if (hasCursorMarker) {
+                  // Create a version with the cursor marker still in it for position tracking
+                  const originalWithMarker = snippet.content;
 
-            // Try clipboard insertion for better handling of rich text
-            try {
-              // Store original clipboard content to restore later
-              const originalClipboard = await navigator.clipboard
-                .readText()
-                .catch(() => "");
+                  // Use Lexical-specific conversion for marker position calculation
+                  const lexicalTextWithMarker =
+                    this.convertHtmlToLexicalText(originalWithMarker);
+                  const markerPosInLexical =
+                    lexicalTextWithMarker.indexOf("{cursor}");
 
-              // Set clipboard to our content
-              await navigator.clipboard.writeText(contentToInsert);
+                  // Now get the real content without marker for insertion (use standard conversion)
+                  contentToInsert = this.convertHtmlToPlainText(processedText);
 
-              // Ensure we're still focused
-              element.focus();
-              this.ensureCursorAtCurrentPosition(element);
-
-              // Use paste command
-              document.execCommand("paste");
-
-              // Give time to process the paste operation
-              await new Promise((resolve) => setTimeout(resolve, 50));
-
-              // Restore original clipboard
-              await navigator.clipboard.writeText(originalClipboard);
-
-              console.log("[LoadFast] Inserted content with paste command");
-            } catch (clipboardError) {
-              console.error(
-                "[LoadFast] Clipboard insertion failed:",
-                clipboardError
-              );
-
-              // Fallback to insertText with proper handling of line breaks
-              if (isMultiLine) {
-                // For multi-line content, insert line by line with proper line breaks
-                const lines = contentToInsert.split(/\r?\n/);
-                for (let i = 0; i < lines.length; i++) {
-                  document.execCommand("insertText", false, lines[i]);
-                  if (i < lines.length - 1) {
-                    // Create new line between lines but not after the last line
-                    const enterEvent = new KeyboardEvent("keydown", {
-                      key: "Enter",
-                      code: "Enter",
-                      keyCode: 13,
-                      which: 13,
-                      bubbles: true,
-                      cancelable: true,
-                    });
-                    element.dispatchEvent(enterEvent);
-                    await new Promise((resolve) => setTimeout(resolve, 10));
+                  if (markerPosInLexical !== -1) {
+                    // We found the marker in the Lexical text - use this position
+                    cursorPosInFinalText = markerPosInLexical;
+                    console.log(
+                      "[LoadFast] Found cursor marker in Lexical-specific text at position:",
+                      markerPosInLexical
+                    );
                   }
+                } else {
+                  contentToInsert = this.convertHtmlToPlainText(processedText);
                 }
-              } else {
-                // For single-line content, use standard insertion
-                document.execCommand("insertText", false, contentToInsert);
-              }
-            }
 
-            // Position cursor at marker if needed
-            if (hasCursorMarker) {
-              // Wait for the content to be fully processed
-              await new Promise((resolve) => setTimeout(resolve, 50));
-
-              // Use the calculated cursor position in the final inserted text
-              this.positionCursorAfterInsertion(
-                element,
-                cursorPosInFinalText,
-                true
-              );
-
-              // Add extra confirmation for cursor positioning with improved adaptive positioning
-              setTimeout(() => {
-                this.confirmCursorPosition(element, cursorPosInFinalText);
-              }, 100);
-
-              console.log(
-                "[LoadFast] Positioned cursor at marker location",
-                cursorPosInFinalText
-              );
-            }
-            // Otherwise handle standard cursor positioning for multi-line content
-            else if (isMultiLine) {
-              // Give time for DOM to update with new paragraphs
-              await new Promise((resolve) => setTimeout(resolve, 100));
-
-              // Find all paragraphs after insertion
-              const allParagraphs = element.querySelectorAll(
-                LexicalHandler.SELECTORS.PARAGRAPH.join(", ") + ", p"
-              );
-
-              if (allParagraphs && allParagraphs.length > 0) {
-                // Focus on the last paragraph
                 console.log(
-                  "[LoadFast] Focusing on last paragraph of",
-                  allParagraphs.length
+                  "[LoadFast] Converted HTML to plain text:",
+                  contentToInsert,
+                  "Cursor position:",
+                  cursorPosInFinalText
                 );
-                const lastParagraph = allParagraphs[
-                  allParagraphs.length - 1
-                ] as HTMLElement;
-                lastParagraph.focus();
+              }
 
-                // Create selection at the end of the last paragraph
-                const selection = window.getSelection();
-                if (selection) {
-                  selection.removeAllRanges();
-                  const range = document.createRange();
+              // Check if this is multi-line content
+              const isMultiLine =
+                contentToInsert.includes("\r\n") ||
+                contentToInsert.includes("\n");
+              console.log(
+                "[LoadFast] Content has multiple lines:",
+                isMultiLine
+              );
 
-                  if (
-                    lastParagraph.firstChild &&
-                    lastParagraph.firstChild.nodeType === Node.TEXT_NODE
-                  ) {
-                    const textNode = lastParagraph.firstChild;
-                    range.setStart(textNode, textNode.textContent?.length || 0);
-                    range.setEnd(textNode, textNode.textContent?.length || 0);
-                  } else {
-                    range.selectNodeContents(lastParagraph);
-                    range.collapse(false);
+              // Focus on element
+              element.focus();
+
+              // Try clipboard insertion for better handling of rich text
+              try {
+                // Store original clipboard content to restore later
+                const originalClipboard = await navigator.clipboard
+                  .readText()
+                  .catch(() => "");
+
+                // Set clipboard to our content
+                await navigator.clipboard.writeText(contentToInsert);
+
+                // Ensure we're still focused
+                element.focus();
+                this.ensureCursorAtCurrentPosition(element);
+
+                // Use paste command
+                document.execCommand("paste");
+
+                // Give time to process the paste operation
+                await new Promise((resolve) => setTimeout(resolve, 50));
+
+                // Restore original clipboard
+                await navigator.clipboard.writeText(originalClipboard);
+
+                console.log("[LoadFast] Inserted content with paste command");
+              } catch (clipboardError) {
+                console.error(
+                  "[LoadFast] Clipboard insertion failed:",
+                  clipboardError
+                );
+
+                // Fallback to insertText with proper handling of line breaks
+                if (isMultiLine) {
+                  // For multi-line content, insert line by line with proper line breaks
+                  const lines = contentToInsert.split(/\r?\n/);
+                  for (let i = 0; i < lines.length; i++) {
+                    document.execCommand("insertText", false, lines[i]);
+                    if (i < lines.length - 1) {
+                      // Create new line between lines but not after the last line
+                      const enterEvent = new KeyboardEvent("keydown", {
+                        key: "Enter",
+                        code: "Enter",
+                        keyCode: 13,
+                        which: 13,
+                        bubbles: true,
+                        cancelable: true,
+                      });
+                      element.dispatchEvent(enterEvent);
+                      await new Promise((resolve) => setTimeout(resolve, 10));
+                    }
+                  }
+                } else {
+                  // For single-line content, use standard insertion
+                  document.execCommand("insertText", false, contentToInsert);
+                }
+              }
+
+              // Position cursor at marker if needed
+              if (hasCursorMarker) {
+                // Wait for the content to be fully processed
+                await new Promise((resolve) => setTimeout(resolve, 50));
+
+                // Use the calculated cursor position in the final inserted text
+                this.positionCursorAfterInsertion(
+                  element,
+                  cursorPosInFinalText,
+                  true
+                );
+
+                // Add extra confirmation for cursor positioning with improved adaptive positioning
+                setTimeout(() => {
+                  this.confirmCursorPosition(element, cursorPosInFinalText);
+                }, 100);
+
+                console.log(
+                  "[LoadFast] Positioned cursor at marker location",
+                  cursorPosInFinalText
+                );
+              }
+              // Otherwise handle standard cursor positioning for multi-line content
+              else if (isMultiLine) {
+                // Give time for DOM to update with new paragraphs
+                await new Promise((resolve) => setTimeout(resolve, 100));
+
+                // Find all paragraphs after insertion
+                const allParagraphs = element.querySelectorAll(
+                  LexicalHandler.SELECTORS.PARAGRAPH.join(", ") + ", p"
+                );
+
+                if (allParagraphs && allParagraphs.length > 0) {
+                  // Focus on the last paragraph
+                  console.log(
+                    "[LoadFast] Focusing on last paragraph of",
+                    allParagraphs.length
+                  );
+                  const lastParagraph = allParagraphs[
+                    allParagraphs.length - 1
+                  ] as HTMLElement;
+                  lastParagraph.focus();
+
+                  // Create selection at the end of the last paragraph
+                  const selection = window.getSelection();
+                  if (selection) {
+                    selection.removeAllRanges();
+                    const range = document.createRange();
+
+                    if (
+                      lastParagraph.firstChild &&
+                      lastParagraph.firstChild.nodeType === Node.TEXT_NODE
+                    ) {
+                      const textNode = lastParagraph.firstChild;
+                      range.setStart(
+                        textNode,
+                        textNode.textContent?.length || 0
+                      );
+                      range.setEnd(textNode, textNode.textContent?.length || 0);
+                    } else {
+                      range.selectNodeContents(lastParagraph);
+                      range.collapse(false);
+                    }
+
+                    selection.addRange(range);
                   }
 
-                  selection.addRange(range);
+                  // Additional focus events to ensure platform registers our selection
+                  lastParagraph.click();
+                  lastParagraph.focus();
+                  document.execCommand("insertText", false, "");
+                } else {
+                  // Fall back to regular cursor positioning
+                  this.setCursorToEnd(element);
                 }
-
-                // Additional focus events to ensure platform registers our selection
-                lastParagraph.click();
-                lastParagraph.focus();
-                document.execCommand("insertText", false, "");
               } else {
-                // Fall back to regular cursor positioning
+                // For single-line content, use standard cursor positioning
                 this.setCursorToEnd(element);
               }
-            } else {
-              // For single-line content, use standard cursor positioning
-              this.setCursorToEnd(element);
             }
 
             // Dispatch a final input event
             element.dispatchEvent(new Event("input", { bubbles: true }));
 
             console.log("[LoadFast] Text insertion completed successfully");
+
+            // Clear any pending buffers to prevent processing the same trigger again
+            this.triggerBuffer = "";
+            this.isProcessing = false;
+
             return;
           } catch (error) {
             console.error("[LoadFast] Error during text manipulation:", error);
@@ -814,7 +960,10 @@ export class LexicalHandler extends BaseHandler {
     options?: { format?: string }
   ): Promise<InsertionResult> {
     try {
-      if (!element || !element.isContentEditable) {
+      // Check if element is a textarea (for Instagram comments)
+      const isTextarea = element.tagName === "TEXTAREA";
+
+      if (!element || (!element.isContentEditable && !isTextarea)) {
         throw new Error("Invalid editor element");
       }
 
@@ -825,8 +974,57 @@ export class LexicalHandler extends BaseHandler {
         "[LoadFast] Inserting text on platform:",
         this.platform,
         "format:",
-        options?.format
+        options?.format,
+        "isTextarea:",
+        isTextarea
       );
+
+      // For textarea elements, use a simpler approach
+      if (isTextarea) {
+        // Check if content has HTML that needs to be converted
+        const hasHTMLTags = /<[a-z][\s\S]*>/i.test(text);
+
+        // Process the text content
+        let processedText = text;
+
+        // Remove cursor marker for textareas
+        processedText = processedText.replace(/\{cursor\}/g, "");
+
+        // Convert HTML to plain text with proper line breaks if needed
+        if (hasHTMLTags) {
+          processedText = this.convertHtmlToTextareaText(processedText);
+          console.log(
+            "[LoadFast] Converted HTML to plain text for textarea:",
+            processedText
+          );
+        }
+
+        // Use the textarea's value and selectionStart/selectionEnd properties
+        const textarea = element as HTMLTextAreaElement;
+
+        // Get current selection
+        const startPos = textarea.selectionStart || 0;
+        const endPos = textarea.selectionEnd || 0;
+
+        // Split the text before and after the cursor
+        const textBefore = textarea.value.substring(0, startPos);
+        const textAfter = textarea.value.substring(endPos);
+
+        // Insert the new text
+        textarea.value = textBefore + processedText + textAfter;
+
+        // Move cursor to end of inserted text
+        const newCursorPos = startPos + processedText.length;
+        textarea.setSelectionRange(newCursorPos, newCursorPos);
+
+        // Trigger input event to notify Instagram
+        textarea.dispatchEvent(new Event("input", { bubbles: true }));
+
+        return {
+          success: true,
+          method: "textarea",
+        };
+      }
 
       // First check if there's a cursor marker
       const hasCursorMarker = text.includes("{cursor}");
@@ -1029,13 +1227,23 @@ export class LexicalHandler extends BaseHandler {
 
       return {
         success: true,
-        method: options?.format === "html" ? "html" : "contenteditable",
+        method:
+          options?.format === "html"
+            ? "html"
+            : isTextarea
+            ? "textarea"
+            : "contenteditable",
       };
     } catch (error) {
       console.error("[LoadFast] Error inserting text:", error);
       return {
         success: false,
-        method: "contenteditable",
+        method:
+          options?.format === "html"
+            ? "html"
+            : element.tagName === "TEXTAREA"
+            ? "textarea"
+            : "contenteditable",
         error: error instanceof Error ? error : new Error("Unknown error"),
       };
     }
@@ -1199,5 +1407,90 @@ export class LexicalHandler extends BaseHandler {
     } catch (error) {
       console.error("[LoadFast] Error confirming cursor position:", error);
     }
+  }
+
+  /**
+   * Convert HTML to plain text optimized for Instagram comment textareas
+   * This ensures proper handling of line breaks and formatting
+   */
+  private convertHtmlToTextareaText(html: string): string {
+    // Create a temporary div to hold the HTML
+    const tempDiv = document.createElement("div");
+    tempDiv.innerHTML = html;
+
+    // Process the content with proper line breaks for Instagram
+    const processContent = (node: Node): string => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        return node.textContent || "";
+      }
+
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        const el = node as HTMLElement;
+        const tag = el.tagName.toLowerCase();
+
+        // Handle different tags
+        if (tag === "p") {
+          const content = Array.from(el.childNodes)
+            .map((child) => processContent(child))
+            .join("");
+          // Use standard newline for Instagram (no carriage return needed)
+          return content + "\n";
+        } else if (tag === "div") {
+          const content = Array.from(el.childNodes)
+            .map((child) => processContent(child))
+            .join("");
+          return content + "\n";
+        } else if (tag === "br") {
+          return "\n";
+        } else if (tag === "li") {
+          return (
+            "• " +
+            Array.from(el.childNodes)
+              .map((child) => processContent(child))
+              .join("") +
+            "\n"
+          );
+        } else if (tag === "b" || tag === "strong") {
+          // Instagram supports bold with asterisks
+          return (
+            "**" +
+            Array.from(el.childNodes)
+              .map((child) => processContent(child))
+              .join("") +
+            "**"
+          );
+        } else if (tag === "i" || tag === "em") {
+          // Instagram supports italics with underscores
+          return (
+            "_" +
+            Array.from(el.childNodes)
+              .map((child) => processContent(child))
+              .join("") +
+            "_"
+          );
+        } else if (tag === "u") {
+          // Underline not supported in Instagram plain text, just show the content
+          return Array.from(el.childNodes)
+            .map((child) => processContent(child))
+            .join("");
+        }
+
+        // For other tags, just get their text content
+        return Array.from(el.childNodes)
+          .map((child) => processContent(child))
+          .join("");
+      }
+
+      return "";
+    };
+
+    // Process the content and clean up
+    let result = Array.from(tempDiv.childNodes)
+      .map((node) => processContent(node))
+      .join("")
+      .replace(/\n\n+/g, "\n\n") // Replace multiple newlines with double newline
+      .trim();
+
+    return result;
   }
 }
