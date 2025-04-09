@@ -22,8 +22,10 @@ interface Snippet {
 }
 
 // Simple WXT content script export - all browser operations moved inside main()
-export default {
+export default defineContentScript({
   matches: ["<all_urls>"],
+  allFrames: true,
+  runAt: "document_idle",
   main() {
     console.log("[LoadFast] Content script running with WXT");
 
@@ -665,4 +667,4 @@ export default {
     // Export cleanup function
     (window as any).__loadFastCleanup = cleanup;
   },
-};
+});

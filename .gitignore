@@ -3,3 +3,6 @@
 .parcel-cache/
 dist/
 node_modules/
+.output/
+.wxt/
+.wxt-cache/

@@ -368,12 +368,13 @@ export class GoogleChatHandler extends BaseHandler {
       return;
     }
 
+    const isGemini =
+      window.location.hostname.includes("gemini.google.com") ||
+      window.location.hostname.includes("bard.google.com");
+    const prefix = isGemini ? "[LoadFast] Gemini" : "[LoadFast]";
+
     try {
       this.isProcessing = true;
-      const isGemini =
-        window.location.hostname.includes("gemini.google.com") ||
-        window.location.hostname.includes("bard.google.com");
-      const prefix = isGemini ? "[LoadFast] Gemini" : "[LoadFast]";
       console.log(`${prefix}: Checking triggers with buffer: '${this.buffer}'`);
 
       const snippets = await this.getSnippets();
@@ -811,6 +812,6 @@ export class GoogleChatHandler extends BaseHandler {
    */
   private processHtmlContent(content: string, isGemini: boolean): string {
     // Implementation details...
-    return processed;
+    return content;
   }
 }
