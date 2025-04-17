@@ -23,7 +23,9 @@ export default defineConfig({
     commands: {
       _execute_action: {
         suggested_key: {
-          default: "Alt+L",
+          default: "Alt+Shift+L",
+          mac: "Command+Shift+L",
+          windows: "Ctrl+Shift+L",
         },
         description: "Open the extension popup",
       },

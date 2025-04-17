@@ -1317,7 +1317,13 @@ export default function TextExpander() {
         <div className="text-xs text-gray-500 flex items-center">
           <span className="mr-1">Shortcut:</span>
           <kbd className="px-1.5 py-0.5 bg-gray-100 border border-gray-300 rounded text-gray-700 font-mono">
-            {navigator.platform.includes("Mac") ? "⌥" : "Alt"}+L
+            {
+              navigator.platform.includes("Mac")
+                ? "⌘+⇧+L" // Command+Shift+L for Mac
+                : navigator.platform.includes("Win")
+                ? "Ctrl+Shift+L" // Ctrl+Shift+L for Windows
+                : "Alt+Shift+L" // Alt+Shift+L for Linux/others
+            }
           </kbd>
         </div>
       </div>
