@@ -7,13 +7,7 @@ export default defineConfig({
     name: "LoadFast: Lightning-Fast Text Expansion",
     description:
       "The best text expander for Chrome. Expand text with lightning speed. Insert snippets and templates with ease.",
-    permissions: [
-      "storage",
-      "clipboardWrite",
-      "clipboardRead",
-      "activeTab",
-      "tabs",
-    ],
+    permissions: ["storage", "clipboardWrite", "clipboardRead", "activeTab"],
     host_permissions: [
       "<all_urls>",
       "https://loadfast.store/*",
