@@ -322,35 +322,60 @@ export const snippetService = {
       try {
         const authState = await getAuthState();
         if (!authState.token) {
+          console.error("[LoadFast] No auth token available for deletion");
           throw new Error("No auth token available");
         }
 
         console.log(
           `[LoadFast] Deleting snippet (attempt ${
             retries + 1
-          }/${MAX_RETRIES})...`
+          }/${MAX_RETRIES}): ${id}`
         );
-        const response = await fetch(`${config.baseUrl}/api/snippets/${id}`, {
+
+        // Use the same endpoint pattern as updateSnippet
+        const deleteUrl = `${config.baseUrl}/api/snippets`;
+        console.log(`[LoadFast] Delete URL: ${deleteUrl}`);
+
+        // Send the id in the body in the format expected by the backend
+        const response = await fetch(deleteUrl, {
           method: "DELETE",
           headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
             Authorization: `Bearer ${authState.token}`,
             "Cache-Control": "no-cache, no-store",
           },
           credentials: "include",
           cache: "no-store",
           mode: "cors",
+          body: JSON.stringify({ id: id }), // Use { id: id } format expected by the backend
         });
 
+        console.log(`[LoadFast] Delete response status: ${response.status}`);
+
         if (!response.ok) {
-          throw new Error(`Failed to delete snippet: ${response.statusText}`);
+          const errorText = await response.text();
+          console.error(`[LoadFast] Server error response: ${errorText}`);
+          throw new Error(
+            `Failed to delete snippet: ${response.statusText} - ${errorText}`
+          );
         }
 
         // Update chrome.storage.local by removing the deleted snippet
         const { snippets = [] } = await chrome.storage.local.get("snippets");
+        console.log(
+          `[LoadFast] Updating local storage after deletion. Before: ${snippets.length} snippets`
+        );
+
         const updatedSnippets = snippets.filter(
           (snippet: Snippet) => snippet.id !== id
         );
+
+        console.log(
+          `[LoadFast] After filtering: ${updatedSnippets.length} snippets`
+        );
         await chrome.storage.local.set({ snippets: updatedSnippets });
+        console.log(`[LoadFast] Local storage updated after deletion`);
 
         return;
       } catch (error) {

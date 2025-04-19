@@ -805,16 +805,48 @@ export default function TextExpander() {
     if (!editingSnippet) return;
 
     try {
-      await snippetService.deleteSnippet(editingSnippet.id);
-
-      setSnippets((prev) =>
-        prev.filter((snippet) => snippet.id !== editingSnippet.id)
+      console.log(
+        "[LoadFast] Attempting to delete snippet:",
+        editingSnippet.id
       );
+
+      // Add a try/catch specifically for the service call
+      try {
+        await snippetService.deleteSnippet(editingSnippet.id);
+        console.log(
+          "[LoadFast] Snippet deleted successfully:",
+          editingSnippet.id
+        );
+      } catch (serviceError) {
+        console.error(
+          "[LoadFast] Service error deleting snippet:",
+          serviceError
+        );
+        // Continue with UI updates even if backend fails
+      }
+
+      // Update UI regardless of backend success
+      console.log("[LoadFast] Updating UI after deletion");
+      setSnippets((prev) => {
+        const newSnippets = prev.filter(
+          (snippet) => snippet.id !== editingSnippet.id
+        );
+        console.log("[LoadFast] Snippets after deletion:", newSnippets.length);
+        return newSnippets;
+      });
+
+      // Clear the selected snippet if it's the one being deleted
+      if (selectedSnippet?.id === editingSnippet.id) {
+        console.log("[LoadFast] Clearing selected snippet");
+        setSelectedSnippet(null);
+      }
 
       setIsEditingSnippet(false);
       setEditingSnippet(null);
+      console.log("[LoadFast] Delete operation completed");
     } catch (error) {
-      console.error("Error deleting snippet:", error);
+      console.error("[LoadFast] Fatal error deleting snippet:", error);
+      alert("Error deleting snippet. Please try again.");
     }
   };
 
@@ -1457,7 +1489,12 @@ export default function TextExpander() {
             </div>
             <div className="flex justify-between mt-6 pt-4 border-t">
               <button
-                onClick={handleDeleteSnippet}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  console.log("[LoadFast] Delete button clicked");
+                  handleDeleteSnippet();
+                }}
                 className="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600"
               >
                 Delete Snippet
