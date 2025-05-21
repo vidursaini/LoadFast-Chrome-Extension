@@ -31,6 +31,23 @@ export const siteConfigs: Record<string, SiteConfig> = {
       useNativeInsertion: false,
     },
   },
+  "keep.google.com": {
+    editorType: EditorType.GoogleKeep,
+    selectors: [
+      '.notranslate[contenteditable="true"]',
+      '[role="textbox"][contenteditable="true"]',
+      ".notranslate",
+      '[contenteditable="true"]',
+    ],
+    insertionDelay: 10,
+    maxRetries: 3,
+    customEvents: ["input", "change", "beforeinput"],
+    features: {
+      supportsRichText: false,
+      requiresFocus: true,
+      useNativeInsertion: true,
+    },
+  },
   "web.whatsapp.com": {
     editorType: EditorType.Lexical,
     selectors: [

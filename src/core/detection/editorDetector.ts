@@ -22,6 +22,7 @@ export enum EditorType {
   LinkedIn = "linkedin",
   ProductHunt = "productHunt",
   TikTok = "tiktok",
+  GoogleKeep = "googleKeep",
 }
 
 export interface EditorInfo {
@@ -166,6 +167,15 @@ export class EditorDetector {
         element.matches(".commentarea textarea"))
     ) {
       return { type: EditorType.Reddit };
+    }
+
+    // Check for Google Keep editor
+    if (
+      window.location.hostname.includes("keep.google.com") &&
+      (element.classList.contains("notranslate") ||
+        element.closest(".notranslate"))
+    ) {
+      return { type: EditorType.GoogleKeep };
     }
 
     // Check for Lexical editor

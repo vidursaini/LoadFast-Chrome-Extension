@@ -21,6 +21,7 @@ import { BlueSkyHandler } from "./blueSkyHandler";
 import { LinkedinHandler } from "./linkedinHandler";
 import { ProductHuntHandler } from "./productHuntHandler";
 import { TikTokHandler } from "./tikTokHandler";
+import { GoogleKeepHandler } from "./googleKeepHandler";
 
 interface HandlerRegistration {
   handler: {
@@ -146,6 +147,14 @@ export class HandlerManager {
         if (tikTokHandler) {
           tikTokHandler.initialize();
         }
+      } else if (hostname.includes("keep.google.com")) {
+        console.log(
+          "[LoadFast] Initializing GoogleKeepHandler for Google Keep..."
+        );
+        const googleKeepHandler = GoogleKeepHandler.getInstance();
+        if (googleKeepHandler) {
+          googleKeepHandler.initialize();
+        }
       } else {
         console.log("[LoadFast] Initializing UniversalHandler...");
         const universalHandler = UniversalHandler.getInstance();
@@ -182,6 +191,17 @@ export class HandlerManager {
       this.registerHandler(
         "tiktok.com",
         TikTokHandler as unknown as {
+          getInstance(): BaseHandler;
+          name: string;
+        },
+        15,
+        ["plainText", "html"]
+      );
+
+      // Register Google Keep handler with high priority
+      this.registerHandler(
+        "keep.google.com",
+        GoogleKeepHandler as unknown as {
           getInstance(): BaseHandler;
           name: string;
         },
