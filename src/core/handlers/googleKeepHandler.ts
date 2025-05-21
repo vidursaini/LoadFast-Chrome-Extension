@@ -366,8 +366,7 @@ export class GoogleKeepHandler extends BaseHandler {
 
           // Add proper line breaks between paragraphs (not after the last one)
           if (index < paragraphs.length - 1) {
-            // Add double BR for proper paragraph spacing in Google Keep
-            fragment.appendChild(document.createElement("br"));
+            // Add single BR for paragraph spacing in Google Keep
             fragment.appendChild(document.createElement("br"));
           }
         });
@@ -403,8 +402,7 @@ export class GoogleKeepHandler extends BaseHandler {
 
           // Add line breaks between lines (not after the last one)
           if (index < lines.length - 1) {
-            // Use double line breaks for proper spacing
-            fragment.appendChild(document.createElement("br"));
+            // Use single line break for spacing
             fragment.appendChild(document.createElement("br"));
           }
         });
