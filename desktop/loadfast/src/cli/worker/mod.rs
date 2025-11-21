@@ -174,6 +174,10 @@ fn worker_main(args: CliModuleArgs) -> i32 {
     let (engine_secure_input_sender, engine_secure_input_receiver) = unbounded();
     let (sync_update_sender, sync_update_receiver) = unbounded();
 
+    // Channel to send commands to sync manager (will be set after spawn)
+    let sync_command_sender: Arc<Mutex<Option<tokio::sync::mpsc::Sender<crate::sync::SyncCommand>>>> =
+        Arc::new(Mutex::new(None));
+
     // Initialize the engine on another thread and start it
     let engine_handle = engine::initialize_and_spawn(
         paths.clone(),
@@ -187,6 +191,7 @@ fn worker_main(args: CliModuleArgs) -> i32 {
         start_reason,
         ipc_event_receiver,
         sync_update_receiver,
+        sync_command_sender.clone(),
     )
     .expect("unable to initialize engine");
 
@@ -213,17 +218,29 @@ fn worker_main(args: CliModuleArgs) -> i32 {
         match loadfast_api_sync::ApiClient::new(sync_config.api_url.clone(), token) {
             Ok(api_client) => {
                 let sync_manager = crate::sync::SyncManager::new(api_client, sync_config.clone());
+                let cmd_sender_clone = sync_command_sender.clone();
 
-                    // Spawn the sync manager in a separate thread with a tokio runtime
-                    std::thread::Builder::new()
-                        .name("sync thread".to_string())
-                        .spawn(move || {
-                            let runtime = tokio::runtime::Runtime::new().unwrap();
-                            let _sync_handle = runtime.block_on(async move {
-                                sync_manager.spawn_background_sync_with_channel(sync_update_sender).await
-                            });
-                        })
-                        .expect("unable to spawn sync thread");
+                // Spawn the sync manager in a separate thread with a tokio runtime
+                std::thread::Builder::new()
+                    .name("sync thread".to_string())
+                    .spawn(move || {
+                        let runtime = tokio::runtime::Runtime::new().unwrap();
+                        runtime.block_on(async move {
+                            let (_sync_handle, cmd_tx) =
+                                sync_manager.spawn_background_sync_with_channel(sync_update_sender);
+
+                            // Store the command sender so the engine can use it
+                            {
+                                let mut sender = cmd_sender_clone.lock().unwrap();
+                                *sender = Some(cmd_tx);
+                            }
+                            info!("[LoadFast] Sync command channel established");
+
+                            // Keep the runtime alive to run the background task
+                            _sync_handle.await.ok();
+                        });
+                    })
+                    .expect("unable to spawn sync thread");
 
                 info!("[LoadFast] Background sync manager started");
             }

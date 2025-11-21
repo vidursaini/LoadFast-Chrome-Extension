@@ -77,6 +77,53 @@ pub mod funnel;
 mod keyboard_layout_util;
 pub mod process;
 
+// LoadFast: Sync event handler implementation
+struct SyncHandlerAdapter {
+    sync_command_sender: std::sync::Arc<std::sync::Mutex<Option<tokio::sync::mpsc::Sender<crate::sync::SyncCommand>>>>,
+}
+
+impl SyncHandlerAdapter {
+    pub fn new(
+        sync_command_sender: std::sync::Arc<std::sync::Mutex<Option<tokio::sync::mpsc::Sender<crate::sync::SyncCommand>>>>,
+    ) -> Self {
+        Self {
+            sync_command_sender,
+        }
+    }
+
+    fn send_command(&self, cmd: crate::sync::SyncCommand) {
+        let sender_opt = self.sync_command_sender.lock().unwrap();
+        if let Some(sender) = sender_opt.as_ref() {
+            let sender_clone = sender.clone();
+            // Send the command in a blocking context
+            tokio::spawn(async move {
+                if let Err(e) = sender_clone.send(cmd).await {
+                    log::error!("[LoadFast] Failed to send sync command: {}", e);
+                }
+            });
+        } else {
+            log::warn!("[LoadFast] Sync command sender not available yet");
+        }
+    }
+}
+
+impl loadfast_engine::process::middleware::sync::SyncHandler for SyncHandlerAdapter {
+    fn handle_sync_now(&self) {
+        log::info!("[LoadFast] Handling SyncNow event");
+        self.send_command(crate::sync::SyncCommand::SyncNow);
+    }
+
+    fn handle_sync_enable(&self) {
+        log::info!("[LoadFast] Handling SyncEnable event");
+        self.send_command(crate::sync::SyncCommand::Enable);
+    }
+
+    fn handle_sync_disable(&self) {
+        log::info!("[LoadFast] Handling SyncDisable event");
+        self.send_command(crate::sync::SyncCommand::Disable);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn initialize_and_spawn(
     paths: Paths,
@@ -90,6 +137,7 @@ pub fn initialize_and_spawn(
     start_reason: Option<String>,
     ipc_event_receiver: Receiver<EventType>,
     sync_update_receiver: Receiver<Vec<loadfast_config::matches::Match>>,
+    sync_command_sender: std::sync::Arc<std::sync::Mutex<Option<tokio::sync::mpsc::Sender<crate::sync::SyncCommand>>>>,
 ) -> Result<JoinHandle<ExitMode>> {
     let handle = std::thread::Builder::new()
         .name("engine thread".to_string())
@@ -260,6 +308,11 @@ pub fn initialize_and_spawn(
 
             let notification_manager = NotificationManager::new(&*ui_remote, default_config);
 
+            // LoadFast: Create sync handler adapter
+            let sync_handler_adapter = SyncHandlerAdapter::new(sync_command_sender.clone());
+            let sync_middleware =
+                loadfast_engine::process::middleware::sync::SyncMiddleware::new(&sync_handler_adapter);
+
             let mut processor = espanso_engine::process::default(
                 &matchers,
                 &config_manager,
@@ -281,6 +334,9 @@ pub fn initialize_and_spawn(
                 &notification_manager,
                 &config_manager,
             );
+
+            // LoadFast: Add sync middleware to processor
+            processor.add_middleware(Box::new(sync_middleware));
 
             let event_injector = EventInjectorAdapter::new(&*injector, &config_manager);
             let clipboard_injector =

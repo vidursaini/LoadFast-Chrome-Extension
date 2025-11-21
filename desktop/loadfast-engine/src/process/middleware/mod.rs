@@ -40,4 +40,5 @@ pub mod render;
 pub mod search;
 pub mod stats;
 pub mod suppress;
+pub mod sync;
 pub mod undo;
