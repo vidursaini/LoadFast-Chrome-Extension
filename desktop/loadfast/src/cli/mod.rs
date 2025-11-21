@@ -23,6 +23,7 @@ use crate::path::Paths;
 use clap::ArgMatches;
 use loadfast_config::{config::ConfigStore, error::NonFatalErrorSet, matches::store::MatchStore};
 
+pub mod auth;
 pub mod cmd;
 pub mod daemon;
 pub mod edit;

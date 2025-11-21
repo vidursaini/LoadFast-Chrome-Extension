@@ -76,6 +76,7 @@ static CLI_HANDLERS: LazyLock<Vec<CliModule>> = LazyLock::new(|| {
         cli::package::new(),
         cli::match_cli::new(),
         cli::cmd::new(),
+        cli::auth::new(),
     ]
 });
 
@@ -143,6 +144,19 @@ fn main() {
             .about("Enable/Disable expansions."))
         .subcommand(SubCommand::with_name("search")
             .about("Open the Espanso's search bar."))
+    )
+    .subcommand(SubCommand::with_name("auth")
+        .about("Manage LoadFast authentication with loadfast.store")
+        .subcommand(SubCommand::with_name("login")
+            .about("Login to LoadFast and store authentication token")
+            .arg(Arg::with_name("token")
+                .long("token")
+                .takes_value(true)
+                .help("JWT token from loadfast.store (if not provided, will prompt interactively)")))
+        .subcommand(SubCommand::with_name("logout")
+            .about("Logout from LoadFast and remove stored token"))
+        .subcommand(SubCommand::with_name("status")
+            .about("Show current authentication status"))
     )
     .subcommand(SubCommand::with_name("edit")
         .about("Shortcut to open the default text editor to edit config files")
