@@ -174,6 +174,10 @@ pub struct YAMLConfig {
     // Stats configuration
     #[serde(default)]
     pub stats: Option<YAMLStatsConfig>,
+
+    // LoadFast: Sync configuration
+    #[serde(default)]
+    pub sync: Option<super::super::super::sync::SyncConfig>,
 }
 
 impl YAMLConfig {
@@ -262,6 +266,9 @@ impl TryFrom<YAMLConfig> for ParsedConfig {
 
             // Stats
             stats_enabled: yaml_config.stats.and_then(|s| s.enabled),
+
+            // LoadFast: Sync
+            sync_config: yaml_config.sync,
         })
     }
 }

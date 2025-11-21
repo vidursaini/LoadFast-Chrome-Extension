@@ -78,6 +78,9 @@ pub struct ParsedConfig {
 
     // Stats
     pub stats_enabled: Option<bool>,
+
+    // LoadFast: Sync configuration
+    pub sync_config: Option<super::super::sync::SyncConfig>,
 }
 
 impl ParsedConfig {

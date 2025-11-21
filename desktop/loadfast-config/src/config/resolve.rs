@@ -363,6 +363,10 @@ impl Config for ResolvedConfig {
     fn x11_use_xdotool_backend(&self) -> bool {
         self.parsed.x11_use_xdotool_backend.unwrap_or(false)
     }
+
+    fn sync_config(&self) -> Option<&super::sync::SyncConfig> {
+        self.parsed.sync_config.as_ref()
+    }
 }
 
 impl ResolvedConfig {
