@@ -33,6 +33,11 @@ pub enum IPCEvent {
     OpenSearchBar,
     OpenConfigFolder,
 
+    // LoadFast sync events
+    SyncRequest,
+    SyncEnableRequest,
+    SyncDisableRequest,
+
     RequestMatchExpansion(RequestMatchExpansionPayload),
 }
 

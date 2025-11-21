@@ -73,6 +73,22 @@ pub fn initialize_and_spawn(
                             args: payload.args,
                         }),
                     ),
+                    // LoadFast sync events
+                    IPCEvent::SyncRequest => {
+                        log::info!("[LoadFast] Sync request received via IPC");
+                        // TODO: Trigger immediate sync via channel
+                        EventHandlerResponse::NoResponse
+                    }
+                    IPCEvent::SyncEnableRequest => {
+                        log::info!("[LoadFast] Sync enable request received via IPC");
+                        // TODO: Enable sync dynamically
+                        EventHandlerResponse::NoResponse
+                    }
+                    IPCEvent::SyncDisableRequest => {
+                        log::info!("[LoadFast] Sync disable request received via IPC");
+                        // TODO: Disable sync dynamically
+                        EventHandlerResponse::NoResponse
+                    }
                     #[allow(unreachable_patterns)]
                     unexpected_event => {
                         warn!(

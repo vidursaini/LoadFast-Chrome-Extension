@@ -36,6 +36,7 @@ pub mod package;
 pub mod path;
 pub mod service;
 pub mod stats;
+pub mod sync;
 pub mod util;
 pub mod workaround;
 pub mod worker;

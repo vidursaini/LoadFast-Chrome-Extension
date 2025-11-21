@@ -77,6 +77,7 @@ static CLI_HANDLERS: LazyLock<Vec<CliModule>> = LazyLock::new(|| {
         cli::match_cli::new(),
         cli::cmd::new(),
         cli::auth::new(),
+        cli::sync::new(),
     ]
 });
 
@@ -157,6 +158,17 @@ fn main() {
             .about("Logout from LoadFast and remove stored token"))
         .subcommand(SubCommand::with_name("status")
             .about("Show current authentication status"))
+    )
+    .subcommand(SubCommand::with_name("sync")
+        .about("Manage cloud synchronization with loadfast.store")
+        .subcommand(SubCommand::with_name("now")
+            .about("Trigger immediate synchronization"))
+        .subcommand(SubCommand::with_name("status")
+            .about("Show synchronization status"))
+        .subcommand(SubCommand::with_name("enable")
+            .about("Enable cloud synchronization"))
+        .subcommand(SubCommand::with_name("disable")
+            .about("Disable cloud synchronization"))
     )
     .subcommand(SubCommand::with_name("edit")
         .about("Shortcut to open the default text editor to edit config files")
