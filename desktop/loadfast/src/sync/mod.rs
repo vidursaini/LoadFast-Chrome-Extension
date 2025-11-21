@@ -1,0 +1,191 @@
+/*
+ * LoadFast Background Sync Manager
+ *
+ * Manages periodic synchronization of snippets with loadfast.store API
+ */
+
+use loadfast_api_sync::{api_to_match, ApiClient, ApiSnippet, SyncError, SyncResult};
+use loadfast_config::config::sync::SyncConfig;
+use loadfast_config::matches::store::MatchStore;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::task::JoinHandle;
+
+/// Manages background synchronization with loadfast.store API
+pub struct SyncManager {
+    api_client: Arc<Mutex<ApiClient>>,
+    sync_config: SyncConfig,
+}
+
+impl SyncManager {
+    /// Create a new sync manager
+    pub fn new(api_client: ApiClient, sync_config: SyncConfig) -> Self {
+        Self {
+            api_client: Arc::new(Mutex::new(api_client)),
+            sync_config,
+        }
+    }
+
+    /// Perform a single sync operation
+    pub async fn sync_once<T: MatchStore>(
+        &self,
+        match_store: &mut T,
+    ) -> Result<SyncResult, SyncError> {
+        log::info!("[LoadFast] Starting sync operation...");
+
+        // Fetch snippets from API
+        let api_snippets = {
+            let client = self.api_client.lock().unwrap();
+            client.fetch_snippets().await?
+        };
+
+        log::info!(
+            "[LoadFast] Fetched {} snippets from API",
+            api_snippets.len()
+        );
+
+        // Convert API snippets to Match format
+        let mut matches = Vec::new();
+        let mut conversion_errors = 0;
+
+        for snippet in api_snippets {
+            match api_to_match(snippet) {
+                Ok(m) => matches.push(m),
+                Err(e) => {
+                    log::warn!("[LoadFast] Failed to convert snippet: {}", e);
+                    conversion_errors += 1;
+                }
+            }
+        }
+
+        if conversion_errors > 0 {
+            log::warn!(
+                "[LoadFast] {} snippets failed conversion",
+                conversion_errors
+            );
+        }
+
+        // Update match store with remote matches
+        match_store.set_remote_matches(matches.clone());
+
+        let result = SyncResult {
+            downloaded: matches.len(),
+            uploaded: 0,
+            deleted: 0,
+            conflicts: 0,
+        };
+
+        log::info!(
+            "[LoadFast] Sync complete: {} snippets downloaded",
+            result.downloaded
+        );
+
+        Ok(result)
+    }
+
+    /// Start background sync loop
+    pub fn spawn_background_sync<T: MatchStore + Send + 'static>(
+        self,
+        match_store: Arc<Mutex<T>>,
+    ) -> JoinHandle<()> {
+        let sync_interval = Duration::from_secs(self.sync_config.sync_interval);
+
+        tokio::spawn(async move {
+            log::info!(
+                "[LoadFast] Starting background sync (interval: {:?})",
+                sync_interval
+            );
+
+            // Initial sync on startup if configured
+            if self.sync_config.sync_on_startup {
+                log::info!("[LoadFast] Performing initial sync...");
+                let mut store = match_store.lock().unwrap();
+                if let Err(e) = self.sync_once(&mut *store).await {
+                    log::error!("[LoadFast] Initial sync failed: {}", e);
+                }
+                drop(store);
+            }
+
+            // Background sync loop
+            let mut interval = tokio::time::interval(sync_interval);
+            loop {
+                interval.tick().await;
+
+                log::debug!("[LoadFast] Background sync triggered");
+                let mut store = match_store.lock().unwrap();
+                match self.sync_once(&mut *store).await {
+                    Ok(result) => {
+                        log::info!(
+                            "[LoadFast] Background sync successful: {} downloaded",
+                            result.downloaded
+                        );
+                    }
+                    Err(e) => {
+                        log::error!("[LoadFast] Background sync failed: {}", e);
+                        // Continue despite errors - will retry on next interval
+                    }
+                }
+                drop(store);
+            }
+        })
+    }
+
+    /// Verify token and check if sync is possible
+    pub async fn verify_auth(&self) -> Result<bool, SyncError> {
+        let client = self.api_client.lock().unwrap();
+        match client.verify_token().await {
+            Ok(response) => {
+                log::info!(
+                    "[LoadFast] Authentication verified for user: {:?}",
+                    response.email
+                );
+                Ok(response.has_access)
+            }
+            Err(e) => {
+                log::error!("[LoadFast] Authentication verification failed: {}", e);
+                Err(e)
+            }
+        }
+    }
+
+    /// Push a local snippet change to the API
+    pub async fn push_snippet_create(&self, snippet: ApiSnippet) -> Result<ApiSnippet, SyncError> {
+        let client = self.api_client.lock().unwrap();
+        client.create_snippet(&snippet).await
+    }
+
+    /// Push a snippet update to the API
+    pub async fn push_snippet_update(&self, snippet: ApiSnippet) -> Result<ApiSnippet, SyncError> {
+        let client = self.api_client.lock().unwrap();
+        client.update_snippet(&snippet).await
+    }
+
+    /// Push a snippet deletion to the API
+    pub async fn push_snippet_delete(&self, id: &str) -> Result<(), SyncError> {
+        let client = self.api_client.lock().unwrap();
+        client.delete_snippet(id).await
+    }
+
+    /// Get sync configuration
+    pub fn config(&self) -> &SyncConfig {
+        &self.sync_config
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_sync_manager_creation() {
+        let config = SyncConfig::development();
+        let client = ApiClient::new(
+            config.api_url.clone(),
+            "test_token".to_string(),
+        )
+        .unwrap();
+
+        let manager = SyncManager::new(client, config);
+        assert_eq!(manager.config().sync_interval, 300);
+    }
+}

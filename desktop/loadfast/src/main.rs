@@ -54,6 +54,7 @@ mod logging;
 mod patch;
 mod path;
 mod preferences;
+mod sync;
 mod util;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
