@@ -31,6 +31,9 @@ use std::{
 
 pub struct DefaultMatchStore {
     pub groups: HashMap<String, MatchGroup>,
+    // LoadFast: Store remote matches separately
+    pub remote_matches: Vec<Match>,
+    pub remote_global_vars: Vec<Variable>,
 }
 
 impl DefaultMatchStore {
@@ -43,8 +46,16 @@ impl DefaultMatchStore {
         // top-level ones.
         load_match_groups_recursively(&mut groups, paths, &mut non_fatal_error_sets);
 
-        (Self { groups }, non_fatal_error_sets)
+        (
+            Self {
+                groups,
+                remote_matches: Vec::new(),
+                remote_global_vars: Vec::new(),
+            },
+            non_fatal_error_sets,
+        )
     }
+
 }
 
 impl MatchStore for DefaultMatchStore {
@@ -55,6 +66,24 @@ impl MatchStore for DefaultMatchStore {
         let mut visited_matches = HashSet::new();
         let mut visited_global_vars = HashSet::new();
 
+        // First, add remote matches (LoadFast cloud snippets)
+        // Remote matches take precedence over local ones to allow cloud overrides
+        for remote_match in &self.remote_matches {
+            if !visited_matches.contains(&remote_match.id) {
+                matches.push(remote_match);
+                visited_matches.insert(remote_match.id);
+            }
+        }
+
+        // Add remote global variables
+        for remote_var in &self.remote_global_vars {
+            if !visited_global_vars.contains(&remote_var.id) {
+                global_vars.push(remote_var);
+                visited_global_vars.insert(remote_var.id);
+            }
+        }
+
+        // Then, query local matches from YAML files
         query_matches_for_paths(
             &self.groups,
             &mut visited_paths,
@@ -73,6 +102,41 @@ impl MatchStore for DefaultMatchStore {
 
     fn loaded_paths(&self) -> Vec<String> {
         self.groups.keys().cloned().collect()
+    }
+
+    // LoadFast: Implement remote match management
+    fn set_remote_matches(&mut self, matches: Vec<Match>) {
+        log::info!(
+            "[LoadFast] Setting remote matches: {} snippets",
+            matches.len()
+        );
+        self.remote_matches = matches;
+    }
+
+    fn add_remote_match(&mut self, m: Match) {
+        if let Some(existing) = self.remote_matches.iter_mut().find(|rm| rm.id == m.id) {
+            *existing = m;
+        } else {
+            self.remote_matches.push(m);
+        }
+    }
+
+    fn remove_remote_match(&mut self, id: StructId) -> bool {
+        if let Some(pos) = self.remote_matches.iter().position(|m| m.id == id) {
+            self.remote_matches.remove(pos);
+            true
+        } else {
+            false
+        }
+    }
+
+    fn clear_remote_matches(&mut self) {
+        self.remote_matches.clear();
+        self.remote_global_vars.clear();
+    }
+
+    fn remote_match_count(&self) -> usize {
+        self.remote_matches.len()
     }
 }
 

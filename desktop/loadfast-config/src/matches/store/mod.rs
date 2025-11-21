@@ -26,6 +26,27 @@ mod default;
 pub trait MatchStore: Send {
     fn query(&'_ self, paths: &[String]) -> MatchSet<'_>;
     fn loaded_paths(&self) -> Vec<String>;
+
+    // LoadFast: Methods for managing remote matches (optional, default implementations)
+    fn set_remote_matches(&mut self, _matches: Vec<Match>) {
+        // Default: no-op
+    }
+
+    fn add_remote_match(&mut self, _m: Match) {
+        // Default: no-op
+    }
+
+    fn remove_remote_match(&mut self, _id: crate::counter::StructId) -> bool {
+        false
+    }
+
+    fn clear_remote_matches(&mut self) {
+        // Default: no-op
+    }
+
+    fn remote_match_count(&self) -> usize {
+        0
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
