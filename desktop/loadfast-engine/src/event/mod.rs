@@ -86,6 +86,11 @@ pub enum EventType {
     SecureInputEnabled(internal::SecureInputEnabledEvent),
     SecureInputDisabled,
 
+    // LoadFast Sync
+    SyncRequest,
+    SyncEnableRequest,
+    SyncDisableRequest,
+
     // Effects
     TriggerCompensation(effect::TriggerCompensationEvent),
     CursorHintCompensation(effect::CursorHintCompensationEvent),

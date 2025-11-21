@@ -34,10 +34,15 @@ const CONTEXT_ITEM_SECURE_INPUT_TRIGGER_WORKAROUND: u32 = 5;
 const CONTEXT_ITEM_OPEN_SEARCH: u32 = 6;
 const CONTEXT_ITEM_SHOW_LOGS: u32 = 7;
 const CONTEXT_ITEM_OPEN_CONFIG_FOLDER: u32 = 8;
+const CONTEXT_ITEM_SYNC_NOW: u32 = 9;
+const CONTEXT_ITEM_SYNC_STATUS: u32 = 10;
+const CONTEXT_ITEM_SYNC_ENABLE: u32 = 11;
+const CONTEXT_ITEM_SYNC_DISABLE: u32 = 12;
 
 pub struct ContextMenuMiddleware {
     is_enabled: RefCell<bool>,
     is_secure_input_enabled: RefCell<bool>,
+    is_sync_enabled: RefCell<bool>,
 }
 
 impl ContextMenuMiddleware {
@@ -45,6 +50,7 @@ impl ContextMenuMiddleware {
         Self {
             is_enabled: RefCell::new(true),
             is_secure_input_enabled: RefCell::new(false),
+            is_sync_enabled: RefCell::new(true),
         }
     }
 }
@@ -57,6 +63,7 @@ impl Middleware for ContextMenuMiddleware {
     fn next(&self, event: Event, dispatch: &mut dyn FnMut(Event)) -> Event {
         let mut is_enabled = self.is_enabled.borrow_mut();
         let mut is_secure_input_enabled = self.is_secure_input_enabled.borrow_mut();
+        let mut is_sync_enabled = self.is_sync_enabled.borrow_mut();
 
         match &event.etype {
             EventType::TrayIconClicked => {
@@ -77,6 +84,22 @@ impl Middleware for ContextMenuMiddleware {
                     MenuItem::Simple(SimpleMenuItem {
                         id: CONTEXT_ITEM_OPEN_SEARCH,
                         label: "Open search bar".to_string(),
+                    }),
+                    MenuItem::Separator,
+                    MenuItem::Simple(SimpleMenuItem {
+                        id: CONTEXT_ITEM_SYNC_NOW,
+                        label: "Sync now".to_string(),
+                    }),
+                    MenuItem::Simple(if *is_sync_enabled {
+                        SimpleMenuItem {
+                            id: CONTEXT_ITEM_SYNC_DISABLE,
+                            label: "Disable sync".to_string(),
+                        }
+                    } else {
+                        SimpleMenuItem {
+                            id: CONTEXT_ITEM_SYNC_ENABLE,
+                            label: "Enable sync".to_string(),
+                        }
                     }),
                     MenuItem::Separator,
                     MenuItem::Simple(SimpleMenuItem {
@@ -175,7 +198,31 @@ impl Middleware for ContextMenuMiddleware {
                         ));
                         Event::caused_by(event.source_id, EventType::NOOP)
                     }
-                    9_u32..=u32::MAX => {
+                    CONTEXT_ITEM_SYNC_NOW => {
+                        dispatch(Event::caused_by(event.source_id, EventType::SyncRequest));
+                        Event::caused_by(event.source_id, EventType::NOOP)
+                    }
+                    CONTEXT_ITEM_SYNC_ENABLE => {
+                        dispatch(Event::caused_by(
+                            event.source_id,
+                            EventType::SyncEnableRequest,
+                        ));
+                        *is_sync_enabled = true;
+                        Event::caused_by(event.source_id, EventType::NOOP)
+                    }
+                    CONTEXT_ITEM_SYNC_DISABLE => {
+                        dispatch(Event::caused_by(
+                            event.source_id,
+                            EventType::SyncDisableRequest,
+                        ));
+                        *is_sync_enabled = false;
+                        Event::caused_by(event.source_id, EventType::NOOP)
+                    }
+                    CONTEXT_ITEM_SYNC_STATUS => {
+                        // Reserved for future use - could show a status window
+                        Event::caused_by(event.source_id, EventType::NOOP)
+                    }
+                    13_u32..=u32::MAX => {
                         // Should be unreachable, given there are no other options
                         unreachable!()
                     }

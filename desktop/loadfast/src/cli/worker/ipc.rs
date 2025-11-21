@@ -74,20 +74,12 @@ pub fn initialize_and_spawn(
                         }),
                     ),
                     // LoadFast sync events
-                    IPCEvent::SyncRequest => {
-                        log::info!("[LoadFast] Sync request received via IPC");
-                        // TODO: Trigger immediate sync via channel
-                        EventHandlerResponse::NoResponse
-                    }
+                    IPCEvent::SyncRequest => send_event(&event_notify, EventType::SyncRequest),
                     IPCEvent::SyncEnableRequest => {
-                        log::info!("[LoadFast] Sync enable request received via IPC");
-                        // TODO: Enable sync dynamically
-                        EventHandlerResponse::NoResponse
+                        send_event(&event_notify, EventType::SyncEnableRequest)
                     }
                     IPCEvent::SyncDisableRequest => {
-                        log::info!("[LoadFast] Sync disable request received via IPC");
-                        // TODO: Disable sync dynamically
-                        EventHandlerResponse::NoResponse
+                        send_event(&event_notify, EventType::SyncDisableRequest)
                     }
                     #[allow(unreachable_patterns)]
                     unexpected_event => {
