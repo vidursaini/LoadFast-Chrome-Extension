@@ -51,6 +51,10 @@ pub enum IconStatus {
     Enabled,
     Disabled,
     SecureInputDisabled,
+
+    // LoadFast sync status
+    Syncing,
+    SyncError,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

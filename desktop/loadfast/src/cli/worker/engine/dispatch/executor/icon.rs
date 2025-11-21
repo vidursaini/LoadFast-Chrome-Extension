@@ -37,6 +37,8 @@ impl IconHandler for IconHandlerAdapter<'_> {
             IconStatus::Enabled => TrayIcon::Normal,
             IconStatus::Disabled => TrayIcon::Disabled,
             IconStatus::SecureInputDisabled => TrayIcon::SystemDisabled,
+            IconStatus::Syncing => TrayIcon::Syncing,
+            IconStatus::SyncError => TrayIcon::SyncError,
         };
 
         self.remote.update_tray_icon(icon);

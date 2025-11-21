@@ -39,5 +39,16 @@ pub fn convert_icon_paths_to_tray_vec(icon_paths: &IconPaths) -> Vec<(TrayIcon, 
         ));
     }
 
+    if let Some(syncing) = &icon_paths.tray_icon_syncing {
+        paths.push((TrayIcon::Syncing, syncing.to_string_lossy().to_string()));
+    }
+
+    if let Some(sync_error) = &icon_paths.tray_icon_sync_error {
+        paths.push((
+            TrayIcon::SyncError,
+            sync_error.to_string_lossy().to_string(),
+        ));
+    }
+
     paths
 }

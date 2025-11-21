@@ -56,6 +56,8 @@ pub struct IconPaths {
     pub tray_icon_normal: Option<PathBuf>,
     pub tray_icon_disabled: Option<PathBuf>,
     pub tray_icon_system_disabled: Option<PathBuf>,
+    pub tray_icon_syncing: Option<PathBuf>,
+    pub tray_icon_sync_error: Option<PathBuf>,
 
     pub accessibility_image_1: Option<PathBuf>,
     pub accessibility_image_2: Option<PathBuf>,
@@ -85,6 +87,15 @@ pub fn load_icon_paths(runtime_dir: &Path) -> Result<IconPaths> {
             WINDOWS_DISABLED_DARK_ICO_BINARY,
             &runtime_dir.join("disabledv2.ico"),
         )?),
+        // TODO: Replace with custom sync icons once designed
+        tray_icon_syncing: Some(extract_icon(
+            WINDOWS_NORMAL_DARK_ICO_BINARY,
+            &runtime_dir.join("syncingv2.ico"),
+        )?),
+        tray_icon_sync_error: Some(extract_icon(
+            WINDOWS_DISABLED_DARK_ICO_BINARY,
+            &runtime_dir.join("sync_errorv2.ico"),
+        )?),
         logo: Some(extract_icon(ICON_BINARY, &runtime_dir.join("iconv2.png"))?),
         logo_no_background: Some(extract_icon(
             LOGO_NO_BACKGROUND_BINARY,
@@ -113,6 +124,15 @@ pub fn load_icon_paths(runtime_dir: &Path) -> Result<IconPaths> {
         tray_icon_system_disabled: Some(extract_icon(
             MAC_SYSTEM_DISABLED_BINARY,
             &runtime_dir.join("systemdisabledv2.png"),
+        )?),
+        // TODO: Replace with custom sync icons once designed
+        tray_icon_syncing: Some(extract_icon(
+            MAC_BINARY,
+            &runtime_dir.join("syncingv2.png"),
+        )?),
+        tray_icon_sync_error: Some(extract_icon(
+            MAC_DISABLED_BINARY,
+            &runtime_dir.join("sync_errorv2.png"),
         )?),
         logo: Some(extract_icon(ICON_BINARY, &runtime_dir.join("iconv2.png"))?),
         logo_no_background: Some(extract_icon(
@@ -144,6 +164,7 @@ pub fn load_icon_paths(runtime_dir: &Path) -> Result<IconPaths> {
             LOGO_NO_BACKGROUND_BINARY,
             &runtime_dir.join("icon_no_background.png"),
         )?),
+        // TODO: Linux tray icons can be added here if needed
         ..Default::default()
     })
 }

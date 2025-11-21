@@ -24,4 +24,8 @@ pub enum TrayIcon {
 
     // For example, when macOS activates `SecureInput`
     SystemDisabled,
+
+    // LoadFast sync status icons
+    Syncing,
+    SyncError,
 }
