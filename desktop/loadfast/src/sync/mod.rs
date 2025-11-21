@@ -4,12 +4,16 @@
  * Manages periodic synchronization of snippets with loadfast.store API
  */
 
+mod token_storage;
+pub use token_storage::{store_token, retrieve_token, delete_token, has_token, TokenStorageError};
+
 use loadfast_api_sync::{api_to_match, ApiClient, ApiSnippet, SyncError, SyncResult};
 use loadfast_config::config::sync::SyncConfig;
-use loadfast_config::matches::store::MatchStore;
+use loadfast_config::matches::{store::MatchStore, Match};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::task::JoinHandle;
+use crossbeam::channel::Sender;
 
 /// Manages background synchronization with loadfast.store API
 pub struct SyncManager {
@@ -169,6 +173,100 @@ impl SyncManager {
     /// Get sync configuration
     pub fn config(&self) -> &SyncConfig {
         &self.sync_config
+    }
+
+    /// Start background sync with channel-based communication
+    /// Returns a join handle for the background task
+    /// Sends Vec<Match> updates via the provided sender
+    pub fn spawn_background_sync_with_channel(
+        self,
+        update_sender: Sender<Vec<Match>>,
+    ) -> JoinHandle<()> {
+        let sync_interval = Duration::from_secs(self.sync_config.sync_interval);
+
+        tokio::spawn(async move {
+            log::info!(
+                "[LoadFast] Starting background sync with channel (interval: {:?})",
+                sync_interval
+            );
+
+            // Initial sync on startup if configured
+            if self.sync_config.sync_on_startup {
+                log::info!("[LoadFast] Performing initial sync...");
+                match self.fetch_and_convert_snippets().await {
+                    Ok(matches) => {
+                        if let Err(e) = update_sender.send(matches.clone()) {
+                            log::error!("[LoadFast] Failed to send initial sync update: {}", e);
+                        } else {
+                            log::info!("[LoadFast] Initial sync: {} snippets fetched", matches.len());
+                        }
+                    }
+                    Err(e) => {
+                        log::error!("[LoadFast] Initial sync failed: {}", e);
+                    }
+                }
+            }
+
+            // Background sync loop
+            let mut interval = tokio::time::interval(sync_interval);
+            loop {
+                interval.tick().await;
+
+                log::debug!("[LoadFast] Background sync triggered");
+                match self.fetch_and_convert_snippets().await {
+                    Ok(matches) => {
+                        if let Err(e) = update_sender.send(matches.clone()) {
+                            log::error!("[LoadFast] Failed to send sync update: {}", e);
+                            // If the receiver is gone, exit the sync loop
+                            break;
+                        } else {
+                            log::info!(
+                                "[LoadFast] Background sync successful: {} downloaded",
+                                matches.len()
+                            );
+                        }
+                    }
+                    Err(e) => {
+                        log::error!("[LoadFast] Background sync failed: {}", e);
+                        // Continue despite errors - will retry on next interval
+                    }
+                }
+            }
+
+            log::info!("[LoadFast] Background sync task exiting");
+        })
+    }
+
+    /// Helper method to fetch and convert snippets from API
+    async fn fetch_and_convert_snippets(&self) -> Result<Vec<Match>, SyncError> {
+        let api_snippets = {
+            let client = self.api_client.lock().unwrap();
+            client.fetch_snippets().await?
+        };
+
+        log::debug!("[LoadFast] Fetched {} snippets from API", api_snippets.len());
+
+        let mut matches = Vec::new();
+        let mut conversion_errors = 0;
+
+        for snippet in api_snippets {
+            match api_to_match(snippet) {
+                Ok(m) => matches.push(m),
+                Err(e) => {
+                    log::warn!("[LoadFast] Failed to convert snippet: {}", e);
+                    conversion_errors += 1;
+                }
+            }
+        }
+
+        if conversion_errors > 0 {
+            log::warn!(
+                "[LoadFast] {} snippets failed conversion",
+                conversion_errors
+            );
+        }
+
+        Ok(matches)
     }
 }
 

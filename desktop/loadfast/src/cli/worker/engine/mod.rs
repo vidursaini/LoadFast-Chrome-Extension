@@ -81,7 +81,7 @@ pub mod process;
 pub fn initialize_and_spawn(
     paths: Paths,
     config_store: Box<dyn ConfigStore>,
-    match_store: Box<dyn MatchStore>,
+    mut match_store: Box<dyn MatchStore>,
     ui_remote: Box<dyn UIRemote>,
     exit_signal: Receiver<ExitMode>,
     ui_event_receiver: Receiver<UIEvent>,
@@ -89,10 +89,38 @@ pub fn initialize_and_spawn(
     use_evdev_backend: bool,
     start_reason: Option<String>,
     ipc_event_receiver: Receiver<EventType>,
+    sync_update_receiver: Receiver<Vec<loadfast_config::matches::Match>>,
 ) -> Result<JoinHandle<ExitMode>> {
     let handle = std::thread::Builder::new()
         .name("engine thread".to_string())
         .spawn(move || {
+            // LoadFast: Spawn a thread to handle sync updates
+            let match_store_ref = std::sync::Arc::new(std::sync::Mutex::new(match_store));
+            let match_store_for_sync = match_store_ref.clone();
+
+            std::thread::Builder::new()
+                .name("sync update handler".to_string())
+                .spawn(move || {
+                    log::info!("[LoadFast] Sync update handler thread started");
+                    loop {
+                        match sync_update_receiver.recv() {
+                            Ok(matches) => {
+                                log::info!("[LoadFast] Received {} match updates from sync", matches.len());
+                                let mut store = match_store_for_sync.lock().unwrap();
+                                store.set_remote_matches(matches);
+                                log::info!("[LoadFast] Applied sync updates to match store");
+                            }
+                            Err(_) => {
+                                log::info!("[LoadFast] Sync update channel closed, exiting handler");
+                                break;
+                            }
+                        }
+                    }
+                })
+                .expect("unable to spawn sync update handler thread");
+
+            let match_store = match_store_ref.clone();
+
             // TODO: properly order the initializations if necessary
             let preferences = crate::preferences::get_default(&paths.runtime)
                 .expect("unable to load preferences");
@@ -106,10 +134,10 @@ pub fn initialize_and_spawn(
             );
             let config_manager = super::config::ConfigManager::new(
                 &*config_store,
-                &*match_store,
+                &*match_store.lock().unwrap(),
                 &cached_app_info_provider,
             );
-            let match_cache = MatchCache::load(&*config_store, &*match_store);
+            let match_cache = MatchCache::load(&*config_store, &*match_store.lock().unwrap());
             let default_config = &*config_manager.default();
 
             let modulo_manager = crate::gui::modulo::manager::ModuloManager::new();
@@ -127,7 +155,7 @@ pub fn initialize_and_spawn(
             let combined_match_cache = CombinedMatchCache::load(&match_cache, &builtin_matches);
 
             let match_converter =
-                MatchConverter::new(&*config_store, &*match_store, &builtin_matches);
+                MatchConverter::new(&*config_store, &*match_store.lock().unwrap(), &builtin_matches);
 
             let has_granted_capabilities = grant_linux_capabilities(use_evdev_backend);
 
