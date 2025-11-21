@@ -17,6 +17,7 @@ members = [
   "loadfast-kvs",
   "loadfast-engine",
   "loadfast-package",
+  "loadfast-api-sync",
 ]
 
 [workspace.lints.clippy]
