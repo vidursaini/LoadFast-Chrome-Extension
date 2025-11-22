@@ -18,6 +18,7 @@ members = [
   "loadfast-engine",
   "loadfast-package",
   "loadfast-api-sync",
+  "loadfast-ui-new/src-tauri",
 ]
 
 [workspace.lints.clippy]
