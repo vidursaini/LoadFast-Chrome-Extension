@@ -27,8 +27,8 @@ use crate::cli::util::CommandExt;
 use crate::cli::PathsOverrides;
 
 pub fn launch_daemon(paths_overrides: &PathsOverrides) -> Result<()> {
-    let espanso_exe_path = std::env::current_exe()?;
-    let mut command = Command::new(espanso_exe_path.to_string_lossy().to_string());
+    let loadfast_exe_path = std::env::current_exe()?;
+    let mut command = Command::new(loadfast_exe_path.to_string_lossy().to_string());
     command.args(["daemon"]);
     command.with_paths_overrides(paths_overrides);
 
@@ -66,12 +66,12 @@ fn spawn_and_wait(mut command: Command) -> Result<ExitStatus> {
         .spawn(move || {
             let results = child.wait();
 
-            espanso_mac_utils::exit_headless_eventloop();
+            loadfast_mac_utils::exit_headless_eventloop();
 
             results
         })?;
 
-    espanso_mac_utils::start_headless_eventloop();
+    loadfast_mac_utils::start_headless_eventloop();
 
     let thread_result = result.join().expect("unable to join daemon-monitor-thread");
     Ok(thread_result?)

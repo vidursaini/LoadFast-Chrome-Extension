@@ -102,7 +102,7 @@ class DerivedFrame : public WizardFrame {
     void auto_start_continue_clicked(wxCommandEvent &event);
     void add_path_continue_clicked(wxCommandEvent &event);
     void accessibility_enable_clicked(wxCommandEvent &event);
-    void quit_espanso_clicked(wxCommandEvent &event);
+    void quit_loadfast_clicked(wxCommandEvent &event);
     void move_bundle_quit_clicked(wxCommandEvent &event);
 
     void navigate_to_next_page_or_close();
@@ -191,21 +191,21 @@ void DerivedFrame::migrate_button_clicked(wxCommandEvent &event) {
         } else if (result == MIGRATE_RESULT_CLEAN_FAILURE) {
             wxMessageBox(
                 wxT("An error occurred during the migration, but your old "
-                    "files were not modified.\n\nPlease run 'espanso log' in a "
+                    "files were not modified.\n\nPlease run 'loadfast log' in a "
                     "terminal for more information."),
                 wxT("Migration error"), wxICON_ERROR);
         } else if (result == MIGRATE_RESULT_DIRTY_FAILURE) {
             wxMessageBox(
-                wxT("An error occurred during the migration and espanso "
+                wxT("An error occurred during the migration and loadfast "
                     "couldn't complete the process. Some configuration files "
                     "might be missing, but you'll find the backup in the "
-                    "Documents folder.\n\nPlease run 'espanso log' in a "
+                    "Documents folder.\n\nPlease run 'loadfast log' in a "
                     "terminal for more information."),
                 wxT("Migration error"), wxICON_ERROR);
         } else if (result == MIGRATE_RESULT_UNKNOWN_FAILURE) {
             wxMessageBox(
                 wxT("An error occurred during the migration.\n\nPlease run "
-                    "'espanso log' in a terminal for more information."),
+                    "'loadfast log' in a terminal for more information."),
                 wxT("Migration error"), wxICON_ERROR);
         }
     }
@@ -229,7 +229,7 @@ void DerivedFrame::auto_start_continue_clicked(wxCommandEvent &event) {
             } else {
                 wxMessageDialog *dialog = new wxMessageDialog(
                     this,
-                    "An error occurred while registering Espanso as a service, "
+                    "An error occurred while registering LoadFast as a service, "
                     "please check the logs for more information.\nDo you want "
                     "to retry? You can always configure this option later",
                     "Operation failed",
@@ -263,10 +263,10 @@ void DerivedFrame::add_path_continue_clicked(wxCommandEvent &event) {
             } else {
                 wxMessageDialog *dialog = new wxMessageDialog(
                     this,
-                    "An error occurred while registering the 'espanso' command "
+                    "An error occurred while registering the 'loadfast' command "
                     "to the PATH, please check the logs for more "
                     "information.\nDo you want to retry? You can always add "
-                    "espanso to the PATH later",
+                    "loadfast to the PATH later",
                     "Operation failed",
                     wxCENTER | wxOK_DEFAULT | wxOK | wxCANCEL |
                         wxICON_EXCLAMATION);
@@ -289,7 +289,7 @@ void DerivedFrame::accessibility_enable_clicked(wxCommandEvent &event) {
     }
 }
 
-void DerivedFrame::quit_espanso_clicked(wxCommandEvent &event) { Close(true); }
+void DerivedFrame::quit_loadfast_clicked(wxCommandEvent &event) { Close(true); }
 
 void DerivedFrame::check_timer_tick(wxTimerEvent &event) {
     if (this->m_simplebook->GetSelection() == LEGACY_VERSION_PAGE_INDEX) {

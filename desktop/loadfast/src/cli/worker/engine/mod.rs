@@ -26,6 +26,7 @@ use loadfast_clipboard::ClipboardOptions;
 use loadfast_config::{config::ConfigStore, matches::store::MatchStore};
 use loadfast_detect::SourceCreationOptions;
 use loadfast_engine::event::{EventType, ExitMode};
+use loadfast_engine::process::Processor;
 use loadfast_inject::{InjectorCreationOptions, KeyboardStateProvider};
 use loadfast_ui::{event::UIEvent, UIRemote};
 use log::{debug, error, info, warn};
@@ -174,18 +175,19 @@ pub fn initialize_and_spawn(
                 .expect("unable to load preferences");
 
             let app_info_provider =
-                espanso_info::get_provider().expect("unable to initialize app info provider");
+                loadfast_info::get_provider().expect("unable to initialize app info provider");
             // TODO: read interval from configs?
             let cached_app_info_provider = caches::app_info_provider::CachedAppInfoProvider::from(
                 &*app_info_provider,
                 std::time::Duration::from_millis(400),
             );
+            let match_store_guard = match_store.lock().unwrap();
             let config_manager = super::config::ConfigManager::new(
                 &*config_store,
-                &*match_store.lock().unwrap(),
+                &*match_store_guard.as_ref(),
                 &cached_app_info_provider,
             );
-            let match_cache = MatchCache::load(&*config_store, &*match_store.lock().unwrap());
+            let match_cache = MatchCache::load(&*config_store, &*match_store_guard.as_ref());
             let default_config = &*config_manager.default();
 
             let modulo_manager = crate::gui::modulo::manager::ModuloManager::new();
@@ -203,7 +205,7 @@ pub fn initialize_and_spawn(
             let combined_match_cache = CombinedMatchCache::load(&match_cache, &builtin_matches);
 
             let match_converter =
-                MatchConverter::new(&*config_store, &*match_store.lock().unwrap(), &builtin_matches);
+                MatchConverter::new(&*config_store, &*match_store_guard.as_ref(), &builtin_matches);
 
             let has_granted_capabilities = grant_linux_capabilities(use_evdev_backend);
 
@@ -228,12 +230,12 @@ pub fn initialize_and_spawn(
                 secure_input_receiver,
                 &sequencer,
             );
-            let mut sources: Vec<&dyn espanso_engine::funnel::Source> =
+            let mut sources: Vec<&dyn loadfast_engine::funnel::Source> =
                 vec![&detect_source, &exit_source, &ui_source, &ipc_event_source];
             if cfg!(target_os = "macos") {
                 sources.push(&secure_input_source);
             }
-            let funnel = espanso_engine::funnel::default(&sources);
+            let funnel = loadfast_engine::funnel::default(&sources);
 
             let rolling_matcher = RollingMatcherAdapter::new(
                 &match_converter.get_rolling_matches(),
@@ -248,14 +250,14 @@ pub fn initialize_and_spawn(
                 },
             );
             let matchers: Vec<
-                &dyn espanso_engine::process::Matcher<
+                &dyn loadfast_engine::process::Matcher<
                     super::engine::process::middleware::matcher::MatcherState,
                 >,
             > = vec![&rolling_matcher, &regex_matcher];
             let selector = MatchSelectorAdapter::new(&modulo_search_ui, &combined_match_cache);
             let multiplexer = MultiplexAdapter::new(&combined_match_cache, &*context);
 
-            let injector = espanso_inject::get_injector(InjectorCreationOptions {
+            let injector = loadfast_inject::get_injector(InjectorCreationOptions {
                 use_evdev: use_evdev_backend,
                 keyboard_state_provider: key_state_store
                     .map(|store| Box::new(store) as Box<dyn KeyboardStateProvider>),
@@ -265,31 +267,31 @@ pub fn initialize_and_spawn(
                 ..Default::default()
             })
             .expect("failed to initialize injector module"); // TODO: handle the options
-            let clipboard = espanso_clipboard::get_clipboard(ClipboardOptions::default())
+            let clipboard = loadfast_clipboard::get_clipboard(ClipboardOptions::default())
                 .expect("failed to initialize clipboard module"); // TODO: handle options
 
             let clipboard_adapter = ClipboardAdapter::new(&*clipboard, &config_manager);
             let clipboard_extension =
-                espanso_render::extension::clipboard::ClipboardExtension::new(&clipboard_adapter);
-            let locale_provider = espanso_render::extension::date::DefaultLocaleProvider::new();
+                loadfast_render::extension::clipboard::ClipboardExtension::new(&clipboard_adapter);
+            let locale_provider = loadfast_render::extension::date::DefaultLocaleProvider::new();
             let date_extension =
-                espanso_render::extension::date::DateExtension::new(&locale_provider);
-            let echo_extension = espanso_render::extension::echo::EchoExtension::new();
-            let random_extension = espanso_render::extension::random::RandomExtension::new();
+                loadfast_render::extension::date::DateExtension::new(&locale_provider);
+            let echo_extension = loadfast_render::extension::echo::EchoExtension::new();
+            let random_extension = loadfast_render::extension::random::RandomExtension::new();
             let home_path = dirs::home_dir().expect("unable to obtain home dir path");
-            let script_extension = espanso_render::extension::script::ScriptExtension::new(
+            let script_extension = loadfast_render::extension::script::ScriptExtension::new(
                 &paths.config,
                 &home_path,
                 &paths.packages,
             );
             let shell_extension =
-                espanso_render::extension::shell::ShellExtension::new(&paths.config);
+                loadfast_render::extension::shell::ShellExtension::new(&paths.config);
             let form_adapter = FormProviderAdapter::new(&modulo_form_ui);
-            let form_extension = espanso_render::extension::form::FormExtension::new(&form_adapter);
+            let form_extension = loadfast_render::extension::form::FormExtension::new(&form_adapter);
             let choice_adapter = ChoiceSelectorAdapter::new(&modulo_search_ui);
             let choice_extension =
-                espanso_render::extension::choice::ChoiceExtension::new(&choice_adapter);
-            let renderer = espanso_render::create(vec![
+                loadfast_render::extension::choice::ChoiceExtension::new(&choice_adapter);
+            let renderer = loadfast_render::create(vec![
                 &clipboard_extension,
                 &date_extension,
                 &echo_extension,
@@ -311,9 +313,9 @@ pub fn initialize_and_spawn(
             // LoadFast: Create sync handler adapter
             let sync_handler_adapter = SyncHandlerAdapter::new(sync_command_sender.clone());
             let sync_middleware =
-                loadfast_engine::process::middleware::sync::SyncMiddleware::new(&sync_handler_adapter);
+                loadfast_engine::process::middleware::sync::SyncMiddleware::new(Box::new(sync_handler_adapter));
 
-            let mut processor = espanso_engine::process::default(
+            let mut processor = loadfast_engine::process::default(
                 &matchers,
                 &config_manager,
                 &selector,
@@ -346,7 +348,7 @@ pub fn initialize_and_spawn(
             let icon_adapter = IconHandlerAdapter::new(&*ui_remote);
             let secure_input_adapter = SecureInputManagerAdapter::new();
             let text_ui_adapter = TextUIHandlerAdapter::new(&modulo_text_ui, &paths);
-            let dispatcher = espanso_engine::dispatch::default(
+            let dispatcher = loadfast_engine::dispatch::default(
                 &event_injector,
                 &clipboard_injector,
                 &config_manager,
@@ -387,7 +389,7 @@ pub fn initialize_and_spawn(
                 }
             }
 
-            let mut engine = espanso_engine::Engine::new(&funnel, &mut processor, &dispatcher);
+            let mut engine = loadfast_engine::Engine::new(&funnel, &mut processor, &dispatcher);
             let exit_mode = engine.run();
             if let Some(mut handle) = welcome_handle {
                 handle.wait().expect("welcome screen died");

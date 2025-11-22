@@ -98,7 +98,7 @@ class WizardFrame : public wxFrame {
     virtual void move_bundle_quit_clicked(wxCommandEvent &event) {
         event.Skip();
     }
-    virtual void quit_espanso_clicked(wxCommandEvent &event) { event.Skip(); }
+    virtual void quit_loadfast_clicked(wxCommandEvent &event) { event.Skip(); }
     virtual void migrate_compatibility_mode_clicked(wxCommandEvent &event) {
         event.Skip();
     }
@@ -115,7 +115,7 @@ class WizardFrame : public wxFrame {
 
   public:
     WizardFrame(wxWindow *parent, wxWindowID id = wxID_ANY,
-                const wxString &title = wxT("Espanso"),
+                const wxString &title = wxT("LoadFast"),
                 const wxPoint &pos = wxDefaultPosition,
                 const wxSize &size = wxSize(600, 577),
                 long style = wxCAPTION | wxCLOSE_BOX | wxRESIZE_BORDER |

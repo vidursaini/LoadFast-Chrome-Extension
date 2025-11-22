@@ -39,7 +39,7 @@ pub fn initialize_and_spawn(watcher_notify: Sender<()>) -> Result<()> {
 }
 
 fn watcher_main(watcher_notify: &Sender<()>) {
-    let mut layout = espanso_detect::get_active_layout();
+    let mut layout = loadfast_detect::get_active_layout();
 
     if layout.is_none() {
         warn!("keyboard layout watcher couldn't determine active layout.");
@@ -48,7 +48,7 @@ fn watcher_main(watcher_notify: &Sender<()>) {
     loop {
         std::thread::sleep(std::time::Duration::from_millis(WATCHER_INTERVAL));
 
-        let current_layout = espanso_detect::get_active_layout();
+        let current_layout = loadfast_detect::get_active_layout();
         if current_layout != layout {
             debug!(
                 "detected keyboard layout change: from '{}' to '{}'",

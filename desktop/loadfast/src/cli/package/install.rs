@@ -83,7 +83,7 @@ pub fn install_package(paths: &Paths, matches: &ArgMatches) -> Result<()> {
         bail!("installing from external repository without --external flag");
     }
 
-    let package_provider = espanso_package::get_provider(
+    let package_provider = loadfast_package::get_provider(
         &package_specifier,
         &paths.runtime,
         &ProviderOptions {
@@ -103,7 +103,7 @@ pub fn install_package(paths: &Paths, matches: &ArgMatches) -> Result<()> {
     );
 
     let archiver =
-        espanso_package::get_archiver(&paths.packages).context("unable to get package archiver")?;
+        loadfast_package::get_archiver(&paths.packages).context("unable to get package archiver")?;
 
     archiver
         .save(

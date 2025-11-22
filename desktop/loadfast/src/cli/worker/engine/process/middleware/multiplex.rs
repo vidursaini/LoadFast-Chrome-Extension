@@ -77,10 +77,10 @@ impl Multiplexer for MultiplexAdapter<'_> {
     }
 }
 
-fn convert_format(format: &espanso_config::matches::TextFormat) -> TextFormat {
+fn convert_format(format: &loadfast_config::matches::TextFormat) -> TextFormat {
     match format {
-        espanso_config::matches::TextFormat::Plain => TextFormat::Plain,
-        espanso_config::matches::TextFormat::Markdown => TextFormat::Markdown,
-        espanso_config::matches::TextFormat::Html => TextFormat::Html,
+        loadfast_config::matches::TextFormat::Plain => TextFormat::Plain,
+        loadfast_config::matches::TextFormat::Markdown => TextFormat::Markdown,
+        loadfast_config::matches::TextFormat::Html => TextFormat::Html,
     }
 }

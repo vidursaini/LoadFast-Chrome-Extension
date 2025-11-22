@@ -38,7 +38,7 @@ pub fn textview_main(matches: &ArgMatches, icon_paths: &IconPaths) -> i32 {
         std::fs::read_to_string(input_file).expect("unable to read input file")
     };
 
-    espanso_modulo::textview::show(TextViewOptions {
+    loadfast_modulo::textview::show(TextViewOptions {
         window_icon_path: icon_paths
             .wizard_icon
             .as_ref()

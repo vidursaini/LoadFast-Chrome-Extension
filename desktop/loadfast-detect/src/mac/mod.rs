@@ -93,7 +93,7 @@ pub struct RawInitializationOptions {
 }
 
 #[allow(improper_ctypes)]
-#[link(name = "espansodetect", kind = "static")]
+#[link(name = "loadfastdetect", kind = "static")]
 extern "C" {
     pub fn detect_initialize(
         callback: extern "C" fn(event: RawInputEvent),

@@ -58,15 +58,15 @@ pub fn register() -> Result<()> {
             plist_file.to_str().unwrap_or_default()
         );
 
-        let espanso_path = std::env::current_exe()?;
+        let loadfast_path = std::env::current_exe()?;
         info!(
             "entry will point to: {}",
-            espanso_path.to_str().unwrap_or_default()
+            loadfast_path.to_str().unwrap_or_default()
         );
 
         let plist_content = String::from(SERVICE_PLIST_CONTENT).replace(
-            "{{{espanso_path}}}",
-            espanso_path.to_str().unwrap_or_default(),
+            "{{{loadfast_path}}}",
+            loadfast_path.to_str().unwrap_or_default(),
         );
 
         // Copy the user PATH variable and inject it in the Plist file so that

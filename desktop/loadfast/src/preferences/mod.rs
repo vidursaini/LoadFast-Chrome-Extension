@@ -37,6 +37,6 @@ pub trait Preferences: Send + Sync + Clone {
 }
 
 pub fn get_default(runtime_dir: &Path) -> Result<impl Preferences> {
-    let kvs = espanso_kvs::get_persistent(runtime_dir)?;
+    let kvs = loadfast_kvs::get_persistent(runtime_dir)?;
     default::DefaultPreferences::new(kvs)
 }

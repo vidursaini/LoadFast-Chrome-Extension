@@ -197,7 +197,7 @@ pub struct TextViewMetadata {
 // Native bindings
 
 #[allow(improper_ctypes)]
-#[link(name = "espansomodulosys", kind = "static")]
+#[link(name = "loadfastmodulosys", kind = "static")]
 extern "C" {
     // FORM
     pub(crate) fn interop_show_form(

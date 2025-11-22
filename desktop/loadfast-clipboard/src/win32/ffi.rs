@@ -19,7 +19,7 @@
 
 use std::os::raw::c_char;
 
-#[link(name = "espansoclipboard", kind = "static")]
+#[link(name = "loadfastclipboard", kind = "static")]
 extern "C" {
     pub fn clipboard_get_length() -> i32;
     pub fn clipboard_get_text(buffer: *mut u16, buffer_size: i32) -> i32;

@@ -73,7 +73,7 @@ extern "C" {
 // These are used to retrieve constants from the C side.
 // This is needed as those constants are defined with C macros,
 // and converting them manually is error-prone.
-#[link(name = "espansoinjectev", kind = "static")]
+#[link(name = "loadfastinjectev", kind = "static")]
 extern "C" {
     pub fn ui_dev_create() -> c_ulong;
     pub fn ui_dev_destroy() -> c_ulong;

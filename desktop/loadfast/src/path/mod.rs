@@ -20,29 +20,29 @@
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
-pub use macos::add_espanso_to_path;
+pub use macos::add_loadfast_to_path;
 #[cfg(target_os = "macos")]
-pub use macos::is_espanso_in_path;
+pub use macos::is_loadfast_in_path;
 #[cfg(target_os = "macos")]
-pub use macos::remove_espanso_from_path;
+pub use macos::remove_loadfast_from_path;
 
 #[cfg(target_os = "windows")]
 mod win;
 #[cfg(target_os = "windows")]
-pub use win::add_espanso_to_path;
+pub use win::add_loadfast_to_path;
 #[cfg(target_os = "windows")]
-pub use win::is_espanso_in_path;
+pub use win::is_loadfast_in_path;
 #[cfg(target_os = "windows")]
-pub use win::remove_espanso_from_path;
+pub use win::remove_loadfast_from_path;
 
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
-pub use linux::add_espanso_to_path;
+pub use linux::add_loadfast_to_path;
 #[cfg(target_os = "linux")]
-pub use linux::is_espanso_in_path;
+pub use linux::is_loadfast_in_path;
 #[cfg(target_os = "linux")]
-pub use linux::remove_espanso_from_path;
+pub use linux::remove_loadfast_from_path;
 
 use log::{debug, info};
 use std::{
@@ -123,11 +123,11 @@ fn get_config_dir() -> Option<PathBuf> {
             portable_dir.display()
         );
         Some(portable_dir)
-    } else if let Some(config_dir) = get_home_espanso_dir() {
+    } else if let Some(config_dir) = get_home_loadfast_dir() {
         // $HOME/.loadfast
         debug!("detected config directory in $HOME/.loadfast");
         Some(config_dir)
-    } else if let Some(config_dir) = get_home_config_espanso_dir() {
+    } else if let Some(config_dir) = get_home_config_loadfast_dir() {
         // $HOME/.config/espanso
         debug!("detected config directory in $HOME/.config/espanso");
         Some(config_dir)
@@ -150,8 +150,8 @@ fn get_config_dir() -> Option<PathBuf> {
 }
 
 fn get_portable_config_dir() -> Option<PathBuf> {
-    let espanso_exe_path = std::env::current_exe().expect("unable to obtain executable path");
-    let exe_dir = espanso_exe_path.parent();
+    let loadfast_exe_path = std::env::current_exe().expect("unable to obtain executable path");
+    let exe_dir = loadfast_exe_path.parent();
     if let Some(parent) = exe_dir {
         let config_dir = parent.join(".loadfast");
         if config_dir.is_dir() {
@@ -161,21 +161,21 @@ fn get_portable_config_dir() -> Option<PathBuf> {
     None
 }
 
-fn get_home_espanso_dir() -> Option<PathBuf> {
+fn get_home_loadfast_dir() -> Option<PathBuf> {
     if let Some(home_dir) = dirs::home_dir() {
-        let config_espanso_dir = home_dir.join(".loadfast");
-        if config_espanso_dir.is_dir() {
-            return Some(config_espanso_dir);
+        let config_loadfast_dir = home_dir.join(".loadfast");
+        if config_loadfast_dir.is_dir() {
+            return Some(config_loadfast_dir);
         }
     }
     None
 }
 
-fn get_home_config_espanso_dir() -> Option<PathBuf> {
+fn get_home_config_loadfast_dir() -> Option<PathBuf> {
     if let Some(home_dir) = dirs::home_dir() {
-        let home_espanso_dir = home_dir.join(".config").join("loadfast");
-        if home_espanso_dir.is_dir() {
-            return Some(home_espanso_dir);
+        let home_loadfast_dir = home_dir.join(".config").join("loadfast");
+        if home_loadfast_dir.is_dir() {
+            return Some(home_loadfast_dir);
         }
     }
     None
@@ -201,9 +201,9 @@ fn get_default_config_path() -> PathBuf {
 fn get_legacy_mac_dir() -> Option<PathBuf> {
     if cfg!(target_os = "macos") {
         if let Some(preferences_dir) = dirs::preference_dir() {
-            let espanso_dir = preferences_dir.join("loadfast");
-            if espanso_dir.is_dir() {
-                return Some(espanso_dir);
+            let loadfast_dir = preferences_dir.join("loadfast");
+            if loadfast_dir.is_dir() {
+                return Some(loadfast_dir);
             }
         }
     }
@@ -235,8 +235,8 @@ fn get_portable_runtime_dir() -> Option<PathBuf> {
 }
 
 fn get_portable_runtime_path() -> Option<PathBuf> {
-    let espanso_exe_path = std::env::current_exe().expect("unable to obtain executable path");
-    let exe_dir = espanso_exe_path.parent();
+    let loadfast_exe_path = std::env::current_exe().expect("unable to obtain executable path");
+    let exe_dir = loadfast_exe_path.parent();
     if let Some(parent) = exe_dir {
         let config_dir = parent.join(".loadfast-runtime");
         return Some(config_dir);
@@ -246,9 +246,9 @@ fn get_portable_runtime_path() -> Option<PathBuf> {
 
 fn get_legacy_runtime_dir() -> Option<PathBuf> {
     let data_dir = dirs::data_local_dir().expect("unable to obtain dirs::data_local_dir()");
-    let espanso_dir = data_dir.join("loadfast");
-    if is_legacy_runtime_dir(&espanso_dir) {
-        Some(espanso_dir)
+    let loadfast_dir = data_dir.join("loadfast");
+    if is_legacy_runtime_dir(&loadfast_dir) {
+        Some(loadfast_dir)
     } else {
         None
     }
@@ -315,8 +315,8 @@ fn get_default_packages_path(config_dir: &Path) -> PathBuf {
 }
 
 fn is_portable_mode() -> bool {
-    let espanso_exe_path = std::env::current_exe().expect("unable to obtain executable path");
-    let exe_dir = espanso_exe_path.parent();
+    let loadfast_exe_path = std::env::current_exe().expect("unable to obtain executable path");
+    let exe_dir = loadfast_exe_path.parent();
     if let Some(parent) = exe_dir {
         let config_dir = parent.join(".loadfast");
         if config_dir.is_dir() {

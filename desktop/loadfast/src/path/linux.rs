@@ -22,11 +22,11 @@ use log::debug;
 use std::path::PathBuf;
 use thiserror::Error;
 
-pub fn is_espanso_in_path() -> bool {
+pub fn is_loadfast_in_path() -> bool {
     PathBuf::from("/usr/local/bin/espanso").is_file()
 }
 
-pub fn add_espanso_to_path(_: bool) -> Result<()> {
+pub fn add_loadfast_to_path(_: bool) -> Result<()> {
     let target_link_dir = PathBuf::from("/usr/local/bin");
     let exec_path = get_binary_path()?;
 
@@ -38,7 +38,7 @@ pub fn add_espanso_to_path(_: bool) -> Result<()> {
 
     if target_link_path.exists() && target_link_path.is_symlink() {
         debug!("the symlink already exist, removing...");
-        remove_espanso_from_path(true)?;
+        remove_loadfast_from_path(true)?;
     }
 
     if let Err(error) = std::os::unix::fs::symlink(exec_path, target_link_path) {
@@ -49,7 +49,7 @@ pub fn add_espanso_to_path(_: bool) -> Result<()> {
     Ok(())
 }
 
-pub fn remove_espanso_from_path(_: bool) -> Result<()> {
+pub fn remove_loadfast_from_path(_: bool) -> Result<()> {
     let target_link_path = PathBuf::from("/usr/local/bin/espanso");
 
     if std::fs::symlink_metadata(&target_link_path).is_err() {

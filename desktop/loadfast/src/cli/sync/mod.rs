@@ -9,6 +9,7 @@ use crate::{
     ipc::{create_ipc_client_to_worker, IPCEvent},
     lock::acquire_worker_lock,
 };
+use loadfast_ipc::IPCClient;
 use colored::Colorize;
 use anyhow::{bail, Result};
 use std::path::Path;

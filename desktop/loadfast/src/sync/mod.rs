@@ -7,7 +7,7 @@
 mod token_storage;
 pub use token_storage::{store_token, retrieve_token, delete_token, has_token, TokenStorageError};
 
-pub use SyncCommand;
+
 
 use loadfast_api_sync::{api_to_match, ApiClient, ApiSnippet, SyncError, SyncResult};
 use loadfast_config::config::sync::SyncConfig;
@@ -55,7 +55,7 @@ impl SyncManager {
 
         // Fetch snippets from API
         let api_snippets = {
-            let client = self.api_client.lock().unwrap();
+            let client = self.api_client.lock().unwrap().clone();
             client.fetch_snippets().await?
         };
 
@@ -119,11 +119,16 @@ impl SyncManager {
             // Initial sync on startup if configured
             if self.sync_config.sync_on_startup {
                 log::info!("[LoadFast] Performing initial sync...");
-                let mut store = match_store.lock().unwrap();
-                if let Err(e) = self.sync_once(&mut *store).await {
-                    log::error!("[LoadFast] Initial sync failed: {}", e);
+                match self.fetch_and_convert_snippets().await {
+                    Ok(matches) => {
+                        let mut store = match_store.lock().unwrap();
+                        store.set_remote_matches(matches);
+                        log::info!("[LoadFast] Initial sync successful");
+                    }
+                    Err(e) => {
+                        log::error!("[LoadFast] Initial sync failed: {}", e);
+                    }
                 }
-                drop(store);
             }
 
             // Background sync loop
@@ -132,12 +137,14 @@ impl SyncManager {
                 interval.tick().await;
 
                 log::debug!("[LoadFast] Background sync triggered");
-                let mut store = match_store.lock().unwrap();
-                match self.sync_once(&mut *store).await {
-                    Ok(result) => {
+                match self.fetch_and_convert_snippets().await {
+                    Ok(matches) => {
+                        let count = matches.len();
+                        let mut store = match_store.lock().unwrap();
+                        store.set_remote_matches(matches);
                         log::info!(
                             "[LoadFast] Background sync successful: {} downloaded",
-                            result.downloaded
+                            count
                         );
                     }
                     Err(e) => {
@@ -145,7 +152,6 @@ impl SyncManager {
                         // Continue despite errors - will retry on next interval
                     }
                 }
-                drop(store);
             }
         })
     }
@@ -316,7 +322,7 @@ impl SyncManager {
     /// Helper method to fetch and convert snippets from API
     async fn fetch_and_convert_snippets(&self) -> Result<Vec<Match>, SyncError> {
         let api_snippets = {
-            let client = self.api_client.lock().unwrap();
+            let client = self.api_client.lock().unwrap().clone();
             client.fetch_snippets().await?
         };
 

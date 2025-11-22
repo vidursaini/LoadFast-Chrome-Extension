@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.federicoterzi.espanso</string>
+    <string>com.federicoterzi.loadfast</string>
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
@@ -11,14 +11,14 @@
     </dict>
     <key>ProgramArguments</key>
     <array>
-        <string>{{{espanso_path}}}</string>
+        <string>{{{loadfast_path}}}</string>
         <string>launcher</string>
     </array>
     <key>RunAtLoad</key>
     <true/>
     <key>StandardErrorPath</key>
-    <string>/tmp/espanso.err</string>
+    <string>/tmp/loadfast.err</string>
     <key>StandardOutPath</key>
-    <string>/tmp/espanso.out</string>
+    <string>/tmp/loadfast.out</string>
 </dict>
 </plist>

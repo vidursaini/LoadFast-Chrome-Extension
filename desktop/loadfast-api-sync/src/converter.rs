@@ -1,7 +1,7 @@
 use crate::error::{Result, SyncError};
 use crate::models::{ApiSnippet, SnippetType};
-use loadfast_config::config::MatchCause;
-use loadfast_config::config::{Match, MatchEffect, TextEffect, TextFormat, TriggerCause, UpperCasingStyle, Variable};
+use loadfast_config::matches::MatchCause;
+use loadfast_config::matches::{Match, MatchEffect, TextEffect, TextFormat, TriggerCause, UpperCasingStyle, Value, Variable};
 use regex::Regex;
 use std::collections::BTreeMap;
 
@@ -38,7 +38,7 @@ pub fn api_to_match(snippet: ApiSnippet) -> Result<Match> {
 
     // Build the match
     Ok(Match {
-        id: loadfast_config::counter::StructId(id.as_bytes().iter().map(|&b| b as i32).sum()),
+        id: id.as_bytes().iter().map(|&b| b as i32).sum(),
         cause,
         effect,
         label: Some(snippet.label.clone()),
@@ -82,7 +82,7 @@ pub fn match_to_api(m: &Match) -> Result<ApiSnippet> {
 
     Ok(ApiSnippet {
         id: None, // Will be set by server
-        trigger,
+        trigger: trigger.clone(),
         label: m.label.clone().unwrap_or_else(|| trigger.clone()),
         content,
         category,
@@ -116,26 +116,26 @@ fn extract_variables(content: &str) -> Result<Vec<Variable>> {
             "date" => {
                 let format = var_params.unwrap_or("%Y-%m-%d");
                 let mut param_map = BTreeMap::new();
-                param_map.insert("format".to_string(), serde_json::Value::String(format.to_string()));
+                param_map.insert("format".to_string(), Value::String(format.to_string()));
                 ("date", param_map)
             }
             "time" => {
                 let format = var_params.unwrap_or("%H:%M:%S");
                 let mut param_map = BTreeMap::new();
-                param_map.insert("format".to_string(), serde_json::Value::String(format.to_string()));
+                param_map.insert("format".to_string(), Value::String(format.to_string()));
                 ("date", param_map)
             }
             "clipboard" => ("clipboard", BTreeMap::new()),
             _ => {
                 // User-defined variable - use echo type
                 let mut param_map = BTreeMap::new();
-                param_map.insert("echo".to_string(), serde_json::Value::String(var_name.to_string()));
+                param_map.insert("echo".to_string(), Value::String(var_name.to_string()));
                 ("echo", param_map)
             }
         };
 
         vars.push(Variable {
-            id: loadfast_config::counter::StructId(vars.len() as i32),
+            id: vars.len() as i32,
             name: var_name.to_string(),
             var_type: var_type.to_string(),
             params,

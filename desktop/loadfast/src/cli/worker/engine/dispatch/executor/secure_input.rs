@@ -38,8 +38,8 @@ impl SecureInputManager for SecureInputManagerAdapter {
     }
 
     fn launch_secure_input_autofix(&self) -> anyhow::Result<()> {
-        let espanso_path = std::env::current_exe()?;
-        let child = std::process::Command::new(espanso_path)
+        let loadfast_path = std::env::current_exe()?;
+        let child = std::process::Command::new(loadfast_path)
             .args(["workaround", "secure-input"])
             .stdout(Stdio::piped())
             .spawn()

@@ -38,7 +38,7 @@ const SUCCESS_DIALOG_SCRIPT: &str =
     include_str!("../../res/macos/scripts/secure_input_disabled_dialog.scpt");
 
 pub fn run_secure_input_workaround() -> Result<()> {
-    if espanso_mac_utils::get_secure_input_pid().is_none() {
+    if loadfast_mac_utils::get_secure_input_pid().is_none() {
         println!("secure input is not active, no workaround needed");
         return Ok(());
     }
@@ -51,7 +51,7 @@ pub fn run_secure_input_workaround() -> Result<()> {
 fn execute_secure_input_workaround() -> Result<()> {
     println!(
         "Secure input is enabled. Our guess is that it was activated by '{}',",
-        espanso_mac_utils::get_secure_input_application()
+        loadfast_mac_utils::get_secure_input_application()
             .map(|entry| entry.0)
             .unwrap_or_default()
     );
@@ -71,7 +71,7 @@ fn execute_secure_input_workaround() -> Result<()> {
             eprintln!("unable to run chrome defocusing workaround: {err}");
         }
 
-        if espanso_mac_utils::get_secure_input_pid().is_none() {
+        if loadfast_mac_utils::get_secure_input_pid().is_none() {
             return Ok(());
         }
     }
@@ -82,7 +82,7 @@ fn execute_secure_input_workaround() -> Result<()> {
             eprintln!("unable to run bitwarden defocusing workaround: {err}");
         }
 
-        if espanso_mac_utils::get_secure_input_pid().is_none() {
+        if loadfast_mac_utils::get_secure_input_pid().is_none() {
             return Ok(());
         }
     }
@@ -94,7 +94,7 @@ fn execute_secure_input_workaround() -> Result<()> {
         }
     }
 
-    if espanso_mac_utils::get_secure_input_pid().is_some() {
+    if loadfast_mac_utils::get_secure_input_pid().is_some() {
         bail!("failed to release secure input");
     }
 

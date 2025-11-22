@@ -33,7 +33,7 @@ fn generate_rmlvo_config(config: &dyn Config) -> Option<RMLVOConfig> {
 
     if let Some(keyboard_config) = config.keyboard_layout() {
         Some(keyboard_config)
-    } else if let Some(active_layout) = espanso_detect::get_active_layout() {
+    } else if let Some(active_layout) = loadfast_detect::get_active_layout() {
         Some(RMLVOConfig {
             layout: Some(active_layout),
             ..Default::default()
@@ -44,13 +44,13 @@ fn generate_rmlvo_config(config: &dyn Config) -> Option<RMLVOConfig> {
     }
 }
 
-pub fn generate_detect_rmlvo(config: &dyn Config) -> Option<espanso_detect::KeyboardConfig> {
+pub fn generate_detect_rmlvo(config: &dyn Config) -> Option<loadfast_detect::KeyboardConfig> {
     generate_rmlvo_config(config)
         .map(|config| {
             info!("detection module will use this keyboard layout: {config}");
             config
         })
-        .map(|config| espanso_detect::KeyboardConfig {
+        .map(|config| loadfast_detect::KeyboardConfig {
             rules: config.rules,
             model: config.model,
             layout: config.layout,
@@ -59,13 +59,13 @@ pub fn generate_detect_rmlvo(config: &dyn Config) -> Option<espanso_detect::Keyb
         })
 }
 
-pub fn generate_inject_rmlvo(config: &dyn Config) -> Option<espanso_inject::KeyboardConfig> {
+pub fn generate_inject_rmlvo(config: &dyn Config) -> Option<loadfast_inject::KeyboardConfig> {
     generate_rmlvo_config(config)
         .map(|config| {
             info!("inject module will use this keyboard layout: {config}");
             config
         })
-        .map(|config| espanso_inject::KeyboardConfig {
+        .map(|config| loadfast_inject::KeyboardConfig {
             rules: config.rules,
             model: config.model,
             layout: config.layout,

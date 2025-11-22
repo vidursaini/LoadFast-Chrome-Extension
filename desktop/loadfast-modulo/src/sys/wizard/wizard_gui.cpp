@@ -48,7 +48,7 @@ WizardFrame::WizardFrame(wxWindow *parent, wxWindowID id, const wxString &title,
     bSizer2->Add(welcome_image, 0, wxALIGN_CENTER | wxALL, 0);
 
     welcome_title_text = new wxStaticText(m_scrolledWindow2, wxID_ANY,
-                                          wxT("Welcome to Espanso!"),
+                                          wxT("Welcome to LoadFast!"),
                                           wxDefaultPosition, wxDefaultSize, 0);
     welcome_title_text->Wrap(-1);
     welcome_title_text->SetFont(wxFont(18, wxFONTFAMILY_DEFAULT,
@@ -67,7 +67,7 @@ WizardFrame::WizardFrame(wxWindow *parent, wxWindowID id, const wxString &title,
 
     welcome_description_text = new wxStaticText(
         m_scrolledWindow2, wxID_ANY,
-        wxT("This wizard will help you to quickly get started with espanso. "
+        wxT("This wizard will help you to quickly get started with loadfast. "
             "\n\nClick \"Start\" when you are ready"),
         wxDefaultPosition, wxDefaultSize, 0);
     welcome_description_text->Wrap(-1);
@@ -112,9 +112,9 @@ WizardFrame::WizardFrame(wxWindow *parent, wxWindowID id, const wxString &title,
 
     move_bundle_description = new wxStaticText(
         move_bundle_panel, wxID_ANY,
-        wxT("Espanso is being run from outside the root Applications "
+        wxT("LoadFast is being run from outside the root Applications "
             "directory, which prevents it from working correctly.\n\nPlease "
-            "move the Espanso.app bundle inside your root /Applications folder "
+            "move the LoadFast.app bundle inside your root /Applications folder "
             "and start it again.\n"),
         wxDefaultPosition, wxDefaultSize, 0);
     move_bundle_description->Wrap(500);
@@ -157,9 +157,9 @@ WizardFrame::WizardFrame(wxWindow *parent, wxWindowID id, const wxString &title,
 
     legacy_version_description = new wxStaticText(
         legacy_version_panel, wxID_ANY,
-        wxT("A legacy espanso process has been detected and prevents the new "
+        wxT("A legacy loadfast process has been detected and prevents the new "
             "version from working correctly.\n\nPlease terminate and uninstall "
-            "the old espanso version to proceed.\n\nIf you already uninstalled "
+            "the old loadfast version to proceed.\n\nIf you already uninstalled "
             "the previous version, you might need to restart your computer for "
             "changes to be detected.\n\nFor more information, see: "),
         wxDefaultPosition, wxDefaultSize, 0);
@@ -168,8 +168,8 @@ WizardFrame::WizardFrame(wxWindow *parent, wxWindowID id, const wxString &title,
 
     legacy_version_docs_link = new wxHyperlinkCtrl(
         legacy_version_panel, wxID_ANY,
-        wxT("https://espanso.org/legacy/uninstall"),
-        wxT("https://espanso.org/legacy/uninstall"), wxDefaultPosition,
+        wxT("https://loadfast.org/legacy/uninstall"),
+        wxT("https://loadfast.org/legacy/uninstall"), wxDefaultPosition,
         wxDefaultSize, wxHL_DEFAULT_STYLE);
     bSizer21->Add(legacy_version_docs_link, 0, wxLEFT | wxRIGHT, 10);
 
@@ -211,10 +211,10 @@ WizardFrame::WizardFrame(wxWindow *parent, wxWindowID id, const wxString &title,
 
     wrong_edition_description_x11 = new wxStaticText(
         wrong_edition_panel, wxID_ANY,
-        wxT("This version of espanso was compiled to support X11-based "
+        wxT("This version of loadfast was compiled to support X11-based "
             "systems, but it seems you are on a Wayland-based desktop "
             "environment.\n\nUnfortunately, the two versions are incompatible. "
-            "To use espanso, either switch to an X11-based environment or "
+            "To use loadfast, either switch to an X11-based environment or "
             "download the Wayland version from the website.\n\nFor more "
             "information:"),
         wxDefaultPosition, wxDefaultSize, 0);
@@ -224,10 +224,10 @@ WizardFrame::WizardFrame(wxWindow *parent, wxWindowID id, const wxString &title,
 
     wrong_edition_description_wayland = new wxStaticText(
         wrong_edition_panel, wxID_ANY,
-        wxT("This version of espanso was compiled to support Wayland-based "
+        wxT("This version of loadfast was compiled to support Wayland-based "
             "systems, but it seems you are on a X11-based desktop "
             "environment.\n\nUnfortunately, the two versions are incompatible. "
-            "To use espanso, either switch to a Wayland-based environment or "
+            "To use loadfast, either switch to a Wayland-based environment or "
             "download the X11 version from the website.\n\nFor more "
             "information:"),
         wxDefaultPosition, wxDefaultSize, 0);
@@ -236,15 +236,15 @@ WizardFrame::WizardFrame(wxWindow *parent, wxWindowID id, const wxString &title,
                    wxEXPAND | wxLEFT | wxTOP, 10);
 
     wrong_edition_link = new wxHyperlinkCtrl(
-        wrong_edition_panel, wxID_ANY, wxT("https://espanso.org/install"),
-        wxT("https://espanso.org/install"), wxDefaultPosition, wxDefaultSize,
+        wrong_edition_panel, wxID_ANY, wxT("https://loadfast.org/install"),
+        wxT("https://loadfast.org/install"), wxDefaultPosition, wxDefaultSize,
         wxHL_DEFAULT_STYLE);
     bSizer213->Add(wrong_edition_link, 0, wxLEFT | wxRIGHT, 10);
 
     bSizer213->Add(0, 0, 1, wxEXPAND, 5);
 
     wrong_edition_button =
-        new wxButton(wrong_edition_panel, wxID_ANY, wxT("Quit Espanso"),
+        new wxButton(wrong_edition_panel, wxID_ANY, wxT("Quit LoadFast"),
                      wxDefaultPosition, wxDefaultSize, 0);
 
     wrong_edition_button->SetDefault();
@@ -284,11 +284,11 @@ WizardFrame::WizardFrame(wxWindow *parent, wxWindowID id, const wxString &title,
         m_scrolledWindow4, wxID_ANY,
         wxT("The new version uses a slightly different configuration format "
             "that powers some exciting new features.\n\nTo ease the "
-            "transition, espanso offers two possible choices: \n\n  - "
+            "transition, loadfast offers two possible choices: \n\n  - "
             "Automatically backup the old configuration in the Documents "
             "folder and migrate to the new format (recommended). \n  - Use "
             "compatibility mode without changing the configs. \n\nKeep in mind "
-            "that: \n\n  - Compatibility mode does not support all new espanso "
+            "that: \n\n  - Compatibility mode does not support all new loadfast "
             "features \n  - You can always migrate the configs later \n\nFor "
             "more information, see: "),
         wxDefaultPosition, wxDefaultSize, 0);
@@ -296,8 +296,8 @@ WizardFrame::WizardFrame(wxWindow *parent, wxWindowID id, const wxString &title,
     bSizer211->Add(migrate_description, 0, wxLEFT | wxRIGHT | wxTOP, 10);
 
     migrate_link = new wxHyperlinkCtrl(
-        m_scrolledWindow4, wxID_ANY, wxT("https://espanso.org/migration"),
-        wxT("https://espanso.org/migration"), wxDefaultPosition, wxDefaultSize,
+        m_scrolledWindow4, wxID_ANY, wxT("https://loadfast.org/migration"),
+        wxT("https://loadfast.org/migration"), wxDefaultPosition, wxDefaultSize,
         wxHL_DEFAULT_STYLE);
     bSizer211->Add(migrate_link, 0, wxLEFT | wxRIGHT, 10);
 
@@ -359,7 +359,7 @@ WizardFrame::WizardFrame(wxWindow *parent, wxWindowID id, const wxString &title,
 
     auto_start_description =
         new wxStaticText(m_scrolledWindow6, wxID_ANY,
-                         wxT("Espanso can be launched automatically when you "
+                         wxT("LoadFast can be launched automatically when you "
                              "start your PC. \n\nDo you want to proceed?"),
                          wxDefaultPosition, wxDefaultSize, 0);
     auto_start_description->Wrap(500);
@@ -367,7 +367,7 @@ WizardFrame::WizardFrame(wxWindow *parent, wxWindowID id, const wxString &title,
 
     auto_start_checkbox = new wxCheckBox(
         m_scrolledWindow6, wxID_ANY,
-        wxT("Yes, launch Espanso on system startup (recommended)"),
+        wxT("Yes, launch LoadFast on system startup (recommended)"),
         wxDefaultPosition, wxDefaultSize, 0);
     auto_start_checkbox->SetValue(true);
     bSizer2122->Add(auto_start_checkbox, 0, wxALL, 20);
@@ -426,9 +426,9 @@ WizardFrame::WizardFrame(wxWindow *parent, wxWindowID id, const wxString &title,
 
     add_path_description = new wxStaticText(
         m_scrolledWindow8, wxID_ANY,
-        wxT("Espanso offers a rich CLI interface that enables some powerful "
+        wxT("LoadFast offers a rich CLI interface that enables some powerful "
             "features and comes handy when debugging configuration "
-            "problems.\n\nTo be easily accessed, espanso can be added to the "
+            "problems.\n\nTo be easily accessed, loadfast can be added to the "
             "PATH environment variable automatically. Do you want to "
             "proceed?\n"),
         wxDefaultPosition, wxDefaultSize, 0);
@@ -436,7 +436,7 @@ WizardFrame::WizardFrame(wxWindow *parent, wxWindowID id, const wxString &title,
     bSizer212->Add(add_path_description, 0, wxLEFT | wxRIGHT | wxTOP, 10);
 
     add_path_checkbox = new wxCheckBox(m_scrolledWindow8, wxID_ANY,
-                                       wxT("Yes, add espanso to PATH"),
+                                       wxT("Yes, add loadfast to PATH"),
                                        wxDefaultPosition, wxDefaultSize, 0);
     add_path_checkbox->SetValue(true);
     bSizer212->Add(add_path_checkbox, 0, wxALL, 20);
@@ -497,7 +497,7 @@ WizardFrame::WizardFrame(wxWindow *parent, wxWindowID id, const wxString &title,
 
     accessibility_description = new wxStaticText(
         m_scrolledWindow1, wxID_ANY,
-        wxT("Espanso needs Accessibility permissions to detect and insert "
+        wxT("LoadFast needs Accessibility permissions to detect and insert "
             "snippets into applications. \n\nTo enable it, follow these "
             "steps:\n\n1. Click on \"Enable\" (at the bottom right)\n2. In the "
             "dialog that appears, click on \"Open System Preferences\"\n"),
@@ -515,7 +515,7 @@ WizardFrame::WizardFrame(wxWindow *parent, wxWindowID id, const wxString &title,
         new wxStaticText(m_scrolledWindow1, wxID_ANY,
                          wxT("3. Then, under the \"Privacy\" panel click on "
                              "the Lock icon (1) to enable edits and then check "
-                             "\"Espanso\" (2), as shown in the picture:"),
+                             "\"LoadFast\" (2), as shown in the picture:"),
                          wxDefaultPosition, wxDefaultSize, 0);
     accessibility_description2->Wrap(500);
     bSizer81->Add(accessibility_description2, 0, wxALL, 10);
@@ -565,7 +565,7 @@ WizardFrame::WizardFrame(wxWindow *parent, wxWindowID id, const wxString &title,
         this);
     wrong_edition_button->Connect(
         wxEVT_COMMAND_BUTTON_CLICKED,
-        wxCommandEventHandler(WizardFrame::quit_espanso_clicked), NULL, this);
+        wxCommandEventHandler(WizardFrame::quit_loadfast_clicked), NULL, this);
     migrate_compatibility_mode_button->Connect(
         wxEVT_COMMAND_BUTTON_CLICKED,
         wxCommandEventHandler(WizardFrame::migrate_compatibility_mode_clicked),
@@ -603,7 +603,7 @@ WizardFrame::~WizardFrame() {
         this);
     wrong_edition_button->Disconnect(
         wxEVT_COMMAND_BUTTON_CLICKED,
-        wxCommandEventHandler(WizardFrame::quit_espanso_clicked), NULL, this);
+        wxCommandEventHandler(WizardFrame::quit_loadfast_clicked), NULL, this);
     migrate_compatibility_mode_button->Disconnect(
         wxEVT_COMMAND_BUTTON_CLICKED,
         wxCommandEventHandler(WizardFrame::migrate_compatibility_mode_clicked),

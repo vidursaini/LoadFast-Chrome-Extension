@@ -66,7 +66,7 @@ pub fn init_and_spawn(
     let key_state_store_clone = key_state_store.clone();
     if let Err(error) = std::thread::Builder::new()
         .name("detect thread".to_string())
-        .spawn(move || match espanso_detect::get_source(source_options) {
+        .spawn(move || match loadfast_detect::get_source(source_options) {
             Ok(mut source) => {
                 if source.initialize().is_err() {
                     init_tx
@@ -154,10 +154,10 @@ fn get_modifier_status(event: &InputEvent) -> Option<(Modifier, bool)> {
         }) => {
             let is_pressed = *status == Status::Pressed;
             match key {
-                espanso_detect::event::Key::Alt => Some((Modifier::Alt, is_pressed)),
-                espanso_detect::event::Key::Control => Some((Modifier::Ctrl, is_pressed)),
-                espanso_detect::event::Key::Meta => Some((Modifier::Meta, is_pressed)),
-                espanso_detect::event::Key::Shift => Some((Modifier::Shift, is_pressed)),
+                loadfast_detect::event::Key::Alt => Some((Modifier::Alt, is_pressed)),
+                loadfast_detect::event::Key::Control => Some((Modifier::Ctrl, is_pressed)),
+                loadfast_detect::event::Key::Meta => Some((Modifier::Meta, is_pressed)),
+                loadfast_detect::event::Key::Shift => Some((Modifier::Shift, is_pressed)),
                 _ => None,
             }
         }

@@ -93,7 +93,7 @@ pub struct InitOptions {
 }
 
 #[allow(improper_ctypes)]
-#[link(name = "espansodetect", kind = "static")]
+#[link(name = "loadfastdetect", kind = "static")]
 extern "C" {
     pub fn detect_initialize(
         _self: *const Win32Source,

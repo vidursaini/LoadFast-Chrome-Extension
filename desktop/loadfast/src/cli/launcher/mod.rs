@@ -103,16 +103,16 @@ fn launcher_main(args: CliModuleArgs) -> i32 {
     let is_add_path_page_enabled =
         if cfg!(not(target_os = "linux")) && !preferences.has_completed_wizard() {
             if cfg!(target_os = "macos") {
-                !crate::path::is_espanso_in_path()
+                !crate::path::is_loadfast_in_path()
             } else if paths.is_portable_mode {
                 false
             } else {
-                !crate::path::is_espanso_in_path()
+                !crate::path::is_loadfast_in_path()
             }
         } else {
             false
         };
-    let add_to_path_handler = Box::new(move || match util::add_espanso_to_path() {
+    let add_to_path_handler = Box::new(move || match util::add_loadfast_to_path() {
         Ok(()) => true,
         Err(error) => {
             eprintln!("Add to path returned error: {error}");
@@ -142,7 +142,7 @@ fn launcher_main(args: CliModuleArgs) -> i32 {
         || is_accessibility_page_enabled
         || is_wrong_edition_page_enabled
     {
-        espanso_modulo::wizard::show(WizardOptions {
+        loadfast_modulo::wizard::show(WizardOptions {
             version: crate::VERSION.to_string(),
             is_welcome_page_enabled,
             is_move_bundle_page_enabled,
@@ -190,7 +190,7 @@ fn launcher_main(args: CliModuleArgs) -> i32 {
         // We hide the dock icon on macOS to avoid having it around when the daemon is running
         #[cfg(target_os = "macos")]
         {
-            espanso_mac_utils::convert_to_background_app();
+            loadfast_mac_utils::convert_to_background_app();
         }
 
         daemon::launch_daemon(&paths_overrides).expect("failed to launch daemon");

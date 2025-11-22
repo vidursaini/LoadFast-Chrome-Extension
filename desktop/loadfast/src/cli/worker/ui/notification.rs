@@ -55,7 +55,7 @@ impl<'a> NotificationManager<'a> {
     }
 }
 
-impl espanso_engine::process::NotificationManager for NotificationManager<'_> {
+impl loadfast_engine::process::NotificationManager for NotificationManager<'_> {
     fn notify_status_change(&self, enabled: bool) {
         // Don't notify the status change outside Linux for now
         if !cfg!(target_os = "linux") {

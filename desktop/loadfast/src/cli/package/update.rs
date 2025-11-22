@@ -35,7 +35,7 @@ pub fn update_package(paths: &Paths, matches: &ArgMatches) -> Result<UpdateResul
         .ok_or_else(|| anyhow!("missing package name"))?;
 
     let archiver =
-        espanso_package::get_archiver(&paths.packages).context("unable to get package archiver")?;
+        loadfast_package::get_archiver(&paths.packages).context("unable to get package archiver")?;
 
     let packages_to_update = if package_name == "all" {
         let packages = archiver.list()?;
@@ -96,7 +96,7 @@ fn perform_package_update(
         StoredPackage::Modern(modern) => ((&modern).into(), Some(modern.manifest.version)),
     };
 
-    let package_provider = espanso_package::get_provider(
+    let package_provider = loadfast_package::get_provider(
         &package_specifier,
         &paths.runtime,
         &ProviderOptions::default(),

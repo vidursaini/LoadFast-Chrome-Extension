@@ -184,4 +184,16 @@ impl Processor for DefaultProcessor<'_> {
 
         processed_events
     }
+
+    fn add_middleware(&mut self, middleware: Box<dyn Middleware + 'static>) {
+        // Insert before the last middleware (DelayForModifierReleaseMiddleware)
+        // or just append? The order matters.
+        // The original code added SyncMiddleware at the end?
+        // In engine/mod.rs: processor.add_middleware(Box::new(sync_middleware));
+        // It seems it was intended to be added dynamically.
+        // Let's just push it to the end for now, or maybe insert before specific middlewares if needed.
+        // But wait, DefaultProcessor has a fixed list in new().
+        // If we append, it runs last.
+        self.middleware.push(middleware);
+    }
 }

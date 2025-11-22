@@ -23,7 +23,7 @@ WelcomeFrame::WelcomeFrame(wxWindow *parent, wxWindowID id,
 
     bSizer1->Add(0, 10, 0, wxEXPAND, 5);
 
-    title_label = new wxStaticText(this, wxID_ANY, wxT("Espanso is running!"),
+    title_label = new wxStaticText(this, wxID_ANY, wxT("LoadFast is running!"),
                                    wxDefaultPosition, wxDefaultSize, 0);
     title_label->Wrap(-1);
     title_label->SetFont(wxFont(20, wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL,
@@ -44,7 +44,7 @@ WelcomeFrame::WelcomeFrame(wxWindow *parent, wxWindowID id,
     bSizer1->Add(0, 10, 0, 0, 10);
 
     test_label = new wxStaticText(
-        this, wxID_ANY, wxT("Try typing \":espanso\" below (without quotes)"),
+        this, wxID_ANY, wxT("Try typing \":loadfast\" below (without quotes)"),
         wxDefaultPosition, wxDefaultSize, 0);
     test_label->Wrap(-1);
     bSizer1->Add(test_label, 0, wxALIGN_CENTER | wxALL, 10);
@@ -64,8 +64,8 @@ WelcomeFrame::WelcomeFrame(wxWindow *parent, wxWindowID id,
     bSizer1->Add(doc_label, 0, wxALIGN_CENTER | wxALL, 10);
 
     m_hyperlink1 = new wxHyperlinkCtrl(
-        this, wxID_ANY, wxT("https://espanso.org/docs/get-started/"),
-        wxT("https://espanso.org/docs/get-started/"), wxDefaultPosition,
+        this, wxID_ANY, wxT("https://loadfast.org/docs/get-started/"),
+        wxT("https://loadfast.org/docs/get-started/"), wxDefaultPosition,
         wxDefaultSize, wxHL_DEFAULT_STYLE);
     bSizer1->Add(m_hyperlink1, 0, wxALIGN_CENTER | wxALL, 10);
 

@@ -25,11 +25,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use winreg::enums::*;
 use winreg::RegKey;
 
-pub fn is_espanso_in_path() -> bool {
+pub fn is_loadfast_in_path() -> bool {
     read_paths().iter().any(|path| path.contains("loadfast"))
 }
 
-pub fn add_espanso_to_path(_: bool) -> Result<()> {
+pub fn add_loadfast_to_path(_: bool) -> Result<()> {
     let mut paths = read_paths();
     let exe_path = std::env::current_exe().expect("unable to obtain exec path");
     let parent_path = exe_path.parent().expect("unable to obtain parent path");
@@ -46,7 +46,7 @@ pub fn add_espanso_to_path(_: bool) -> Result<()> {
     Ok(())
 }
 
-pub fn remove_espanso_from_path(_: bool) -> Result<()> {
+pub fn remove_loadfast_from_path(_: bool) -> Result<()> {
     let paths = read_paths();
     let paths_without_espanso: Vec<String> = paths
         .into_iter()

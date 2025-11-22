@@ -41,10 +41,10 @@ pub fn register() -> Result<()> {
     }
 
     info_println!("creating service file in {:?}", service_file);
-    let espanso_path = get_binary_path().expect("unable to get espanso executable path");
+    let loadfast_path = get_binary_path().expect("unable to get espanso executable path");
 
     let service_content = String::from(LINUX_SERVICE_CONTENT)
-        .replace("{{{espanso_path}}}", &espanso_path.to_string_lossy());
+        .replace("{{{loadfast_path}}}", &loadfast_path.to_string_lossy());
 
     std::fs::write(service_file, service_content)?;
 
@@ -142,10 +142,10 @@ pub fn is_registered() -> bool {
                 if cmd_output.status.success() {
                     let caps = EXEC_PATH_REGEX.captures(output).unwrap();
                     let path = caps.get(1).map_or("", |m| m.as_str());
-                    let espanso_path =
+                    let loadfast_path =
                         get_binary_path().expect("unable to get espanso executable path");
 
-                    if espanso_path.to_string_lossy() == path {
+                    if loadfast_path.to_string_lossy() == path {
                         true
                     } else {
                         error_eprintln!("Espanso is registered as a systemd service, but it points to another binary location:");

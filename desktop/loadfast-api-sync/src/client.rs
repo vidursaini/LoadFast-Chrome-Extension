@@ -4,6 +4,7 @@ use reqwest::{Client, StatusCode};
 use std::time::Duration;
 
 /// HTTP client for communicating with loadfast.store API
+#[derive(Clone)]
 pub struct ApiClient {
     base_url: String,
     token: String,
@@ -56,7 +57,7 @@ impl ApiClient {
 
         let verify_response: TokenVerifyResponse = response.json().await.map_err(|e| {
             log::error!("[LoadFast] Failed to parse token verification response: {}", e);
-            SyncError::JsonError(e)
+            SyncError::NetworkError(e.to_string())
         })?;
 
         if !verify_response.has_access {

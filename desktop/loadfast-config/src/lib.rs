@@ -24,7 +24,7 @@ use std::path::Path;
 use thiserror::Error;
 
 pub mod config;
-mod counter;
+pub mod counter;
 pub mod error;
 pub mod matches;
 mod util;

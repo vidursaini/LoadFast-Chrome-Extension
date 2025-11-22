@@ -14,17 +14,17 @@ pub trait SyncHandler {
     fn handle_sync_disable(&self);
 }
 
-pub struct SyncMiddleware<'a> {
-    sync_handler: &'a dyn SyncHandler,
+pub struct SyncMiddleware {
+    sync_handler: Box<dyn SyncHandler + Send + Sync>,
 }
 
-impl<'a> SyncMiddleware<'a> {
-    pub fn new(sync_handler: &'a dyn SyncHandler) -> Self {
+impl SyncMiddleware {
+    pub fn new(sync_handler: Box<dyn SyncHandler + Send + Sync>) -> Self {
         Self { sync_handler }
     }
 }
 
-impl Middleware for SyncMiddleware<'_> {
+impl Middleware for SyncMiddleware {
     fn name(&self) -> &'static str {
         "sync"
     }

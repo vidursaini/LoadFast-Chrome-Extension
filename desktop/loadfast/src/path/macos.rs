@@ -24,17 +24,17 @@ use thiserror::Error;
 use anyhow::{bail, Context, Result};
 use log::{debug, error, warn};
 
-pub fn is_espanso_in_path() -> bool {
-    PathBuf::from("/usr/local/bin/espanso").is_file()
+pub fn is_loadfast_in_path() -> bool {
+    PathBuf::from("/usr/local/bin/loadfast").is_file()
 }
 
-pub fn add_espanso_to_path(prompt_when_necessary: bool) -> Result<()> {
+pub fn add_loadfast_to_path(prompt_when_necessary: bool) -> Result<()> {
     if crate::cli::util::is_subject_to_app_translocation_on_macos() {
-        error_eprintln!("Unable to register Espanso to PATH, please move the Espanso.app bundle inside the /Applications directory to proceed.");
+        error_eprintln!("Unable to register LoadFast to PATH, please move the LoadFast.app bundle inside the /Applications directory to proceed.");
         error_eprintln!(
             "For more information, please see: https://github.com/loadfast/espanso/issues/844"
         );
-        bail!("macOS activated app-translocation on Espanso");
+        bail!("macOS activated app-translocation on LoadFast");
     }
 
     let target_link_dir = PathBuf::from("/usr/local/bin");
@@ -64,7 +64,7 @@ pub fn add_espanso_to_path(prompt_when_necessary: bool) -> Result<()> {
 
     if target_link_path.exists() && target_link_path.is_symlink() {
         debug!("the symlink already exist, removing...");
-        remove_espanso_from_path(true)?;
+        remove_loadfast_from_path(true)?;
     }
 
     if let Err(error) = std::os::unix::fs::symlink(&exec_path, &target_link_path) {
@@ -107,8 +107,8 @@ fn create_dir_and_link_with_applescript(exec_path: &Path, target_link_path: &Pat
     Ok(())
 }
 
-pub fn remove_espanso_from_path(prompt_when_necessary: bool) -> Result<()> {
-    let target_link_path = PathBuf::from("/usr/local/bin/espanso");
+pub fn remove_loadfast_from_path(prompt_when_necessary: bool) -> Result<()> {
+    let target_link_path = PathBuf::from("/usr/local/bin/loadfast");
 
     if std::fs::symlink_metadata(&target_link_path).is_err() {
         return Err(PathError::SymlinkNotFound.into());

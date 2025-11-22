@@ -72,7 +72,7 @@ extern "C" {
     pub fn xkb_state_key_get_one_sym(state: *mut xkb_state, key: xkb_keycode_t) -> xkb_keysym_t;
 }
 
-#[link(name = "espansodetectevdev", kind = "static")]
+#[link(name = "loadfastdetectevdev", kind = "static")]
 extern "C" {
     pub fn is_keyboard_or_mouse(fd: i32) -> i32;
 }

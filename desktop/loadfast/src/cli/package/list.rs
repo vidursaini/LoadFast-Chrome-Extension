@@ -26,7 +26,7 @@ use crate::info_println;
 
 pub fn list_packages(paths: &Paths, _: &ArgMatches) -> Result<()> {
     let archiver =
-        espanso_package::get_archiver(&paths.packages).context("unable to get package archiver")?;
+        loadfast_package::get_archiver(&paths.packages).context("unable to get package archiver")?;
 
     let packages = archiver.list().context("unable to list packages")?;
 

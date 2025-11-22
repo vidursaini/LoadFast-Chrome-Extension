@@ -64,7 +64,7 @@ pub struct RawUIEvent {
 }
 
 #[allow(improper_ctypes)]
-#[link(name = "espansoui", kind = "static")]
+#[link(name = "loadfastui", kind = "static")]
 extern "C" {
     pub fn ui_initialize(
         _self: *const Win32EventLoop,

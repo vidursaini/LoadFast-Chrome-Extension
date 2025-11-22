@@ -21,7 +21,7 @@
 use std::os::raw::c_char;
 
 #[cfg(target_os = "macos")]
-#[link(name = "espansomacutils", kind = "static")]
+#[link(name = "loadfastmacutils", kind = "static")]
 extern "C" {
     pub fn mac_utils_get_secure_input_process(pid: *mut i64) -> i32;
     pub fn mac_utils_get_path_from_pid(pid: i64, buffer: *mut c_char, size: i32) -> i32;

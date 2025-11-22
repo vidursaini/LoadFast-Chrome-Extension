@@ -34,11 +34,11 @@ impl<'a> ContextMenuHandlerAdapter<'a> {
 impl ContextMenuHandler for ContextMenuHandlerAdapter<'_> {
     fn show_context_menu(
         &self,
-        items: &[espanso_engine::event::ui::MenuItem],
+        items: &[loadfast_engine::event::ui::MenuItem],
     ) -> anyhow::Result<()> {
-        let ui_menu_items: Vec<espanso_ui::menu::MenuItem> =
+        let ui_menu_items: Vec<loadfast_ui::menu::MenuItem> =
             items.iter().map(convert_to_ui_menu_item).collect();
-        let ui_menu = espanso_ui::menu::Menu {
+        let ui_menu = loadfast_ui::menu::Menu {
             items: ui_menu_items,
         };
 
@@ -49,21 +49,21 @@ impl ContextMenuHandler for ContextMenuHandlerAdapter<'_> {
 }
 
 fn convert_to_ui_menu_item(
-    item: &espanso_engine::event::ui::MenuItem,
-) -> espanso_ui::menu::MenuItem {
+    item: &loadfast_engine::event::ui::MenuItem,
+) -> loadfast_ui::menu::MenuItem {
     match item {
-        espanso_engine::event::ui::MenuItem::Simple(simple) => {
-            espanso_ui::menu::MenuItem::Simple(espanso_ui::menu::SimpleMenuItem {
+        loadfast_engine::event::ui::MenuItem::Simple(simple) => {
+            loadfast_ui::menu::MenuItem::Simple(loadfast_ui::menu::SimpleMenuItem {
                 id: simple.id,
                 label: simple.label.clone(),
             })
         }
-        espanso_engine::event::ui::MenuItem::Sub(sub) => {
-            espanso_ui::menu::MenuItem::Sub(espanso_ui::menu::SubMenuItem {
+        loadfast_engine::event::ui::MenuItem::Sub(sub) => {
+            loadfast_ui::menu::MenuItem::Sub(loadfast_ui::menu::SubMenuItem {
                 label: sub.label.clone(),
                 items: sub.items.iter().map(convert_to_ui_menu_item).collect(),
             })
         }
-        espanso_engine::event::ui::MenuItem::Separator => espanso_ui::menu::MenuItem::Separator,
+        loadfast_engine::event::ui::MenuItem::Separator => loadfast_ui::menu::MenuItem::Separator,
     }
 }

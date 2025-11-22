@@ -28,24 +28,24 @@ use loadfast_engine::{
 pub fn extract_disable_options(config: &dyn Config) -> DisableOptions {
     let (toggle_key, variant) = match config.toggle_key() {
         Some(key) => match key {
-            espanso_config::config::ToggleKey::Ctrl => (Some(Key::Control), None),
-            espanso_config::config::ToggleKey::Meta => (Some(Key::Meta), None),
-            espanso_config::config::ToggleKey::Alt => (Some(Key::Alt), None),
-            espanso_config::config::ToggleKey::Shift => (Some(Key::Shift), None),
-            espanso_config::config::ToggleKey::RightCtrl => {
+            loadfast_config::config::ToggleKey::Ctrl => (Some(Key::Control), None),
+            loadfast_config::config::ToggleKey::Meta => (Some(Key::Meta), None),
+            loadfast_config::config::ToggleKey::Alt => (Some(Key::Alt), None),
+            loadfast_config::config::ToggleKey::Shift => (Some(Key::Shift), None),
+            loadfast_config::config::ToggleKey::RightCtrl => {
                 (Some(Key::Control), Some(Variant::Right))
             }
-            espanso_config::config::ToggleKey::RightAlt => (Some(Key::Alt), Some(Variant::Right)),
-            espanso_config::config::ToggleKey::RightShift => {
+            loadfast_config::config::ToggleKey::RightAlt => (Some(Key::Alt), Some(Variant::Right)),
+            loadfast_config::config::ToggleKey::RightShift => {
                 (Some(Key::Shift), Some(Variant::Right))
             }
-            espanso_config::config::ToggleKey::RightMeta => (Some(Key::Meta), Some(Variant::Right)),
-            espanso_config::config::ToggleKey::LeftCtrl => {
+            loadfast_config::config::ToggleKey::RightMeta => (Some(Key::Meta), Some(Variant::Right)),
+            loadfast_config::config::ToggleKey::LeftCtrl => {
                 (Some(Key::Control), Some(Variant::Left))
             }
-            espanso_config::config::ToggleKey::LeftAlt => (Some(Key::Alt), Some(Variant::Left)),
-            espanso_config::config::ToggleKey::LeftShift => (Some(Key::Shift), Some(Variant::Left)),
-            espanso_config::config::ToggleKey::LeftMeta => (Some(Key::Meta), Some(Variant::Left)),
+            loadfast_config::config::ToggleKey::LeftAlt => (Some(Key::Alt), Some(Variant::Left)),
+            loadfast_config::config::ToggleKey::LeftShift => (Some(Key::Shift), Some(Variant::Left)),
+            loadfast_config::config::ToggleKey::LeftMeta => (Some(Key::Meta), Some(Variant::Left)),
         },
         None => (None, None),
     };

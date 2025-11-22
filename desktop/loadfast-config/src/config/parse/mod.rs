@@ -80,7 +80,7 @@ pub struct ParsedConfig {
     pub stats_enabled: Option<bool>,
 
     // LoadFast: Sync configuration
-    pub sync_config: Option<super::super::sync::SyncConfig>,
+    pub sync_config: Option<crate::config::sync::SyncConfig>,
 }
 
 impl ParsedConfig {

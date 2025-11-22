@@ -48,7 +48,7 @@
             <property name="size">521,597</property>
             <property name="style">wxCAPTION|wxCLOSE_BOX|wxSYSTEM_MENU</property>
             <property name="subclass">; ; forward_declare</property>
-            <property name="title">Espanso is running!</property>
+            <property name="title">LoadFast is running!</property>
             <property name="tooltip"></property>
             <property name="window_extra_style"></property>
             <property name="window_name"></property>
@@ -101,7 +101,7 @@
                         <property name="gripper">0</property>
                         <property name="hidden">0</property>
                         <property name="id">wxID_ANY</property>
-                        <property name="label">Espanso is running!</property>
+                        <property name="label">LoadFast is running!</property>
                         <property name="markup">0</property>
                         <property name="max_size"></property>
                         <property name="maximize_button">0</property>
@@ -291,7 +291,7 @@
                         <property name="gripper">0</property>
                         <property name="hidden">0</property>
                         <property name="id">wxID_ANY</property>
-                        <property name="label">Try typing &quot;:espanso&quot; below (without quotes)</property>
+                        <property name="label">Try typing &quot;:loadfast&quot; below (without quotes)</property>
                         <property name="markup">0</property>
                         <property name="max_size"></property>
                         <property name="maximize_button">0</property>
@@ -478,7 +478,7 @@
                         <property name="hidden">0</property>
                         <property name="hover_color"></property>
                         <property name="id">wxID_ANY</property>
-                        <property name="label">https://espanso.org/docs/get-started/</property>
+                        <property name="label">https://loadfast.org/docs/get-started/</property>
                         <property name="max_size"></property>
                         <property name="maximize_button">0</property>
                         <property name="maximum_size"></property>
@@ -501,7 +501,7 @@
                         <property name="subclass">; ; forward_declare</property>
                         <property name="toolbar_pane">0</property>
                         <property name="tooltip"></property>
-                        <property name="url">https://espanso.org/docs/get-started/</property>
+                        <property name="url">https://loadfast.org/docs/get-started/</property>
                         <property name="visited_color"></property>
                         <property name="window_extra_style"></property>
                         <property name="window_name"></property>

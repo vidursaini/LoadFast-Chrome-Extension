@@ -74,7 +74,7 @@ fn to_app_properties(info: &'_ AppInfo) -> AppProperties<'_> {
     }
 }
 
-impl espanso_engine::process::MatchFilter for ConfigManager<'_> {
+impl loadfast_engine::process::MatchFilter for ConfigManager<'_> {
     fn filter_active(&self, matches_ids: &[i32]) -> Vec<i32> {
         let ids_set: HashSet<i32> = matches_ids.iter().copied().collect::<HashSet<_>>();
         let (_, match_set) = self.active_context();
@@ -115,13 +115,13 @@ impl<'a> super::engine::process::middleware::render::ConfigProvider<'a> for Conf
     }
 }
 
-impl espanso_engine::dispatch::ModeProvider for ConfigManager<'_> {
-    fn active_mode(&self) -> espanso_engine::dispatch::Mode {
+impl loadfast_engine::dispatch::ModeProvider for ConfigManager<'_> {
+    fn active_mode(&self) -> loadfast_engine::dispatch::Mode {
         let config = self.active();
         match config.backend() {
-            espanso_config::config::Backend::Inject => espanso_engine::dispatch::Mode::Event,
-            espanso_config::config::Backend::Clipboard => espanso_engine::dispatch::Mode::Clipboard,
-            espanso_config::config::Backend::Auto => espanso_engine::dispatch::Mode::Auto {
+            loadfast_config::config::Backend::Inject => loadfast_engine::dispatch::Mode::Event,
+            loadfast_config::config::Backend::Clipboard => loadfast_engine::dispatch::Mode::Clipboard,
+            loadfast_config::config::Backend::Auto => loadfast_engine::dispatch::Mode::Auto {
                 clipboard_threshold: config.clipboard_threshold(),
             },
         }
@@ -147,9 +147,9 @@ impl super::engine::dispatch::executor::clipboard_injector::ClipboardParamsProvi
 }
 
 impl ClipboardOperationOptionsProvider for ConfigManager<'_> {
-    fn get_operation_options(&self) -> espanso_clipboard::ClipboardOperationOptions {
+    fn get_operation_options(&self) -> loadfast_clipboard::ClipboardOperationOptions {
         let active = self.active();
-        espanso_clipboard::ClipboardOperationOptions {
+        loadfast_clipboard::ClipboardOperationOptions {
             use_xclip_backend: active.x11_use_xclip_backend(),
         }
     }
@@ -168,13 +168,13 @@ impl super::engine::dispatch::executor::InjectParamsProvider for ConfigManager<'
     }
 }
 
-impl espanso_engine::process::MatcherMiddlewareConfigProvider for ConfigManager<'_> {
+impl loadfast_engine::process::MatcherMiddlewareConfigProvider for ConfigManager<'_> {
     fn max_history_size(&self) -> usize {
         self.default().backspace_limit()
     }
 }
 
-impl espanso_engine::process::UndoEnabledProvider for ConfigManager<'_> {
+impl loadfast_engine::process::UndoEnabledProvider for ConfigManager<'_> {
     fn is_undo_enabled(&self) -> bool {
         // Disable undo_backspace on Wayland for now as it's not stable
         if cfg!(feature = "wayland") {
@@ -192,7 +192,7 @@ impl espanso_engine::process::UndoEnabledProvider for ConfigManager<'_> {
     }
 }
 
-impl espanso_engine::process::EnabledStatusProvider for ConfigManager<'_> {
+impl loadfast_engine::process::EnabledStatusProvider for ConfigManager<'_> {
     fn is_config_enabled(&self) -> bool {
         self.active().enable()
     }
@@ -218,7 +218,7 @@ impl crate::gui::modulo::search::ModuloSearchUIOptionProvider for ConfigManager<
     }
 }
 
-impl espanso_engine::process::AltCodeSynthEnabledProvider for ConfigManager<'_> {
+impl loadfast_engine::process::AltCodeSynthEnabledProvider for ConfigManager<'_> {
     fn is_alt_code_synthesizer_enabled(&self) -> bool {
         self.active().emulate_alt_codes()
     }

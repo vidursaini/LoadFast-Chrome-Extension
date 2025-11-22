@@ -150,7 +150,7 @@ DerivedTroubleshootingFrame::DerivedTroubleshootingFrame(wxWindow *parent)
         dont_show_checkbox->Hide();
         ignore_button->Hide();
         info_label->SetLabel(
-            wxT("Espanso couldn't load some files due to configuration errors "
+            wxT("LoadFast couldn't load some files due to configuration errors "
                 "and won't be able to start until you fix them."));
         title_label->SetLabel(wxT("Errors detected, action needed"));
     }

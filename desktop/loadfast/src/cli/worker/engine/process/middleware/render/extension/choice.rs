@@ -32,7 +32,7 @@ impl<'a> ChoiceSelectorAdapter<'a> {
 }
 
 impl ChoiceSelector for ChoiceSelectorAdapter<'_> {
-    fn show(&self, choices: &[espanso_render::extension::choice::Choice]) -> ChoiceSelectorResult {
+    fn show(&self, choices: &[loadfast_render::extension::choice::Choice]) -> ChoiceSelectorResult {
         let items = convert_items(choices);
         match self.search_ui.show(&items, None) {
             Ok(Some(choice)) => ChoiceSelectorResult::Success(choice),
@@ -42,7 +42,7 @@ impl ChoiceSelector for ChoiceSelectorAdapter<'_> {
     }
 }
 
-fn convert_items(choices: &[espanso_render::extension::choice::Choice]) -> Vec<SearchItem> {
+fn convert_items(choices: &[loadfast_render::extension::choice::Choice]) -> Vec<SearchItem> {
     choices
         .iter()
         .map(|choice| SearchItem {

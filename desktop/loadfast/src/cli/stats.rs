@@ -27,7 +27,7 @@ use std::thread;
 
 use super::{CliModule, CliModuleArgs};
 
-static RECORD_SENDER: OnceLock<Sender<espanso_engine::process::StatsRecord>> = OnceLock::new();
+static RECORD_SENDER: OnceLock<Sender<loadfast_engine::process::StatsRecord>> = OnceLock::new();
 
 pub fn new() -> CliModule {
     CliModule {
@@ -267,7 +267,7 @@ pub fn init_stats_db_in(base_dir: &Path) -> Result<()> {
     )?;
 
     // Background writer thread
-    let (sender, receiver) = unbounded::<espanso_engine::process::StatsRecord>();
+    let (sender, receiver) = unbounded::<loadfast_engine::process::StatsRecord>();
     if RECORD_SENDER.set(sender).is_err() {
         error!("stats: RECORD_SENDER was already initialized; possible orphaned background thread");
         return Err(anyhow::anyhow!("RECORD_SENDER was already initialized"));
@@ -314,7 +314,7 @@ pub fn init_stats_db_in(base_dir: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn record_stats(record: espanso_engine::process::StatsRecord) -> Result<()> {
+pub fn record_stats(record: loadfast_engine::process::StatsRecord) -> Result<()> {
     if let Some(sender) = RECORD_SENDER.get() {
         let _ = sender.send(record);
     }

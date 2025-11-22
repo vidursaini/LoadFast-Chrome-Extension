@@ -48,7 +48,7 @@
             <property name="size">600,577</property>
             <property name="style">wxCAPTION|wxCLOSE_BOX|wxRESIZE_BORDER|wxSYSTEM_MENU</property>
             <property name="subclass">; ; forward_declare</property>
-            <property name="title">Espanso</property>
+            <property name="title">LoadFast</property>
             <property name="tooltip"></property>
             <property name="window_extra_style"></property>
             <property name="window_name"></property>
@@ -335,7 +335,7 @@
                                                         <property name="gripper">0</property>
                                                         <property name="hidden">0</property>
                                                         <property name="id">wxID_ANY</property>
-                                                        <property name="label">Welcome to Espanso!</property>
+                                                        <property name="label">Welcome to LoadFast!</property>
                                                         <property name="markup">0</property>
                                                         <property name="max_size"></property>
                                                         <property name="maximize_button">0</property>
@@ -467,7 +467,7 @@
                                                         <property name="gripper">0</property>
                                                         <property name="hidden">0</property>
                                                         <property name="id">wxID_ANY</property>
-                                                        <property name="label">This wizard will help you to quickly get started with espanso. &#x0A;&#x0A;Click &quot;Start&quot; when you are ready</property>
+                                                        <property name="label">This wizard will help you to quickly get started with loadfast. &#x0A;&#x0A;Click &quot;Start&quot; when you are ready</property>
                                                         <property name="markup">0</property>
                                                         <property name="max_size"></property>
                                                         <property name="maximize_button">0</property>
@@ -747,7 +747,7 @@
                                             <property name="gripper">0</property>
                                             <property name="hidden">0</property>
                                             <property name="id">wxID_ANY</property>
-                                            <property name="label">Espanso is being run from outside the Applications directory, which prevents it from working correctly.&#x0A;&#x0A;Please move the Espanso.app bundle inside your Applications folder and start it again.&#x0A;</property>
+                                            <property name="label">LoadFast is being run from outside the Applications directory, which prevents it from working correctly.&#x0A;&#x0A;Please move the LoadFast.app bundle inside your Applications folder and start it again.&#x0A;</property>
                                             <property name="markup">0</property>
                                             <property name="max_size"></property>
                                             <property name="maximize_button">0</property>
@@ -1024,7 +1024,7 @@
                                             <property name="gripper">0</property>
                                             <property name="hidden">0</property>
                                             <property name="id">wxID_ANY</property>
-                                            <property name="label">A legacy espanso process has been detected and prevents the new version from working correctly.&#x0A;&#x0A;Please terminate and uninstall the old espanso version to proceed.&#x0A;&#x0A;If you already uninstalled the previous version, you might need to restart your computer for changes to be detected.&#x0A;&#x0A;For more information, see: </property>
+                                            <property name="label">A legacy loadfast process has been detected and prevents the new version from working correctly.&#x0A;&#x0A;Please terminate and uninstall the old loadfast version to proceed.&#x0A;&#x0A;If you already uninstalled the previous version, you might need to restart your computer for changes to be detected.&#x0A;&#x0A;For more information, see: </property>
                                             <property name="markup">0</property>
                                             <property name="max_size"></property>
                                             <property name="maximize_button">0</property>
@@ -1086,7 +1086,7 @@
                                             <property name="hidden">0</property>
                                             <property name="hover_color"></property>
                                             <property name="id">wxID_ANY</property>
-                                            <property name="label">https://espanso.org/legacy/uninstall</property>
+                                            <property name="label">https://loadfast.org/legacy/uninstall</property>
                                             <property name="max_size"></property>
                                             <property name="maximize_button">0</property>
                                             <property name="maximum_size"></property>
@@ -1109,7 +1109,7 @@
                                             <property name="subclass">; ; forward_declare</property>
                                             <property name="toolbar_pane">0</property>
                                             <property name="tooltip"></property>
-                                            <property name="url">https://espanso.org/legacy/uninstall</property>
+                                            <property name="url">https://loadfast.org/legacy/uninstall</property>
                                             <property name="visited_color"></property>
                                             <property name="window_extra_style"></property>
                                             <property name="window_name"></property>
@@ -1363,7 +1363,7 @@
                                             <property name="gripper">0</property>
                                             <property name="hidden">0</property>
                                             <property name="id">wxID_ANY</property>
-                                            <property name="label">This version of espanso was compiled to support X11-based systems, but it seems you are on a Wayland-based desktop environment.&#x0A;&#x0A;Unfortunately, the two versions are incompatible. To use espanso, either switch to an X11-based environment or download the Wayland version from the website.&#x0A;&#x0A;For more information:</property>
+                                            <property name="label">This version of loadfast was compiled to support X11-based systems, but it seems you are on a Wayland-based desktop environment.&#x0A;&#x0A;Unfortunately, the two versions are incompatible. To use loadfast, either switch to an X11-based environment or download the Wayland version from the website.&#x0A;&#x0A;For more information:</property>
                                             <property name="markup">0</property>
                                             <property name="max_size"></property>
                                             <property name="maximize_button">0</property>
@@ -1424,7 +1424,7 @@
                                             <property name="gripper">0</property>
                                             <property name="hidden">0</property>
                                             <property name="id">wxID_ANY</property>
-                                            <property name="label">This version of espanso was compiled to support Wayland-based systems, but it seems you are on a X11-based desktop environment.&#x0A;&#x0A;Unfortunately, the two versions are incompatible. To use espanso, either switch to a Wayland-based environment or download the X11 version from the website.&#x0A;&#x0A;For more information:</property>
+                                            <property name="label">This version of loadfast was compiled to support Wayland-based systems, but it seems you are on a X11-based desktop environment.&#x0A;&#x0A;Unfortunately, the two versions are incompatible. To use loadfast, either switch to a Wayland-based environment or download the X11 version from the website.&#x0A;&#x0A;For more information:</property>
                                             <property name="markup">0</property>
                                             <property name="max_size"></property>
                                             <property name="maximize_button">0</property>
@@ -1486,7 +1486,7 @@
                                             <property name="hidden">0</property>
                                             <property name="hover_color"></property>
                                             <property name="id">wxID_ANY</property>
-                                            <property name="label">https://espanso.org/install</property>
+                                            <property name="label">https://loadfast.org/install</property>
                                             <property name="max_size"></property>
                                             <property name="maximize_button">0</property>
                                             <property name="maximum_size"></property>
@@ -1509,7 +1509,7 @@
                                             <property name="subclass">; ; forward_declare</property>
                                             <property name="toolbar_pane">0</property>
                                             <property name="tooltip"></property>
-                                            <property name="url">https://espanso.org/install</property>
+                                            <property name="url">https://loadfast.org/install</property>
                                             <property name="visited_color"></property>
                                             <property name="window_extra_style"></property>
                                             <property name="window_name"></property>
@@ -1563,7 +1563,7 @@
                                             <property name="gripper">0</property>
                                             <property name="hidden">0</property>
                                             <property name="id">wxID_ANY</property>
-                                            <property name="label">Quit Espanso</property>
+                                            <property name="label">Quit LoadFast</property>
                                             <property name="margins"></property>
                                             <property name="markup">0</property>
                                             <property name="max_size"></property>
@@ -1596,7 +1596,7 @@
                                             <property name="window_extra_style"></property>
                                             <property name="window_name"></property>
                                             <property name="window_style"></property>
-                                            <event name="OnButtonClick">quit_espanso_clicked</event>
+                                            <event name="OnButtonClick">quit_loadfast_clicked</event>
                                         </object>
                                     </object>
                                 </object>
@@ -1826,7 +1826,7 @@
                                                         <property name="gripper">0</property>
                                                         <property name="hidden">0</property>
                                                         <property name="id">wxID_ANY</property>
-                                                        <property name="label">The new version uses a slightly different configuration format that powers some exciting new features.&#x0A;&#x0A;To ease the transition, espanso offers two possible choices: &#x0A;&#x0A;  - Automatically backup the old configuration in the Documents folder and migrate to the new format (recommended). &#x0A;  - Use compatibility mode without changing the configs. &#x0A;&#x0A;Keep in mind that: &#x0A;&#x0A;  - Compatibility mode does not support all new espanso features &#x0A;  - You can always migrate the configs later &#x0A;&#x0A;For more information, see: </property>
+                                                        <property name="label">The new version uses a slightly different configuration format that powers some exciting new features.&#x0A;&#x0A;To ease the transition, loadfast offers two possible choices: &#x0A;&#x0A;  - Automatically backup the old configuration in the Documents folder and migrate to the new format (recommended). &#x0A;  - Use compatibility mode without changing the configs. &#x0A;&#x0A;Keep in mind that: &#x0A;&#x0A;  - Compatibility mode does not support all new loadfast features &#x0A;  - You can always migrate the configs later &#x0A;&#x0A;For more information, see: </property>
                                                         <property name="markup">0</property>
                                                         <property name="max_size"></property>
                                                         <property name="maximize_button">0</property>
@@ -1888,7 +1888,7 @@
                                                         <property name="hidden">0</property>
                                                         <property name="hover_color"></property>
                                                         <property name="id">wxID_ANY</property>
-                                                        <property name="label">https://espanso.org/migration</property>
+                                                        <property name="label">https://loadfast.org/migration</property>
                                                         <property name="max_size"></property>
                                                         <property name="maximize_button">0</property>
                                                         <property name="maximum_size"></property>
@@ -1911,7 +1911,7 @@
                                                         <property name="subclass">; ; forward_declare</property>
                                                         <property name="toolbar_pane">0</property>
                                                         <property name="tooltip"></property>
-                                                        <property name="url">https://espanso.org/migration</property>
+                                                        <property name="url">https://loadfast.org/migration</property>
                                                         <property name="visited_color"></property>
                                                         <property name="window_extra_style"></property>
                                                         <property name="window_name"></property>
@@ -2315,7 +2315,7 @@
                                                         <property name="gripper">0</property>
                                                         <property name="hidden">0</property>
                                                         <property name="id">wxID_ANY</property>
-                                                        <property name="label">Espanso can be launched automatically when you start your PC. &#x0A;&#x0A;Do you want to proceed?</property>
+                                                        <property name="label">LoadFast can be launched automatically when you start your PC. &#x0A;&#x0A;Do you want to proceed?</property>
                                                         <property name="markup">0</property>
                                                         <property name="max_size"></property>
                                                         <property name="maximize_button">0</property>
@@ -2377,7 +2377,7 @@
                                                         <property name="gripper">0</property>
                                                         <property name="hidden">0</property>
                                                         <property name="id">wxID_ANY</property>
-                                                        <property name="label">Yes, launch Espanso on system startup (recommended)</property>
+                                                        <property name="label">Yes, launch LoadFast on system startup (recommended)</property>
                                                         <property name="max_size"></property>
                                                         <property name="maximize_button">0</property>
                                                         <property name="maximum_size"></property>
@@ -2782,7 +2782,7 @@
                                                         <property name="gripper">0</property>
                                                         <property name="hidden">0</property>
                                                         <property name="id">wxID_ANY</property>
-                                                        <property name="label">Espanso offers a rich CLI interface that enables some powerful features and comes handy when debugging configuration problems.&#x0A;&#x0A;To be easily accessed, espanso can be added to the PATH environment variable automatically. Do you want to proceed?&#x0A;</property>
+                                                        <property name="label">LoadFast offers a rich CLI interface that enables some powerful features and comes handy when debugging configuration problems.&#x0A;&#x0A;To be easily accessed, loadfast can be added to the PATH environment variable automatically. Do you want to proceed?&#x0A;</property>
                                                         <property name="markup">0</property>
                                                         <property name="max_size"></property>
                                                         <property name="maximize_button">0</property>
@@ -2844,7 +2844,7 @@
                                                         <property name="gripper">0</property>
                                                         <property name="hidden">0</property>
                                                         <property name="id">wxID_ANY</property>
-                                                        <property name="label">Yes, add espanso to PATH</property>
+                                                        <property name="label">Yes, add loadfast to PATH</property>
                                                         <property name="max_size"></property>
                                                         <property name="maximize_button">0</property>
                                                         <property name="maximum_size"></property>
@@ -3249,7 +3249,7 @@
                                                         <property name="gripper">0</property>
                                                         <property name="hidden">0</property>
                                                         <property name="id">wxID_ANY</property>
-                                                        <property name="label">Espanso needs Accessibility permissions to detect and insert snippets into applications. &#x0A;&#x0A;To enable it, follow these steps:&#x0A;&#x0A;1. Click on &quot;Enable&quot; (at the bottom right)&#x0A;2. In the dialog that appears, click on &quot;Open System Preferences&quot;&#x0A;</property>
+                                                        <property name="label">LoadFast needs Accessibility permissions to detect and insert snippets into applications. &#x0A;&#x0A;To enable it, follow these steps:&#x0A;&#x0A;1. Click on &quot;Enable&quot; (at the bottom right)&#x0A;2. In the dialog that appears, click on &quot;Open System Preferences&quot;&#x0A;</property>
                                                         <property name="markup">0</property>
                                                         <property name="max_size"></property>
                                                         <property name="maximize_button">0</property>
@@ -3368,7 +3368,7 @@
                                                         <property name="gripper">0</property>
                                                         <property name="hidden">0</property>
                                                         <property name="id">wxID_ANY</property>
-                                                        <property name="label">3. Then, under the &quot;Privacy&quot; panel click on the Lock icon (1) to enable edits and then check &quot;Espanso&quot; (2), as shown in the picture:</property>
+                                                        <property name="label">3. Then, under the &quot;Privacy&quot; panel click on the Lock icon (1) to enable edits and then check &quot;LoadFast&quot; (2), as shown in the picture:</property>
                                                         <property name="markup">0</property>
                                                         <property name="max_size"></property>
                                                         <property name="maximize_button">0</property>

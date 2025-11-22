@@ -17,6 +17,7 @@
  * along with espanso.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+use std::sync::{Arc, Mutex};
 use crossbeam::channel::unbounded;
 use loadfast_engine::event::ExitMode;
 use log::{debug, error, info};
@@ -99,7 +100,7 @@ fn worker_main(args: CliModuleArgs) -> i32 {
         if let Err(err) = crate::cli::stats::init_stats_db_in(&paths.config) {
             error!("failed to initialize stats database: {}", err);
         } else {
-            espanso_engine::process::set_global_recorder(Box::new(
+            loadfast_engine::process::set_global_recorder(Box::new(
                 stats_recorder::DefaultStatsRecorder,
             ));
             info!("stats recorder initialized");
@@ -154,7 +155,7 @@ fn worker_main(args: CliModuleArgs) -> i32 {
         (None, None)
     };
 
-    let (remote, mut eventloop) = espanso_ui::create_ui(espanso_ui::UIOptions {
+    let (remote, mut eventloop) = loadfast_ui::create_ui(loadfast_ui::UIOptions {
         show_icon: config_store.default().show_icon(),
         icon_paths: convert_icon_paths_to_tray_vec(&icon_paths),
         notification_icon_path: icon_paths
@@ -221,6 +222,8 @@ fn worker_main(args: CliModuleArgs) -> i32 {
                 let cmd_sender_clone = sync_command_sender.clone();
 
                 // Spawn the sync manager in a separate thread with a tokio runtime
+                use std::sync::{Arc, Mutex};
+                use std::thread::JoinHandle;
                 std::thread::Builder::new()
                     .name("sync thread".to_string())
                     .spawn(move || {

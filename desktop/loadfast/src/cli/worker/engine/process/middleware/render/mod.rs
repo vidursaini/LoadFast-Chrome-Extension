@@ -40,7 +40,7 @@ pub trait ConfigProvider<'a> {
 }
 
 pub struct RendererAdapter<'a> {
-    renderer: &'a dyn espanso_render::Renderer,
+    renderer: &'a dyn loadfast_render::Renderer,
     match_provider: &'a dyn MatchProvider<'a>,
     config_provider: &'a dyn ConfigProvider<'a>,
 
@@ -54,7 +54,7 @@ impl<'a> RendererAdapter<'a> {
     pub fn new(
         match_provider: &'a dyn MatchProvider<'a>,
         config_provider: &'a dyn ConfigProvider<'a>,
-        renderer: &'a dyn espanso_render::Renderer,
+        renderer: &'a dyn loadfast_render::Renderer,
     ) -> Self {
         let template_map = generate_template_map(match_provider);
         let global_vars_map = generate_global_vars_map(config_provider);
@@ -139,11 +139,11 @@ fn convert_to_template(m: &Match) -> Option<Template> {
     }
 }
 
-fn convert_vars(vars: Vec<espanso_config::matches::Variable>) -> Vec<espanso_render::Variable> {
+fn convert_vars(vars: Vec<loadfast_config::matches::Variable>) -> Vec<loadfast_render::Variable> {
     vars.into_iter().map(convert_var).collect()
 }
 
-fn convert_var(var: espanso_config::matches::Variable) -> espanso_render::Variable {
+fn convert_var(var: loadfast_config::matches::Variable) -> loadfast_render::Variable {
     Variable {
         name: var.name,
         var_type: var.var_type,
@@ -153,32 +153,32 @@ fn convert_var(var: espanso_config::matches::Variable) -> espanso_render::Variab
     }
 }
 
-fn convert_params(params: espanso_config::matches::Params) -> espanso_render::Params {
-    let mut new_params = espanso_render::Params::new();
+fn convert_params(params: loadfast_config::matches::Params) -> loadfast_render::Params {
+    let mut new_params = loadfast_render::Params::new();
     for (key, value) in params {
         new_params.insert(key, convert_value(value));
     }
     new_params
 }
 
-fn convert_value(value: espanso_config::matches::Value) -> espanso_render::Value {
+fn convert_value(value: loadfast_config::matches::Value) -> loadfast_render::Value {
     match value {
-        espanso_config::matches::Value::Null => espanso_render::Value::Null,
-        espanso_config::matches::Value::Bool(v) => espanso_render::Value::Bool(v),
-        espanso_config::matches::Value::Number(n) => match n {
-            espanso_config::matches::Number::Integer(i) => {
-                espanso_render::Value::Number(espanso_render::Number::Integer(i))
+        loadfast_config::matches::Value::Null => loadfast_render::Value::Null,
+        loadfast_config::matches::Value::Bool(v) => loadfast_render::Value::Bool(v),
+        loadfast_config::matches::Value::Number(n) => match n {
+            loadfast_config::matches::Number::Integer(i) => {
+                loadfast_render::Value::Number(loadfast_render::Number::Integer(i))
             }
-            espanso_config::matches::Number::Float(f) => {
-                espanso_render::Value::Number(espanso_render::Number::Float(f.into_inner()))
+            loadfast_config::matches::Number::Float(f) => {
+                loadfast_render::Value::Number(loadfast_render::Number::Float(f.into_inner()))
             }
         },
-        espanso_config::matches::Value::String(s) => espanso_render::Value::String(s),
-        espanso_config::matches::Value::Array(v) => {
-            espanso_render::Value::Array(v.into_iter().map(convert_value).collect())
+        loadfast_config::matches::Value::String(s) => loadfast_render::Value::String(s),
+        loadfast_config::matches::Value::Array(v) => {
+            loadfast_render::Value::Array(v.into_iter().map(convert_value).collect())
         }
-        espanso_config::matches::Value::Object(params) => {
-            espanso_render::Value::Object(convert_params(params))
+        loadfast_config::matches::Value::Object(params) => {
+            loadfast_render::Value::Object(convert_params(params))
         }
     }
 }
@@ -218,7 +218,7 @@ impl<'a> Renderer<'a> for RendererAdapter<'a> {
             } else {
                 let mut augmented = template.clone();
                 for (name, value) in trigger_vars {
-                    let mut params = espanso_render::Params::new();
+                    let mut params = loadfast_render::Params::new();
                     params.insert("echo".to_string(), Value::String(value));
                     augmented.vars.insert(
                         0,
@@ -241,9 +241,9 @@ impl<'a> Renderer<'a> for RendererAdapter<'a> {
             };
 
             match self.renderer.render(template, context, &options) {
-                espanso_render::RenderResult::Success(body) => Ok(body),
-                espanso_render::RenderResult::Aborted => Err(RendererError::Aborted.into()),
-                espanso_render::RenderResult::Error(err) => {
+                loadfast_render::RenderResult::Success(body) => Ok(body),
+                loadfast_render::RenderResult::Aborted => Err(RendererError::Aborted.into()),
+                loadfast_render::RenderResult::Error(err) => {
                     Err(RendererError::RenderingError(err).into())
                 }
             }

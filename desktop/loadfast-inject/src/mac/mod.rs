@@ -30,7 +30,7 @@ use thiserror::Error;
 use crate::{keys, InjectionOptions, Injector};
 
 #[allow(improper_ctypes)]
-#[link(name = "espansoinject", kind = "static")]
+#[link(name = "loadfastinject", kind = "static")]
 extern "C" {
     pub fn inject_string(string: *const c_char, default_delay: i32, delay: i32);
     pub fn inject_separate_vkeys(vkey_array: *const i32, vkey_count: i32, delay: i32);

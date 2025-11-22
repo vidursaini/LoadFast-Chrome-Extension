@@ -43,18 +43,18 @@ pub fn troubleshoot_main(paths: &Paths, icon_paths: &IconPaths) -> i32 {
             let error_sets = config_result
                 .non_fatal_errors
                 .into_iter()
-                .map(|error_set| espanso_modulo::troubleshooting::ErrorSet {
+                .map(|error_set| loadfast_modulo::troubleshooting::ErrorSet {
                     file: Some(error_set.file),
                     errors: error_set
                         .errors
                         .into_iter()
-                        .map(|error| espanso_modulo::troubleshooting::ErrorRecord {
+                        .map(|error| loadfast_modulo::troubleshooting::ErrorRecord {
                             level: match error.level {
-                                espanso_config::error::ErrorLevel::Error => {
-                                    espanso_modulo::troubleshooting::ErrorLevel::Error
+                                loadfast_config::error::ErrorLevel::Error => {
+                                    loadfast_modulo::troubleshooting::ErrorLevel::Error
                                 }
-                                espanso_config::error::ErrorLevel::Warning => {
-                                    espanso_modulo::troubleshooting::ErrorLevel::Warning
+                                loadfast_config::error::ErrorLevel::Warning => {
+                                    loadfast_modulo::troubleshooting::ErrorLevel::Warning
                                 }
                             },
                             message: format!("{:?}", error.error),
@@ -76,10 +76,10 @@ pub fn troubleshoot_main(paths: &Paths, icon_paths: &IconPaths) -> i32 {
 
             (
                 true,
-                vec![espanso_modulo::troubleshooting::ErrorSet {
+                vec![loadfast_modulo::troubleshooting::ErrorSet {
                     file: file_path,
-                    errors: vec![espanso_modulo::troubleshooting::ErrorRecord {
-                        level: espanso_modulo::troubleshooting::ErrorLevel::Error,
+                    errors: vec![loadfast_modulo::troubleshooting::ErrorRecord {
+                        level: loadfast_modulo::troubleshooting::ErrorLevel::Error,
                         message: format!("{err:?}"),
                     }],
                 }],
@@ -87,7 +87,7 @@ pub fn troubleshoot_main(paths: &Paths, icon_paths: &IconPaths) -> i32 {
         }
     };
 
-    espanso_modulo::troubleshooting::show(TroubleshootingOptions {
+    loadfast_modulo::troubleshooting::show(TroubleshootingOptions {
         window_icon_path: icon_paths
             .wizard_icon
             .as_ref()

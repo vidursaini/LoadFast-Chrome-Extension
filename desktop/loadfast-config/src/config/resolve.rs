@@ -468,7 +468,8 @@ impl ResolvedConfig {
             filter_class,
             filter_exec,
             filter_os,
-            stats_enabled
+            stats_enabled,
+            sync_config
         );
     }
 

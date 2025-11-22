@@ -39,14 +39,14 @@ fn env_path_main(args: CliModuleArgs) -> i32 {
     let elevated_priviledge_prompt = cli_args.is_present("prompt");
 
     if cli_args.subcommand_matches("register").is_some() {
-        if let Err(error) = crate::path::add_espanso_to_path(elevated_priviledge_prompt) {
+        if let Err(error) = crate::path::add_loadfast_to_path(elevated_priviledge_prompt) {
             error_print_and_log(&format!(
                 "Unable to add 'espanso' command to PATH: {error:?}"
             ));
             return ADD_TO_PATH_FAILURE;
         }
     } else if cli_args.subcommand_matches("unregister").is_some() {
-        if let Err(error) = crate::path::remove_espanso_from_path(elevated_priviledge_prompt) {
+        if let Err(error) = crate::path::remove_loadfast_from_path(elevated_priviledge_prompt) {
             error_print_and_log(&format!(
                 "Unable to remove 'espanso' command from PATH: {error:?}"
             ));

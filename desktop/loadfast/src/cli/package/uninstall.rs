@@ -29,7 +29,7 @@ pub fn uninstall_package(paths: &Paths, matches: &ArgMatches) -> Result<()> {
         .ok_or_else(|| anyhow!("missing package name"))?;
 
     let archiver =
-        espanso_package::get_archiver(&paths.packages).context("unable to get package archiver")?;
+        loadfast_package::get_archiver(&paths.packages).context("unable to get package archiver")?;
 
     archiver
         .delete(package_name)

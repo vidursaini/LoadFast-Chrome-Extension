@@ -177,7 +177,7 @@ pub struct YAMLConfig {
 
     // LoadFast: Sync configuration
     #[serde(default)]
-    pub sync: Option<super::super::super::sync::SyncConfig>,
+    pub sync: Option<crate::config::sync::SyncConfig>,
 }
 
 impl YAMLConfig {

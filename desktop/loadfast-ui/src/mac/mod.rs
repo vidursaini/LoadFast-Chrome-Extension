@@ -28,7 +28,7 @@ use crate::{event::UIEvent, icons::TrayIcon, menu::Menu, UIEventLoop, UIRemote};
 
 // IMPORTANT: if you change these, also edit the native.h file.
 const MAX_FILE_PATH: usize = 1024;
-const MAX_ICON_COUNT: usize = 3;
+const MAX_ICON_COUNT: usize = 16;
 
 const UI_EVENT_TYPE_ICON_CLICK: i32 = 1;
 const UI_EVENT_TYPE_CONTEXT_MENU_CLICK: i32 = 2;
@@ -50,7 +50,7 @@ pub struct RawUIEvent {
 }
 
 #[allow(improper_ctypes)]
-#[link(name = "espansoui", kind = "static")]
+#[link(name = "loadfastui", kind = "static")]
 extern "C" {
     pub fn ui_initialize(_self: *const MacEventLoop, options: RawUIOptions);
     pub fn ui_eventloop(

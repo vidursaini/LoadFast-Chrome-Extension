@@ -20,7 +20,7 @@
 use super::Event;
 
 mod default;
-mod middleware;
+pub mod middleware;
 
 pub trait Middleware {
     fn name(&self) -> &'static str;
@@ -29,6 +29,7 @@ pub trait Middleware {
 
 pub trait Processor {
     fn process(&mut self, event: Event) -> Vec<Event>;
+    fn add_middleware(&mut self, middleware: Box<dyn Middleware + 'static>);
 }
 
 // Dependency inversion entities

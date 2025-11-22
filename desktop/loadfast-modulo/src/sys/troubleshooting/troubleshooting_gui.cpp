@@ -34,7 +34,7 @@ TroubleshootingFrame::TroubleshootingFrame(wxWindow *parent, wxWindowID id,
 
     info_label =
         new wxStaticText(this, wxID_ANY,
-                         wxT("Espanso couldn't load some files due to "
+                         wxT("LoadFast couldn't load some files due to "
                              "configuration errors. Some snippets or settings "
                              "might not be available until you fix them."),
                          wxDefaultPosition, wxSize(-1, -1), 0);

@@ -147,8 +147,8 @@ impl ModifierStatusProvider for ModifierStateStore {
     }
 }
 
-impl espanso_engine::process::ModifierStateProvider for ModifierStateStore {
-    fn get_modifier_state(&self) -> espanso_engine::process::ModifierState {
+impl loadfast_engine::process::ModifierStateProvider for ModifierStateStore {
+    fn get_modifier_state(&self) -> loadfast_engine::process::ModifierState {
         let mut state = self.state.lock().expect("unable to obtain modifier state");
 
         let mut is_ctrl_down = false;
@@ -177,7 +177,7 @@ impl espanso_engine::process::ModifierStateProvider for ModifierStateStore {
             }
         }
 
-        espanso_engine::process::ModifierState {
+        loadfast_engine::process::ModifierState {
             is_ctrl_down,
             is_alt_down,
             is_meta_down,
