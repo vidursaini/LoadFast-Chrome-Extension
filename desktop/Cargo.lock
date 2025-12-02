@@ -1041,9 +1041,12 @@ dependencies = [
 name = "desktoploadfast-ui-new"
 version = "0.1.0"
 dependencies = [
+ "dirs 3.0.2",
+ "glob",
  "open",
  "serde",
  "serde_json",
+ "serde_yaml",
  "tauri",
  "tauri-build",
  "tauri-plugin-opener",
