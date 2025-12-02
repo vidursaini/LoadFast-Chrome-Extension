@@ -27,4 +27,10 @@ uuid = { version = "1.18.1", features = ["v4"] }
 serde_yaml.workspace = true
 dirs.workspace = true
 glob.workspace = true
+thiserror = "1.0"
+reqwest = { version = "0.11", features = ["json"] }
+tokio = { version = "1", features = ["full"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "2.9.1"
 

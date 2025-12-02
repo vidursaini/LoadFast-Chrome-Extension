@@ -6,7 +6,8 @@ use std::sync::Mutex;
 use tauri::State;
 use std::path::PathBuf;
 use std::fs;
-use std::collections::HashMap;
+
+mod token_storage;
 
 // Define Snippet struct for Frontend (JSON)
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -87,10 +88,26 @@ struct MatchConfig {
     matches: Vec<YamlSnippet>,
 }
 
+// API format for MongoDB (matches Chrome Extension format)
+#[derive(Debug, Serialize, Deserialize, Clone)]
+struct ApiSnippet {
+    #[serde(rename = "_id", skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
+    trigger: String,
+    #[serde(default)]
+    label: String,
+    content: String,
+    #[serde(default)]
+    category: String,
+    #[serde(rename = "type", default = "default_type")]
+    snippet_type: String,
+    #[serde(rename = "isFavorite", default)]
+    is_favorite: bool,
+}
+
 // App state to hold snippets (mock database for now)
 struct AppState {
     snippets: Mutex<Vec<Snippet>>,
-    auth_token: Mutex<Option<String>>,
 }
 
 fn get_config_dir() -> Option<PathBuf> {
@@ -240,15 +257,56 @@ fn delete_snippet(state: State<AppState>, id: String) {
 }
 
 #[tauri::command]
-fn get_auth_token(state: State<AppState>) -> Option<String> {
-    let token = state.auth_token.lock().unwrap();
-    token.clone()
+fn get_auth_token() -> Option<String> {
+    match token_storage::retrieve_token() {
+        Ok(token) => Some(token),
+        Err(_) => None,
+    }
 }
 
 #[tauri::command]
-fn set_auth_token(state: State<AppState>, token: String) {
-    let mut auth_token = state.auth_token.lock().unwrap();
-    *auth_token = Some(token);
+fn set_auth_token(token: String) {
+    if token.is_empty() {
+        let _ = token_storage::delete_token();
+    } else {
+        let _ = token_storage::store_token(&token);
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct TokenVerifyResponse {
+    #[serde(rename = "userId")]
+    user_id: Option<String>,
+    email: Option<String>,
+    #[serde(rename = "hasAccess")]
+    has_access: bool,
+}
+
+#[tauri::command]
+async fn verify_token(token: String) -> Result<TokenVerifyResponse, String> {
+    let client = reqwest::Client::new();
+    let response = client
+        .get("https://loadfast.store/api/token")
+        .header("x-api-token", token.clone())
+        .send()
+        .await
+        .map_err(|e| format!("Request failed: {}", e))?;
+
+    if !response.status().is_success() {
+        return Err(format!("HTTP error: {}", response.status()));
+    }
+
+    let data: TokenVerifyResponse = response
+        .json()
+        .await
+        .map_err(|e| format!("Failed to parse response: {}", e))?;
+
+    // If verification succeeded and user has access, store the token
+    if data.has_access {
+        let _ = token_storage::store_token(&token);
+    }
+
+    Ok(data)
 }
 
 #[tauri::command]
@@ -260,24 +318,192 @@ async fn open_url(url: String) {
 
 #[tauri::command]
 fn sync_snippets() {
-    println!("Syncing snippets...");
-    // Trigger loadfast daemon reload
-    // We can try to run `loadfast cmd toggle` twice to force reload, or just rely on the daemon watching files.
-    // Ideally, we should send a signal or use a specific reload command if available.
-    // For now, let's assume the daemon watches the file, but we can try to run a command to be sure.
-    
-    // Attempt to run `loadfast service restart` or similar if needed, but file watch should handle it.
-    // Let's just log for now as the daemon usually watches `match/base.yml`.
-    
-    // If we really want to force it, we could try:
-    // std::process::Command::new("loadfast").arg("service").arg("restart").spawn();
+    println!("Triggering sync...");
+    // Execute `loadfast sync now`
+    // We assume `loadfast` is in the PATH. If not, we might need to find it.
+    // Since we are in dev, we might need to point to the debug binary if not installed.
+    // But for now let's try the command.
+
+    let status = std::process::Command::new("loadfast")
+        .arg("sync")
+        .arg("now")
+        .status();
+
+    match status {
+        Ok(exit_status) => {
+            if exit_status.success() {
+                println!("Sync triggered successfully");
+            } else {
+                eprintln!("Sync command failed with status: {}", exit_status);
+            }
+        }
+        Err(e) => {
+            eprintln!("Failed to execute sync command: {}", e);
+            // Fallback: try to find it in the target directory if running from dev
+             let target_path = PathBuf::from("../target/debug/loadfast");
+             if target_path.exists() {
+                 let _ = std::process::Command::new(target_path)
+                    .arg("sync")
+                    .arg("now")
+                    .status();
+             }
+        }
+    }
+}
+
+// ============ NEW API SYNC COMMANDS ============
+
+const API_BASE_URL: &str = "https://loadfast.store";
+
+#[tauri::command]
+async fn fetch_snippets_from_server(token: String) -> Result<Vec<Snippet>, String> {
+    println!("Fetching snippets from server...");
+    let client = reqwest::Client::new();
+    let response = client
+        .get(format!("{}/api/snippets", API_BASE_URL))
+        .header("Authorization", format!("Bearer {}", token))
+        .send()
+        .await
+        .map_err(|e| format!("Request failed: {}", e))?;
+
+    if !response.status().is_success() {
+        return Err(format!("HTTP error: {}", response.status()));
+    }
+
+    let api_snippets: Vec<ApiSnippet> = response
+        .json()
+        .await
+        .map_err(|e| format!("Parse error: {}", e))?;
+
+    println!("Fetched {} snippets from server", api_snippets.len());
+
+    // Convert to local Snippet format
+    Ok(api_snippets.into_iter().map(|s| Snippet {
+        id: s.id.unwrap_or_default(),
+        trigger: s.trigger,
+        label: s.label,
+        content: s.content,
+        category: s.category,
+        snippet_type: s.snippet_type,
+        is_favorite: s.is_favorite,
+        vars: None,
+    }).collect())
+}
+
+#[tauri::command]
+async fn create_snippet_on_server(snippet: Snippet, token: String) -> Result<Snippet, String> {
+    println!("Creating snippet on server: {}", snippet.trigger);
+    let api_snippet = ApiSnippet {
+        id: None,  // Let server generate _id
+        trigger: snippet.trigger.clone(),
+        label: snippet.label.clone(),
+        content: snippet.content.clone(),
+        category: snippet.category.clone(),
+        snippet_type: snippet.snippet_type.clone(),
+        is_favorite: snippet.is_favorite,
+    };
+
+    let client = reqwest::Client::new();
+    let response = client
+        .post(format!("{}/api/snippets", API_BASE_URL))
+        .header("Authorization", format!("Bearer {}", token))
+        .json(&api_snippet)
+        .send()
+        .await
+        .map_err(|e| format!("Request failed: {}", e))?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        return Err(format!("HTTP error {}: {}", status, body));
+    }
+
+    let created: ApiSnippet = response.json().await
+        .map_err(|e| format!("Parse error: {}", e))?;
+
+    println!("Created snippet on server with id: {:?}", created.id);
+
+    Ok(Snippet {
+        id: created.id.unwrap_or(snippet.id),
+        trigger: created.trigger,
+        label: created.label,
+        content: created.content,
+        category: created.category,
+        snippet_type: created.snippet_type,
+        is_favorite: created.is_favorite,
+        vars: None,
+    })
+}
+
+#[tauri::command]
+async fn update_snippet_on_server(snippet: Snippet, token: String) -> Result<Snippet, String> {
+    println!("Updating snippet on server: {}", snippet.id);
+    let api_snippet = serde_json::json!({
+        "_id": snippet.id,
+        "trigger": snippet.trigger,
+        "label": snippet.label,
+        "content": snippet.content,
+        "category": snippet.category,
+        "type": snippet.snippet_type,
+        "isFavorite": snippet.is_favorite,
+    });
+
+    let client = reqwest::Client::new();
+    let response = client
+        .put(format!("{}/api/snippets", API_BASE_URL))
+        .header("Authorization", format!("Bearer {}", token))
+        .json(&api_snippet)
+        .send()
+        .await
+        .map_err(|e| format!("Request failed: {}", e))?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        return Err(format!("HTTP error {}: {}", status, body));
+    }
+
+    println!("Updated snippet on server: {}", snippet.id);
+    Ok(snippet)
+}
+
+#[tauri::command]
+async fn delete_snippet_on_server(id: String, token: String) -> Result<(), String> {
+    println!("Deleting snippet from server: {}", id);
+    let client = reqwest::Client::new();
+    let response = client
+        .delete(format!("{}/api/snippets", API_BASE_URL))
+        .header("Authorization", format!("Bearer {}", token))
+        .json(&serde_json::json!({ "id": id }))
+        .send()
+        .await
+        .map_err(|e| format!("Request failed: {}", e))?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        return Err(format!("HTTP error {}: {}", status, body));
+    }
+
+    println!("Deleted snippet from server: {}", id);
+    Ok(())
 }
 
 fn main() {
+    let config_dir = get_config_dir();
+    let initial_snippets = if let Some(dir) = config_dir {
+        let snippets_path = dir.join("match").join("base.yml");
+        println!("Reading snippets from {:?}", snippets_path);
+        read_snippets_from_file(snippets_path)
+    } else {
+        println!("Could not find config directory");
+        vec![]
+    };
+
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .manage(AppState {
-            snippets: Mutex::new(vec![]),
-            auth_token: Mutex::new(None),
+            snippets: Mutex::new(initial_snippets),
         })
         .invoke_handler(tauri::generate_handler![
             get_snippets,
@@ -286,8 +512,14 @@ fn main() {
             delete_snippet,
             get_auth_token,
             set_auth_token,
+            verify_token,
             open_url,
-            sync_snippets
+            sync_snippets,
+            // API sync commands
+            fetch_snippets_from_server,
+            create_snippet_on_server,
+            update_snippet_on_server,
+            delete_snippet_on_server
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

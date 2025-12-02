@@ -683,17 +683,15 @@ export default function TextExpander() {
         snippetToUpdate
       );
 
-      // Reload all snippets from storage to ensure we're using the latest data
-      const { snippets: freshSnippets } = await chrome.storage.local.get(
-        "snippets"
-      );
+      // Reload all snippets to ensure we're using the latest data
+      const freshSnippets = await snippetService.getSnippets();
 
-      // Update state with fresh data from storage
+      // Update state with fresh data
       setSnippets(freshSnippets);
 
       // Find the updated snippet in the freshly loaded data
       const freshUpdatedSnippet = freshSnippets.find(
-        (s: any) => s.id === updatedSnippet.id
+        (s) => s.id === updatedSnippet.id
       );
 
       // Update the selected snippet if it's the one being edited

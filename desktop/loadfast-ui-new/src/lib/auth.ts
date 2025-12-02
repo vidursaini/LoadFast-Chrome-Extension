@@ -3,11 +3,8 @@ import { adapter } from "./adapter";
 
 // Get the base URL based on environment
 const getBaseUrl = () => {
-  // In development, use localhost
-  if (process.env.NODE_ENV === "development") {
-    return "http://localhost:3000";
-  }
-  // In production, use your actual domain
+  // In Tauri app, always use production URL
+  // (we're not running a local dev server)
   return "https://loadfast.store";
 };
 
@@ -31,40 +28,17 @@ export async function verifyToken(token: string): Promise<boolean> {
           retries + 1
         }/${MAX_RETRIES})`
       );
-      const response = await fetch(`${config.baseUrl}/api/token`, {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-          "x-api-token": token,
-          // Add cache control header
-          "Cache-Control": "no-cache, no-store",
-        },
-        // Add credentials to ensure cookies are sent
-        credentials: "include",
-        // Disable cache
-        cache: "no-store",
-        // Add mode to handle CORS
-        mode: "cors",
-      });
-
-      const data = await response.json();
+      
+      // Use adapter to verify token (bypasses CORS)
+      const data = await adapter.verifyToken(token);
       console.log("[LoadFast] Token verification response:", data);
-
-      if (!response.ok) {
-        console.error("[LoadFast] Token verification failed:", data);
-        return false;
-      }
 
       // Check for valid response according to server implementation
       const isValid = !!(data.userId && data.hasAccess);
 
       if (isValid) {
         console.log("[LoadFast] Token verified successfully");
-        await adapter.setAuthToken(token);
-        // We might want to store userEmail and hasAccess too, but the adapter currently only handles token.
-        // For now, we'll assume valid token means authenticated.
-        
+        // Token is already stored by the Rust backend
         return true;
       }
 

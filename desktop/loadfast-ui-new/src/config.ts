@@ -5,8 +5,8 @@ export const isDevelopment = process.env.NODE_ENV === "development";
 export const isDebug = process.env.NODE_ENV !== "production";
 
 export const config = {
-  // Use localhost in development, production URL otherwise
-  baseUrl: isDevelopment ? "http://localhost:3000" : "https://loadfast.store",
+  // Always use production URL for Tauri app
+  baseUrl: "https://loadfast.store",
   allowedOrigins: isDevelopment
     ? ["http://localhost:3000"]
     : ["https://loadfast.store"],

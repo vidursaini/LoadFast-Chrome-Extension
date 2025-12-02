@@ -17,8 +17,14 @@ export interface PlatformAdapter {
   deleteSnippet(id: string): Promise<void>;
   getAuthToken(): Promise<string | null>;
   setAuthToken(token: string): Promise<void>;
+  verifyToken(token: string): Promise<{ userId?: string; email?: string; hasAccess: boolean }>;
   openUrl(url: string): Promise<void>;
   syncSnippets(): Promise<void>;
+  // API sync methods
+  fetchSnippetsFromServer(token: string): Promise<Snippet[]>;
+  createSnippetOnServer(snippet: Snippet, token: string): Promise<Snippet>;
+  updateSnippetOnServer(snippet: Snippet, token: string): Promise<Snippet>;
+  deleteSnippetOnServer(id: string, token: string): Promise<void>;
 }
 
 export class TauriAdapter implements PlatformAdapter {
@@ -46,12 +52,33 @@ export class TauriAdapter implements PlatformAdapter {
     return invoke("set_auth_token", { token });
   }
 
+  async verifyToken(token: string): Promise<{ userId?: string; email?: string; hasAccess: boolean }> {
+    return invoke("verify_token", { token });
+  }
+
   async openUrl(url: string): Promise<void> {
     return invoke("open_url", { url });
   }
 
   async syncSnippets(): Promise<void> {
     return invoke("sync_snippets");
+  }
+
+  // API sync methods
+  async fetchSnippetsFromServer(token: string): Promise<Snippet[]> {
+    return invoke("fetch_snippets_from_server", { token });
+  }
+
+  async createSnippetOnServer(snippet: Snippet, token: string): Promise<Snippet> {
+    return invoke("create_snippet_on_server", { snippet, token });
+  }
+
+  async updateSnippetOnServer(snippet: Snippet, token: string): Promise<Snippet> {
+    return invoke("update_snippet_on_server", { snippet, token });
+  }
+
+  async deleteSnippetOnServer(id: string, token: string): Promise<void> {
+    return invoke("delete_snippet_on_server", { id, token });
   }
 }
 
