@@ -784,7 +784,7 @@ export default function TextExpander() {
     /* Main UI */
   }
   return (
-    <div className="w-[800px] h-[600px] bg-white flex flex-col">
+    <div className="w-full h-screen bg-white flex flex-col">
       {/* Top Search Bar */}
       <div className="p-4 border-b flex items-center gap-2">
         <div className="relative flex-1">
