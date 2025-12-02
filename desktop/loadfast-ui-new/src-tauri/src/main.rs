@@ -356,7 +356,10 @@ fn sync_snippets() {
 const API_BASE_URL: &str = "https://loadfast.store";
 
 #[tauri::command]
-async fn fetch_snippets_from_server(token: String) -> Result<Vec<Snippet>, String> {
+async fn fetch_snippets_from_server(
+    state: State<'_, AppState>,
+    token: String
+) -> Result<Vec<Snippet>, String> {
     println!("Fetching snippets from server...");
     let client = reqwest::Client::new();
     let response = client
@@ -378,7 +381,7 @@ async fn fetch_snippets_from_server(token: String) -> Result<Vec<Snippet>, Strin
     println!("Fetched {} snippets from server", api_snippets.len());
 
     // Convert to local Snippet format
-    Ok(api_snippets.into_iter().map(|s| Snippet {
+    let snippets: Vec<Snippet> = api_snippets.into_iter().map(|s| Snippet {
         id: s.id.unwrap_or_default(),
         trigger: s.trigger,
         label: s.label,
@@ -387,7 +390,25 @@ async fn fetch_snippets_from_server(token: String) -> Result<Vec<Snippet>, Strin
         snippet_type: s.snippet_type,
         is_favorite: s.is_favorite,
         vars: None,
-    }).collect())
+    }).collect();
+
+    // Update AppState with fetched snippets
+    {
+        let mut state_snippets = state.snippets.lock().unwrap();
+        *state_snippets = snippets.clone();
+    }
+
+    // Write to YAML file for Espanso text expansion
+    if let Some(config_dir) = get_config_dir() {
+        let base_match_path = config_dir.join("match").join("base.yml");
+        if let Some(parent) = base_match_path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        write_snippets_to_file(base_match_path.clone(), snippets.clone());
+        println!("Wrote {} snippets to {:?} for Espanso", snippets.len(), base_match_path);
+    }
+
+    Ok(snippets)
 }
 
 #[tauri::command]
