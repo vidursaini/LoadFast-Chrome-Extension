@@ -30,6 +30,9 @@ struct Snippet {
 }
 
 // Define Snippet struct for YAML (File I/O)
+// Espanso uses different fields for different content types:
+// - `replace` for plain text (typed literally)
+// - `html` for HTML content (converted to plain text via html2text)
 #[derive(Debug, Serialize, Deserialize, Clone)]
 struct YamlSnippet {
     #[serde(default)]
@@ -37,8 +40,12 @@ struct YamlSnippet {
     trigger: String,
     #[serde(default)]
     label: String,
-    #[serde(rename = "replace")]
-    content: String,
+    // Plain text content - typed literally by Espanso
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    replace: Option<String>,
+    // HTML content - converted to plain text by Espanso's html2text before typing
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    html: Option<String>,
     #[serde(default)]
     category: String,
     #[serde(rename = "type", default = "default_type")]
@@ -51,11 +58,13 @@ struct YamlSnippet {
 
 impl From<YamlSnippet> for Snippet {
     fn from(y: YamlSnippet) -> Self {
+        // Read content from either `html` or `replace` field (html takes precedence)
+        let content = y.html.or(y.replace).unwrap_or_default();
         Snippet {
             id: y.id,
             trigger: y.trigger,
             label: y.label,
-            content: y.content,
+            content,
             category: y.category,
             snippet_type: y.snippet_type,
             is_favorite: y.is_favorite,
@@ -66,11 +75,19 @@ impl From<YamlSnippet> for Snippet {
 
 impl From<Snippet> for YamlSnippet {
     fn from(s: Snippet) -> Self {
+        // Route content to the correct field based on whether it contains HTML
+        let (replace, html) = if is_html_content(&s.content) {
+            (None, Some(s.content))
+        } else {
+            (Some(s.content), None)
+        };
+
         YamlSnippet {
             id: s.id,
             trigger: s.trigger,
             label: s.label,
-            content: s.content,
+            replace,
+            html,
             category: s.category,
             snippet_type: s.snippet_type,
             is_favorite: s.is_favorite,
@@ -81,6 +98,39 @@ impl From<Snippet> for YamlSnippet {
 
 fn default_type() -> String {
     "text".to_string()
+}
+
+/// Detect if content contains HTML tags that should be processed by Espanso's HTML handler
+fn is_html_content(content: &str) -> bool {
+    if !content.contains('<') || !content.contains('>') {
+        return false;
+    }
+
+    let html_tags = [
+        "<p>", "<p ", "</p>",
+        "<div>", "<div ", "</div>",
+        "<span>", "<span ", "</span>",
+        "<br>", "<br/>", "<br />",
+        "<b>", "</b>",
+        "<i>", "</i>",
+        "<strong>", "</strong>",
+        "<em>", "</em>",
+        "<a ", "</a>",
+        "<ul>", "</ul>",
+        "<ol>", "</ol>",
+        "<li>", "</li>",
+        "<h1>", "<h1 ", "</h1>",
+        "<h2>", "<h2 ", "</h2>",
+        "<h3>", "<h3 ", "</h3>",
+        "<h4>", "<h4 ", "</h4>",
+        "<table>", "</table>",
+        "<tr>", "</tr>",
+        "<td>", "</td>",
+        "<th>", "</th>",
+    ];
+
+    let content_lower = content.to_lowercase();
+    html_tags.iter().any(|tag| content_lower.contains(tag))
 }
 
 #[derive(Debug, Serialize, Deserialize)]
