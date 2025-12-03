@@ -10,6 +10,51 @@ use std::env;
 
 mod token_storage;
 
+/// Start the LoadFast daemon in the background if not already running
+fn start_daemon_if_needed() {
+    println!("[LoadFast UI] Starting daemon...");
+
+    // Use full path since GUI apps don't inherit shell PATH
+    // Use --unmanaged to fork daemon directly instead of using launchctl
+    let loadfast_paths = [
+        "/usr/local/bin/loadfast",
+        "/opt/homebrew/bin/loadfast",
+    ];
+
+    for path in &loadfast_paths {
+        if std::path::Path::new(path).exists() {
+            let result = std::process::Command::new(path)
+                .args(["start", "--unmanaged"])
+                .spawn();
+
+            match result {
+                Ok(_) => {
+                    println!("[LoadFast UI] Daemon start command issued via {}", path);
+                    return;
+                }
+                Err(e) => {
+                    eprintln!("[LoadFast UI] Failed to start daemon via {}: {}", path, e);
+                }
+            }
+        }
+    }
+
+    // Fallback: try from target directory (for development)
+    let target_path = std::path::PathBuf::from("../target/debug/loadfast");
+    if target_path.exists() {
+        if let Err(e) = std::process::Command::new(&target_path)
+            .args(["start", "--unmanaged"])
+            .spawn()
+        {
+            eprintln!("[LoadFast UI] Fallback daemon start also failed: {}", e);
+        } else {
+            println!("[LoadFast UI] Daemon start command issued via {:?}", target_path);
+        }
+    } else {
+        eprintln!("[LoadFast UI] Could not find loadfast binary");
+    }
+}
+
 // Search mode structures for IPC with Espanso
 #[derive(Debug, Serialize, Deserialize, Clone)]
 struct SearchRequestItem {
@@ -812,6 +857,12 @@ fn main() {
         } else {
             i += 1;
         }
+    }
+
+    // Start daemon in background ONLY if not in search mode
+    // (search mode is launched BY the daemon, so we don't want to start it again)
+    if !is_search_mode {
+        start_daemon_if_needed();
     }
 
     let config_dir = get_config_dir();
