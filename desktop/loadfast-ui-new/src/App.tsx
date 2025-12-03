@@ -38,6 +38,8 @@ import {
   DialogTitle,
 } from "./components/ui/dialog";
 import RichTextEditor from "./components/RichTextEditor";
+import { VariablesEditor } from "./components/VariablesEditor";
+import type { EspansoVariable } from "./types";
 import DOMPurify from "dompurify";
 import { sanitizeHtml } from "./utils/htmlUtils";
 import { verifyToken, clearAuthState } from "./lib/auth";
@@ -406,6 +408,7 @@ export default function TextExpander() {
     type: "text" as const,
     category: "",
     isFavorite: false,
+    vars: [] as EspansoVariable[],
   });
   const [searchQuery, setSearchQuery] = useState("");
   const [isEditingSnippet, setIsEditingSnippet] = useState(false);
@@ -522,6 +525,7 @@ export default function TextExpander() {
       type: "text",
       category: "",
       isFavorite: false,
+      vars: [],
     });
     setTriggerError("");
     setIsValidTrigger(true);
@@ -607,6 +611,7 @@ export default function TextExpander() {
         category: newSnippet.category,
         type: newSnippet.type,
         isFavorite: newSnippet.isFavorite,
+        vars: newSnippet.vars && newSnippet.vars.length > 0 ? newSnippet.vars : undefined,
       });
 
       setSnippets((prev) => [...prev, createdSnippet]);
@@ -619,6 +624,7 @@ export default function TextExpander() {
         type: "text",
         category: "",
         isFavorite: false,
+        vars: [],
       });
     } catch (error) {
       console.error("Error adding snippet:", error);
@@ -721,6 +727,7 @@ export default function TextExpander() {
         category: editingSnippet.category,
         type: editingSnippet.type || "text",
         isFavorite: editingSnippet.isFavorite,
+        vars: editingSnippet.vars && editingSnippet.vars.length > 0 ? editingSnippet.vars : undefined,
       };
 
       // Update snippet in backend and sync with extension storage
@@ -985,6 +992,25 @@ export default function TextExpander() {
                     onChange={(content) =>
                       setNewSnippet({ ...newSnippet, content: content })
                     }
+                    onAddVariable={(variable) => {
+                      setNewSnippet((prev) => {
+                        const exists = (prev.vars || []).some(v => v.name === variable.name);
+                        if (exists) return prev;
+                        return {
+                          ...prev,
+                          vars: [...(prev.vars || []), variable]
+                        };
+                      });
+                    }}
+                  />
+                </div>
+                <div className="mt-3">
+                  <VariablesEditor
+                    variables={newSnippet.vars || []}
+                    onChange={(vars) => setNewSnippet((prev) => ({ ...prev, vars }))}
+                    onInsertPlaceholder={(placeholder) => {
+                      navigator.clipboard.writeText(placeholder);
+                    }}
                   />
                 </div>
               </div>
@@ -1400,6 +1426,26 @@ export default function TextExpander() {
                         content: content,
                       })
                     }
+                    onAddVariable={(variable) => {
+                      setEditingSnippet((prev) => {
+                        if (!prev) return prev;
+                        const exists = (prev.vars || []).some(v => v.name === variable.name);
+                        if (exists) return prev;
+                        return {
+                          ...prev,
+                          vars: [...(prev.vars || []), variable]
+                        };
+                      });
+                    }}
+                  />
+                </div>
+                <div className="mt-3">
+                  <VariablesEditor
+                    variables={editingSnippet.vars || []}
+                    onChange={(vars) => setEditingSnippet((prev) => prev ? { ...prev, vars } : prev)}
+                    onInsertPlaceholder={(placeholder) => {
+                      navigator.clipboard.writeText(placeholder);
+                    }}
                   />
                 </div>
               </div>

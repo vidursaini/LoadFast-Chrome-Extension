@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useState, useRef, useEffect } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
@@ -9,6 +10,10 @@ import {
   List,
   ListOrdered,
   TextCursor,
+  Calendar,
+  Clipboard,
+  Terminal,
+  ChevronDown,
 } from "lucide-react";
 import { CURSOR_MARKER } from "../utils/cursorUtils";
 import {
@@ -17,21 +22,42 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "./ui/tooltip";
+import type { EspansoVariable } from "../types";
 
 interface RichTextEditorProps {
   content: string;
   onChange: (content: string) => void;
+  onAddVariable?: (variable: EspansoVariable) => void;
 }
 
-const RichTextEditor = ({ content, onChange }: RichTextEditorProps) => {
-  console.log("Initial content in RichTextEditor:", content);
+// Quick variable presets that auto-add both placeholder and variable
+const QUICK_VARIABLES: { label: string; icon: React.ReactNode; variable: EspansoVariable }[] = [
+  {
+    label: "Today's Date",
+    icon: <Calendar className="w-4 h-4" />,
+    variable: { name: "date", type: "date", params: { format: "%Y-%m-%d" } },
+  },
+  {
+    label: "Current Time",
+    icon: <Calendar className="w-4 h-4" />,
+    variable: { name: "time", type: "date", params: { format: "%H:%M" } },
+  },
+  {
+    label: "Clipboard",
+    icon: <Clipboard className="w-4 h-4" />,
+    variable: { name: "clipboard", type: "clipboard", params: {} },
+  },
+];
+
+const RichTextEditor = ({ content, onChange, onAddVariable }: RichTextEditorProps) => {
+  const [showVarMenu, setShowVarMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   const editor = useEditor({
     extensions: [StarterKit, Underline],
     content: content,
     onUpdate: ({ editor }) => {
       const html = editor.getHTML();
-      console.log("Editor HTML output:", html);
       if (html !== "<p></p>") {
         onChange(html);
       }
@@ -43,11 +69,32 @@ const RichTextEditor = ({ content, onChange }: RichTextEditorProps) => {
     },
   });
 
-  // Function to insert cursor marker at current cursor position
+  // Close menu when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setShowVarMenu(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
   const insertCursorMarker = () => {
     if (editor) {
       editor.chain().focus().insertContent(CURSOR_MARKER).run();
     }
+  };
+
+  const insertVariable = (variable: EspansoVariable) => {
+    if (editor) {
+      const placeholder = `{{${variable.name}}}`;
+      editor.chain().focus().insertContent(placeholder).run();
+      if (onAddVariable) {
+        onAddVariable(variable);
+      }
+    }
+    setShowVarMenu(false);
   };
 
   if (!editor) return null;
@@ -101,6 +148,54 @@ const RichTextEditor = ({ content, onChange }: RichTextEditorProps) => {
         >
           <ListOrdered className="w-4 h-4" />
         </button>
+        <span className="w-px h-5 bg-gray-300 mx-1" />
+
+        {/* Variable Insert Dropdown */}
+        <div className="relative" ref={menuRef}>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={() => setShowVarMenu(!showVarMenu)}
+                  className={`p-2 rounded hover:bg-gray-200 flex items-center gap-0.5 ${
+                    showVarMenu ? "bg-gray-200" : ""
+                  }`}
+                >
+                  <Terminal className="w-4 h-4" />
+                  <ChevronDown className="w-3 h-3" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>Insert dynamic variable</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+
+          {showVarMenu && (
+            <div className="absolute top-full left-0 mt-1 bg-white border rounded-lg shadow-lg z-50 min-w-[180px] py-1">
+              {QUICK_VARIABLES.map((item) => (
+                <button
+                  key={item.variable.name}
+                  type="button"
+                  onClick={() => insertVariable(item.variable)}
+                  className="w-full px-3 py-2 text-left text-sm hover:bg-gray-100 flex items-center gap-2"
+                >
+                  {item.icon}
+                  <span>{item.label}</span>
+                  <span className="ml-auto text-xs text-gray-400 font-mono">
+                    {`{{${item.variable.name}}}`}
+                  </span>
+                </button>
+              ))}
+              <div className="border-t my-1" />
+              <div className="px-3 py-1.5 text-xs text-gray-500">
+                More options in Variables section below
+              </div>
+            </div>
+          )}
+        </div>
+
         <span className="w-px h-5 bg-gray-300 mx-1" />
         <TooltipProvider>
           <Tooltip>

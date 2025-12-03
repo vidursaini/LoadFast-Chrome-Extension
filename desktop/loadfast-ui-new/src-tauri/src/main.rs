@@ -54,7 +54,7 @@ struct Snippet {
     #[serde(rename = "isFavorite", default)]
     is_favorite: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    vars: Option<Vec<serde_yaml::Value>>,
+    vars: Option<Vec<serde_json::Value>>,
 }
 
 // Define Snippet struct for YAML (File I/O)
@@ -81,7 +81,7 @@ struct YamlSnippet {
     #[serde(rename = "isFavorite", default)]
     is_favorite: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    vars: Option<Vec<serde_yaml::Value>>,
+    vars: Option<Vec<serde_json::Value>>,
 }
 
 impl From<YamlSnippet> for Snippet {
@@ -181,6 +181,8 @@ struct ApiSnippet {
     snippet_type: String,
     #[serde(rename = "isFavorite", default)]
     is_favorite: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    vars: Option<Vec<serde_json::Value>>,
 }
 
 // App state to hold snippets (mock database for now)
@@ -254,12 +256,31 @@ fn read_snippets_from_file(path: PathBuf) -> Vec<Snippet> {
 }
 
 fn write_snippets_to_file(path: PathBuf, snippets: Vec<Snippet>) {
+    // DEBUG: Log snippets being written
+    for s in &snippets {
+        println!("[DEBUG] Writing snippet {} - vars: {:?}", s.trigger, s.vars);
+    }
+
     let yaml_snippets: Vec<YamlSnippet> = snippets.into_iter().map(|s| s.into()).collect();
+
+    // DEBUG: Log YAML snippets after conversion
+    for y in &yaml_snippets {
+        println!("[DEBUG] YamlSnippet {} - vars: {:?}", y.trigger, y.vars);
+    }
+
     let config = MatchConfig { matches: yaml_snippets };
     if let Ok(content) = serde_yaml::to_string(&config) {
-        if let Err(e) = fs::write(path, content) {
+        // DEBUG: Log first 1000 chars of YAML
+        let preview_len = content.len().min(1000);
+        println!("[DEBUG] YAML output (first {} chars):\n{}", preview_len, &content[..preview_len]);
+
+        if let Err(e) = fs::write(&path, &content) {
             eprintln!("Failed to write snippets: {}", e);
+        } else {
+            println!("[DEBUG] Successfully wrote to {:?}", path);
         }
+    } else {
+        eprintln!("[DEBUG] Failed to serialize to YAML");
     }
 }
 
@@ -286,6 +307,9 @@ fn get_snippets(state: State<AppState>) -> Vec<Snippet> {
 
 #[tauri::command]
 fn create_snippet(state: State<AppState>, snippet: Snippet) -> Snippet {
+    // DEBUG: Log incoming vars
+    println!("[DEBUG] create_snippet received - trigger: {}, vars: {:?}", snippet.trigger, snippet.vars);
+
     let mut snippets = state.snippets.lock().unwrap();
     let mut new_snippet = snippet.clone();
     if new_snippet.id.is_empty() {
@@ -458,7 +482,7 @@ async fn fetch_snippets_from_server(
 
     println!("Fetched {} snippets from server", api_snippets.len());
 
-    // Convert to local Snippet format
+    // Convert to local Snippet format (preserving vars from server)
     let snippets: Vec<Snippet> = api_snippets.into_iter().map(|s| Snippet {
         id: s.id.unwrap_or_default(),
         trigger: s.trigger,
@@ -467,7 +491,7 @@ async fn fetch_snippets_from_server(
         category: s.category,
         snippet_type: s.snippet_type,
         is_favorite: s.is_favorite,
-        vars: None,
+        vars: s.vars,
     }).collect();
 
     // Update AppState with fetched snippets
@@ -500,6 +524,7 @@ async fn create_snippet_on_server(snippet: Snippet, token: String) -> Result<Sni
         category: snippet.category.clone(),
         snippet_type: snippet.snippet_type.clone(),
         is_favorite: snippet.is_favorite,
+        vars: snippet.vars.clone(),
     };
 
     let client = reqwest::Client::new();
@@ -530,14 +555,16 @@ async fn create_snippet_on_server(snippet: Snippet, token: String) -> Result<Sni
         category: created.category,
         snippet_type: created.snippet_type,
         is_favorite: created.is_favorite,
-        vars: None,
+        vars: created.vars.or(snippet.vars),
     })
 }
 
 #[tauri::command]
 async fn update_snippet_on_server(snippet: Snippet, token: String) -> Result<Snippet, String> {
     println!("Updating snippet on server: {}", snippet.id);
-    let api_snippet = serde_json::json!({
+
+    // Build the JSON payload, including vars if present
+    let mut api_snippet = serde_json::json!({
         "_id": snippet.id,
         "trigger": snippet.trigger,
         "label": snippet.label,
@@ -546,6 +573,13 @@ async fn update_snippet_on_server(snippet: Snippet, token: String) -> Result<Sni
         "type": snippet.snippet_type,
         "isFavorite": snippet.is_favorite,
     });
+
+    // Add vars field if present
+    if let Some(ref vars) = snippet.vars {
+        if let serde_json::Value::Object(ref mut map) = api_snippet {
+            map.insert("vars".to_string(), serde_json::to_value(vars).unwrap_or_default());
+        }
+    }
 
     let client = reqwest::Client::new();
     let response = client

@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { EspansoVariable } from "../types";
 
 export interface Snippet {
   id: string;
@@ -8,6 +9,7 @@ export interface Snippet {
   category: string;
   type: "text" | "code" | "template" | "message";
   isFavorite: boolean;
+  vars?: EspansoVariable[];
 }
 
 export interface PlatformAdapter {

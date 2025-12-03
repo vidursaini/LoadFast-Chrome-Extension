@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import {
   Dialog,
   DialogContent,
@@ -17,9 +17,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./ui/select";
-import { Snippet } from "../types";
-import { v4 as uuidv4 } from "uuid";
+import { Snippet, EspansoVariable } from "../types";
 import RichTextEditor from "./RichTextEditor";
+import { VariablesEditor } from "./VariablesEditor";
 
 interface Props {
   onClose: () => void;
@@ -41,22 +41,55 @@ const SnippetEditor: React.FC<Props> = ({
       type: "text",
       category: "templates",
       isFavorite: false,
+      vars: [],
     }
   );
 
+  // Ref to track if we need to insert placeholder into content
+  const pendingPlaceholder = useRef<string | null>(null);
+
   const handleContentChange = (content: string) => {
-    console.log("Content in editor before update:", content);
     setSnippet((prev) => ({ ...prev, content }));
   };
 
+  const handleVariablesChange = (vars: EspansoVariable[]) => {
+    setSnippet((prev) => ({ ...prev, vars }));
+  };
+
+  // Handle adding a variable from the toolbar dropdown
+  const handleAddVariableFromToolbar = (variable: EspansoVariable) => {
+    // Check if variable with same name already exists
+    const existingVars = snippet.vars || [];
+    const exists = existingVars.some((v) => v.name === variable.name);
+
+    if (!exists) {
+      setSnippet((prev) => ({
+        ...prev,
+        vars: [...(prev.vars || []), variable],
+      }));
+    }
+  };
+
+  // Handle inserting a placeholder from the variables editor
+  const handleInsertPlaceholder = (placeholder: string) => {
+    // Store the placeholder to be inserted
+    // The RichTextEditor will need to be refactored to support programmatic insertion
+    // For now, we'll just copy it to clipboard
+    navigator.clipboard.writeText(placeholder);
+  };
+
   const handleSave = () => {
-    console.log("Content being saved from editor:", snippet.content);
-    onSave(snippet);
+    // Clean up empty vars array
+    const snippetToSave = {
+      ...snippet,
+      vars: snippet.vars && snippet.vars.length > 0 ? snippet.vars : undefined,
+    };
+    onSave(snippetToSave);
   };
 
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent>
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {initialSnippet ? "Edit Snippet" : "Add New Snippet"}
@@ -99,9 +132,23 @@ const SnippetEditor: React.FC<Props> = ({
               <RichTextEditor
                 content={snippet.content}
                 onChange={handleContentChange}
+                onAddVariable={handleAddVariableFromToolbar}
               />
             </div>
           </div>
+
+          {/* Variables Section */}
+          <div className="grid grid-cols-4 gap-4">
+            <div className="text-right" />
+            <div className="col-span-3">
+              <VariablesEditor
+                variables={snippet.vars || []}
+                onChange={handleVariablesChange}
+                onInsertPlaceholder={handleInsertPlaceholder}
+              />
+            </div>
+          </div>
+
           <div className="grid grid-cols-4 gap-4">
             <Label htmlFor="category" className="text-right">
               Category
