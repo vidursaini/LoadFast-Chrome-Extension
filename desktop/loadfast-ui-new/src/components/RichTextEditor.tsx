@@ -101,12 +101,12 @@ const RichTextEditor = ({ content, onChange, onAddVariable }: RichTextEditorProp
 
   return (
     <div className="border rounded-lg overflow-hidden">
-      <div className="flex items-center gap-0.5 p-1 border-b bg-gray-50">
+      <div className="flex items-center gap-0.5 p-1 border-b bg-gray-50 dark:bg-gray-700">
         <button
           type="button"
           onClick={() => editor.chain().focus().toggleBold().run()}
-          className={`p-2 rounded hover:bg-gray-200 ${
-            editor.isActive("bold") ? "bg-gray-200" : ""
+          className={`p-2 rounded hover:bg-gray-200 dark:hover:bg-gray-600 ${
+            editor.isActive("bold") ? "bg-gray-200 dark:bg-gray-600" : ""
           }`}
         >
           <Bold className="w-4 h-4" />
@@ -114,8 +114,8 @@ const RichTextEditor = ({ content, onChange, onAddVariable }: RichTextEditorProp
         <button
           type="button"
           onClick={() => editor.chain().focus().toggleItalic().run()}
-          className={`p-2 rounded hover:bg-gray-200 ${
-            editor.isActive("italic") ? "bg-gray-200" : ""
+          className={`p-2 rounded hover:bg-gray-200 dark:hover:bg-gray-600 ${
+            editor.isActive("italic") ? "bg-gray-200 dark:bg-gray-600" : ""
           }`}
         >
           <Italic className="w-4 h-4" />
@@ -123,18 +123,18 @@ const RichTextEditor = ({ content, onChange, onAddVariable }: RichTextEditorProp
         <button
           type="button"
           onClick={() => editor.chain().focus().toggleUnderline().run()}
-          className={`p-2 rounded hover:bg-gray-200 ${
-            editor.isActive("underline") ? "bg-gray-200" : ""
+          className={`p-2 rounded hover:bg-gray-200 dark:hover:bg-gray-600 ${
+            editor.isActive("underline") ? "bg-gray-200 dark:bg-gray-600" : ""
           }`}
         >
           <UnderlineIcon className="w-4 h-4" />
         </button>
-        <span className="w-px h-5 bg-gray-300 mx-1" />
+        <span className="w-px h-5 bg-gray-300 dark:bg-gray-500 mx-1" />
         <button
           type="button"
           onClick={() => editor.chain().focus().toggleBulletList().run()}
-          className={`p-2 rounded hover:bg-gray-200 ${
-            editor.isActive("bulletList") ? "bg-gray-200" : ""
+          className={`p-2 rounded hover:bg-gray-200 dark:hover:bg-gray-600 ${
+            editor.isActive("bulletList") ? "bg-gray-200 dark:bg-gray-600" : ""
           }`}
         >
           <List className="w-4 h-4" />
@@ -142,13 +142,13 @@ const RichTextEditor = ({ content, onChange, onAddVariable }: RichTextEditorProp
         <button
           type="button"
           onClick={() => editor.chain().focus().toggleOrderedList().run()}
-          className={`p-2 rounded hover:bg-gray-200 ${
-            editor.isActive("orderedList") ? "bg-gray-200" : ""
+          className={`p-2 rounded hover:bg-gray-200 dark:hover:bg-gray-600 ${
+            editor.isActive("orderedList") ? "bg-gray-200 dark:bg-gray-600" : ""
           }`}
         >
           <ListOrdered className="w-4 h-4" />
         </button>
-        <span className="w-px h-5 bg-gray-300 mx-1" />
+        <span className="w-px h-5 bg-gray-300 dark:bg-gray-500 mx-1" />
 
         {/* Variable Insert Dropdown */}
         <div className="relative" ref={menuRef}>
@@ -158,8 +158,8 @@ const RichTextEditor = ({ content, onChange, onAddVariable }: RichTextEditorProp
                 <button
                   type="button"
                   onClick={() => setShowVarMenu(!showVarMenu)}
-                  className={`p-2 rounded hover:bg-gray-200 flex items-center gap-0.5 ${
-                    showVarMenu ? "bg-gray-200" : ""
+                  className={`p-2 rounded hover:bg-gray-200 dark:hover:bg-gray-600 flex items-center gap-0.5 ${
+                    showVarMenu ? "bg-gray-200 dark:bg-gray-600" : ""
                   }`}
                 >
                   <Terminal className="w-4 h-4" />
@@ -173,37 +173,37 @@ const RichTextEditor = ({ content, onChange, onAddVariable }: RichTextEditorProp
           </TooltipProvider>
 
           {showVarMenu && (
-            <div className="absolute top-full left-0 mt-1 bg-white border rounded-lg shadow-lg z-50 min-w-[180px] py-1">
+            <div className="absolute top-full left-0 mt-1 bg-white dark:bg-gray-800 border dark:border-gray-600 rounded-lg shadow-lg z-50 min-w-[180px] py-1">
               {QUICK_VARIABLES.map((item) => (
                 <button
                   key={item.variable.name}
                   type="button"
                   onClick={() => insertVariable(item.variable)}
-                  className="w-full px-3 py-2 text-left text-sm hover:bg-gray-100 flex items-center gap-2"
+                  className="w-full px-3 py-2 text-left text-sm hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
                 >
                   {item.icon}
                   <span>{item.label}</span>
-                  <span className="ml-auto text-xs text-gray-400 font-mono">
+                  <span className="ml-auto text-xs text-gray-400 dark:text-gray-500 font-mono">
                     {`{{${item.variable.name}}}`}
                   </span>
                 </button>
               ))}
               <div className="border-t my-1" />
-              <div className="px-3 py-1.5 text-xs text-gray-500">
+              <div className="px-3 py-1.5 text-xs text-gray-500 dark:text-gray-400">
                 More options in Variables section below
               </div>
             </div>
           )}
         </div>
 
-        <span className="w-px h-5 bg-gray-300 mx-1" />
+        <span className="w-px h-5 bg-gray-300 dark:bg-gray-500 mx-1" />
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
               <button
                 type="button"
                 onClick={insertCursorMarker}
-                className="p-2 rounded hover:bg-gray-200"
+                className="p-2 rounded hover:bg-gray-200 dark:hover:bg-gray-600"
               >
                 <TextCursor className="w-4 h-4" />
               </button>

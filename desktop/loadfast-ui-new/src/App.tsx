@@ -457,6 +457,12 @@ export default function TextExpander() {
         padding: 8px;
         border-bottom: 1px solid #e5e7eb;
       }
+      @media (prefers-color-scheme: dark) {
+        .tiptap-toolbar, .tiptap .toolbar, .tiptap [role="toolbar"] {
+          background-color: #374151;
+          border-bottom-color: #4b5563;
+        }
+      }
       .ProseMirror {
         min-height: 200px;
         padding: 16px;
@@ -881,7 +887,7 @@ export default function TextExpander() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center">
           <div
             ref={addModalRef}
-            className="bg-white dark:bg-gray-800 rounded-lg w-[800px] p-6 max-h-[117vh] flex flex-col dark:text-white"
+            className="bg-white dark:bg-gray-800 rounded-lg w-[800px] max-w-[90vw] p-6 max-h-[85vh] flex flex-col dark:text-white"
           >
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-semibold">Add New Snippet</h2>
@@ -906,7 +912,7 @@ export default function TextExpander() {
             </div>
             <div className="flex flex-1 overflow-hidden">
               {/* Left column - Label, Trigger, Category - Fixed position */}
-              <div className="w-1/4 pr-6 overflow-y-auto max-h-[calc(117vh-11rem)] flex-shrink-0">
+              <div className="w-1/4 pr-6 overflow-y-auto max-h-[calc(85vh-11rem)] flex-shrink-0">
                 <div className="space-y-4">
                   <div>
                     <label className="block text-sm font-bold mb-1">
@@ -980,7 +986,7 @@ export default function TextExpander() {
               </div>
 
               {/* Right column - Content with sticky header */}
-              <div className="w-3/4 flex flex-col max-h-[calc(117vh-11rem)] overflow-hidden">
+              <div className="w-3/4 flex flex-col max-h-[calc(85vh-11rem)] overflow-hidden">
                 <div className="sticky top-0 bg-white dark:bg-gray-800 z-10 mb-2">
                   <label className="block text-sm font-bold mb-1">
                     Content
@@ -1308,7 +1314,7 @@ export default function TextExpander() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center">
           <div
             ref={editModalRef}
-            className="bg-white dark:bg-gray-800 rounded-lg w-[800px] p-6 max-h-[117vh] flex flex-col dark:text-white"
+            className="bg-white dark:bg-gray-800 rounded-lg w-[800px] max-w-[90vw] p-6 max-h-[85vh] flex flex-col dark:text-white"
           >
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-semibold">Edit Snippet</h2>
@@ -1333,7 +1339,7 @@ export default function TextExpander() {
             </div>
             <div className="flex flex-1 overflow-hidden">
               {/* Left column - Label, Trigger, Category - Fixed position */}
-              <div className="w-1/4 pr-6 overflow-y-auto max-h-[calc(117vh-11rem)] flex-shrink-0">
+              <div className="w-1/4 pr-6 overflow-y-auto max-h-[calc(85vh-11rem)] flex-shrink-0">
                 <div className="space-y-4">
                   <div>
                     <label className="block text-sm font-bold mb-1">
@@ -1411,7 +1417,7 @@ export default function TextExpander() {
               </div>
 
               {/* Right column - Content with sticky header */}
-              <div className="w-3/4 flex flex-col max-h-[calc(117vh-11rem)] overflow-hidden">
+              <div className="w-3/4 flex flex-col max-h-[calc(85vh-11rem)] overflow-hidden">
                 <div className="sticky top-0 bg-white dark:bg-gray-800 z-10 mb-2">
                   <label className="block text-sm font-bold mb-1">
                     Content
