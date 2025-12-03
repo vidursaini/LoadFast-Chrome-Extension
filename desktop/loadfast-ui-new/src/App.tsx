@@ -255,15 +255,15 @@ const ButtonAccount = ({
     <div className="relative" ref={accountRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2 p-2 hover:bg-gray-100 rounded-lg transition-colors"
+        className="flex items-center gap-2 p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
       >
         {userEmail ? (
           <span className="w-6 h-6 bg-blue-500 text-white flex justify-center items-center rounded-full text-sm font-medium">
             {userEmail.charAt(0).toUpperCase()}
           </span>
         ) : (
-          <span className="w-6 h-6 bg-gray-200 flex justify-center items-center rounded-full">
-            <Settings className="h-4 w-4 text-gray-600" />
+          <span className="w-6 h-6 bg-gray-200 dark:bg-gray-600 flex justify-center items-center rounded-full">
+            <Settings className="h-4 w-4 text-gray-600 dark:text-gray-300" />
           </span>
         )}
         {isLoading && (
@@ -272,10 +272,10 @@ const ButtonAccount = ({
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-72 bg-white rounded-xl shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none z-50">
+        <div className="absolute right-0 mt-2 w-72 bg-white dark:bg-gray-800 rounded-xl shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none z-50">
           <div className="p-1">
             {userEmail && (
-              <div className="px-4 py-2 text-sm text-gray-700 border-b">
+              <div className="px-4 py-2 text-sm text-gray-700 dark:text-gray-200 border-b dark:border-gray-600">
                 Signed in as
                 <br />
                 <strong>{userEmail}</strong>
@@ -288,7 +288,7 @@ const ButtonAccount = ({
                   setIsOpen(false);
                   onOpenSettings();
                 }}
-                className="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg"
+                className="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg"
               >
                 <Settings className="w-5 h-5" />
                 Settings
@@ -297,7 +297,7 @@ const ButtonAccount = ({
               {showBillingButton && (
                 <button
                   onClick={handleBilling}
-                  className="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg"
+                  className="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg"
                 >
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
@@ -319,7 +319,7 @@ const ButtonAccount = ({
               <div className="px-4 py-2 border-t">
                 <button
                   onClick={() => setShowTokenInput(!showTokenInput)}
-                  className="flex w-full items-center gap-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg px-0 py-2"
+                  className="flex w-full items-center gap-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg px-0 py-2"
                 >
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
@@ -834,18 +834,18 @@ export default function TextExpander() {
     /* Main UI */
   }
   return (
-    <div className="w-full h-screen bg-white flex flex-col">
+    <div className="w-full h-screen bg-white dark:bg-gray-900 flex flex-col">
       {/* Top Search Bar */}
-      <div className="p-4 border-b flex items-center gap-2">
+      <div className="p-4 border-b dark:border-gray-700 flex items-center gap-2">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400 dark:text-gray-500" />
           <input
             ref={searchInputRef}
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search snippets..."
-            className="w-full pl-9 pr-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full pl-9 pr-3 py-2 border dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-800 dark:text-white dark:placeholder-gray-400"
           />
         </div>
         <TooltipProvider>
@@ -858,7 +858,7 @@ export default function TextExpander() {
                   "ml-2",
                   isAuthenticated && hasAccess
                     ? "!bg-blue-500 !text-white hover:!bg-blue-600"
-                    : "!bg-gray-300 !text-gray-400 cursor-not-allowed"
+                    : "!bg-gray-300 dark:!bg-gray-600 !text-gray-400 cursor-not-allowed"
                 )}
                 onClick={handleAddClick}
                 disabled={!isAuthenticated || !hasAccess}
@@ -881,7 +881,7 @@ export default function TextExpander() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center">
           <div
             ref={addModalRef}
-            className="bg-white rounded-lg w-[800px] p-6 max-h-[117vh] flex flex-col"
+            className="bg-white dark:bg-gray-800 rounded-lg w-[800px] p-6 max-h-[117vh] flex flex-col dark:text-white"
           >
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-semibold">Add New Snippet</h2>
@@ -899,7 +899,7 @@ export default function TextExpander() {
                     "h-5 w-5 transition-colors",
                     newSnippet.isFavorite
                       ? "text-yellow-400 fill-yellow-400"
-                      : "text-gray-400 hover:text-yellow-400"
+                      : "text-gray-400 dark:text-gray-500 dark:text-gray-400 hover:text-yellow-400"
                   )}
                 />
               </button>
@@ -912,7 +912,7 @@ export default function TextExpander() {
                     <label className="block text-sm font-bold mb-1">
                       Label
                     </label>
-                    <p className="text-xs text-gray-500 mb-1">
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">
                       A descriptive name for your snippet that helps you
                       identify it
                     </p>
@@ -923,14 +923,14 @@ export default function TextExpander() {
                         setNewSnippet({ ...newSnippet, label: e.target.value })
                       }
                       placeholder="My Greeting Snippet"
-                      className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:text-white"
                     />
                   </div>
                   <div>
                     <label className="block text-sm font-bold mb-1">
                       Trigger
                     </label>
-                    <p className="text-xs text-gray-500 mb-1">
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">
                       The text you'll type to expand this snippet (e.g. .hello,
                       @thanks)
                     </p>
@@ -945,7 +945,7 @@ export default function TextExpander() {
                         "w-full px-3 py-2 border rounded-lg transition-colors",
                         !isValidTrigger
                           ? "border-red-500 bg-red-50"
-                          : "border-gray-200"
+                          : "border-gray-200 dark:border-gray-600"
                       )}
                       placeholder=".example"
                     />
@@ -967,7 +967,7 @@ export default function TextExpander() {
                           category: e.target.value,
                         })
                       }
-                      className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:text-white"
                     >
                       <option value="">Select category</option>
                       <option value="AI Prompts">AI Prompts</option>
@@ -981,12 +981,12 @@ export default function TextExpander() {
 
               {/* Right column - Content with sticky header */}
               <div className="w-3/4 flex flex-col max-h-[calc(117vh-11rem)] overflow-hidden">
-                <div className="sticky top-0 bg-white z-10 mb-2">
+                <div className="sticky top-0 bg-white dark:bg-gray-800 z-10 mb-2">
                   <label className="block text-sm font-bold mb-1">
                     Content
                   </label>
                 </div>
-                <div className="flex-1 overflow-y-auto rounded-lg border border-gray-200">
+                <div className="flex-1 overflow-y-auto rounded-lg border border-gray-200 dark:border-gray-700">
                   <RichTextEditor
                     content={newSnippet.content}
                     onChange={(content) =>
@@ -1018,7 +1018,7 @@ export default function TextExpander() {
             <div className="flex justify-end gap-2 mt-6 pt-4 border-t">
               <button
                 onClick={closeAddModal}
-                className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg"
+                className="px-4 py-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg"
               >
                 Cancel
               </button>
@@ -1039,7 +1039,7 @@ export default function TextExpander() {
                     newSnippet.category &&
                     newSnippet.label
                     ? "bg-blue-500 text-white hover:bg-blue-600"
-                    : "bg-gray-300 text-gray-500 cursor-not-allowed"
+                    : "bg-gray-300 dark:bg-gray-600 text-gray-500 dark:text-gray-400 cursor-not-allowed"
                 )}
               >
                 Add Snippet
@@ -1059,7 +1059,7 @@ export default function TextExpander() {
             "transition-colors duration-200",
             filter === "all"
               ? "!bg-blue-500 !text-white !border-blue-500"
-              : "hover:!bg-gray-200 !border-gray-200"
+              : "hover:!bg-gray-200 dark:hover:!bg-gray-700 !border-gray-200 dark:!border-gray-600"
           )}
         >
           All
@@ -1073,7 +1073,7 @@ export default function TextExpander() {
             "transition-colors duration-200",
             filter === "favorites"
               ? "!bg-blue-500 !text-white !border-blue-500"
-              : "hover:!bg-gray-200 !border-gray-200"
+              : "hover:!bg-gray-200 dark:hover:!bg-gray-700 !border-gray-200 dark:!border-gray-600"
           )}
         >
           <Star className="h-4 w-4 mr-1" />
@@ -1088,7 +1088,7 @@ export default function TextExpander() {
             "transition-colors duration-200",
             filter === "ai prompts"
               ? "!bg-blue-500 !text-white !border-blue-500"
-              : "hover:!bg-gray-200 !border-gray-200"
+              : "hover:!bg-gray-200 dark:hover:!bg-gray-700 !border-gray-200 dark:!border-gray-600"
           )}
         >
           <Bot className="h-4 w-4 mr-1" />
@@ -1103,7 +1103,7 @@ export default function TextExpander() {
             "transition-colors duration-200",
             filter === "templates"
               ? "!bg-blue-500 !text-white !border-blue-500"
-              : "hover:!bg-gray-200 !border-gray-200"
+              : "hover:!bg-gray-200 dark:hover:!bg-gray-700 !border-gray-200 dark:!border-gray-600"
           )}
         >
           <FileText className="h-4 w-4 mr-1" />
@@ -1118,7 +1118,7 @@ export default function TextExpander() {
             "transition-colors duration-200",
             filter === "messages"
               ? "!bg-blue-500 !text-white !border-blue-500"
-              : "hover:!bg-gray-200 !border-gray-200"
+              : "hover:!bg-gray-200 dark:hover:!bg-gray-700 !border-gray-200 dark:!border-gray-600"
           )}
         >
           <MessageSquarePlus className="h-4 w-4 mr-1" />
@@ -1133,7 +1133,7 @@ export default function TextExpander() {
             "transition-colors duration-200",
             filter === "code"
               ? "!bg-blue-500 !text-white !border-blue-500"
-              : "hover:!bg-gray-200 !border-gray-200"
+              : "hover:!bg-gray-200 dark:hover:!bg-gray-700 !border-gray-200 dark:!border-gray-600"
           )}
         >
           <Code className="h-4 w-4 mr-1" />
@@ -1146,7 +1146,7 @@ export default function TextExpander() {
         {/* Left Pane - Snippets List (30%) */}
         <div className="w-[30%] border-r overflow-y-auto p-1">
           {filteredSnippets.length === 0 ? (
-            <div className="text-center text-gray-500 mt-4">
+            <div className="text-center text-gray-500 dark:text-gray-400 mt-4">
               No snippets found in {filter} category
             </div>
           ) : (
@@ -1157,7 +1157,7 @@ export default function TextExpander() {
                   "p-3 rounded-lg cursor-pointer mb-2 transition-colors",
                   selectedSnippet?.id === snippet.id
                     ? "bg-blue-500 text-white"
-                    : "hover:bg-gray-50 border border-transparent"
+                    : "hover:bg-gray-50 dark:hover:bg-gray-800 border border-transparent"
                 )}
                 onClick={() => setSelectedSnippet(snippet)}
               >
@@ -1169,7 +1169,7 @@ export default function TextExpander() {
                           "flex-shrink-0",
                           selectedSnippet?.id === snippet.id
                             ? "text-white"
-                            : "text-gray-500"
+                            : "text-gray-500 dark:text-gray-400"
                         )}
                       >
                         {getCategoryIcon(snippet.category)}
@@ -1184,7 +1184,7 @@ export default function TextExpander() {
                           "text-sm truncate w-full",
                           selectedSnippet?.id === snippet.id
                             ? "text-white/80"
-                            : "text-gray-500"
+                            : "text-gray-500 dark:text-gray-400"
                         )}
                       >
                         {stripHtmlAndTruncate(snippet.content)}
@@ -1197,7 +1197,7 @@ export default function TextExpander() {
                         "text-xs px-2 py-0.5 rounded-full",
                         selectedSnippet?.id === snippet.id
                           ? "bg-white/20 text-white font-medium"
-                          : "bg-gray-100 text-gray-600"
+                          : "bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300"
                       )}
                     >
                       {snippet.trigger}
@@ -1228,7 +1228,7 @@ export default function TextExpander() {
                   <h3 className="text-lg font-semibold">
                     {selectedSnippet.label || selectedSnippet.trigger}
                   </h3>
-                  <span className="text-sm px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">
+                  <span className="text-sm px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
                     {selectedSnippet.trigger}
                   </span>
                   <span className="px-2 py-1 text-xs rounded-full bg-blue-100 text-blue-700 flex items-center gap-1">
@@ -1241,14 +1241,14 @@ export default function TextExpander() {
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => handleToggleFavorite(selectedSnippet.id)}
-                    className="text-gray-500 hover:text-yellow-400"
+                    className="text-gray-500 dark:text-gray-400 hover:text-yellow-400"
                   >
                     <Star
                       className={cn(
                         "h-5 w-5 transition-colors",
                         selectedSnippet.isFavorite
                           ? "text-yellow-400 fill-yellow-400"
-                          : "text-gray-400 hover:text-yellow-400"
+                          : "text-gray-400 dark:text-gray-500 dark:text-gray-400 hover:text-yellow-400"
                       )}
                     />
                   </button>
@@ -1257,14 +1257,14 @@ export default function TextExpander() {
                       setEditingSnippet(selectedSnippet);
                       setIsEditingSnippet(true);
                     }}
-                    className="text-gray-500 hover:text-blue-500"
+                    className="text-gray-500 dark:text-gray-400 hover:text-blue-500"
                   >
                     <Pencil className="h-5 w-5" />
                   </button>
                 </div>
               </div>
               <div
-                className="prose prose-sm p-4 bg-gray-50 rounded-lg"
+                className="prose prose-sm p-4 bg-gray-50 dark:bg-gray-700 rounded-lg dark:prose-invert"
                 dangerouslySetInnerHTML={{
                   __html: sanitizeHtml(selectedSnippet.content),
                 }}
@@ -1291,7 +1291,7 @@ export default function TextExpander() {
         </button>
         <div className="text-xs text-gray-500 flex items-center">
           <span className="mr-1">Shortcut:</span>
-          <kbd className="px-1.5 py-0.5 bg-gray-100 border border-gray-300 rounded text-gray-700 font-mono">
+          <kbd className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded text-gray-700 dark:text-gray-200 font-mono">
             {
               navigator.platform.includes("Mac")
                 ? "⌘+⇧+L" // Command+Shift+L for Mac
@@ -1308,7 +1308,7 @@ export default function TextExpander() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center">
           <div
             ref={editModalRef}
-            className="bg-white rounded-lg w-[800px] p-6 max-h-[117vh] flex flex-col"
+            className="bg-white dark:bg-gray-800 rounded-lg w-[800px] p-6 max-h-[117vh] flex flex-col dark:text-white"
           >
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-semibold">Edit Snippet</h2>
@@ -1326,7 +1326,7 @@ export default function TextExpander() {
                     "h-5 w-5 transition-colors",
                     editingSnippet.isFavorite
                       ? "text-yellow-400 fill-yellow-400"
-                      : "text-gray-400 hover:text-yellow-400"
+                      : "text-gray-400 dark:text-gray-500 dark:text-gray-400 hover:text-yellow-400"
                   )}
                 />
               </button>
@@ -1339,7 +1339,7 @@ export default function TextExpander() {
                     <label className="block text-sm font-bold mb-1">
                       Label
                     </label>
-                    <p className="text-xs text-gray-500 mb-1">
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">
                       A descriptive name for your snippet that helps you
                       identify it
                     </p>
@@ -1352,14 +1352,14 @@ export default function TextExpander() {
                           label: e.target.value,
                         })
                       }
-                      className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:text-white"
                     />
                   </div>
                   <div>
                     <label className="block text-sm font-bold mb-1">
                       Trigger
                     </label>
-                    <p className="text-xs text-gray-500 mb-1">
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">
                       The text you'll type to expand this snippet (e.g. .hello,
                       @thanks)
                     </p>
@@ -1378,7 +1378,7 @@ export default function TextExpander() {
                         "w-full px-3 py-2 border rounded-lg transition-colors",
                         !isValidTrigger
                           ? "border-red-500 bg-red-50"
-                          : "border-gray-200"
+                          : "border-gray-200 dark:border-gray-600"
                       )}
                     />
                     {triggerError && (
@@ -1399,7 +1399,7 @@ export default function TextExpander() {
                           category: e.target.value,
                         })
                       }
-                      className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:text-white"
                     >
                       <option value="AI Prompts">AI Prompts</option>
                       <option value="Templates">Templates</option>
@@ -1412,12 +1412,12 @@ export default function TextExpander() {
 
               {/* Right column - Content with sticky header */}
               <div className="w-3/4 flex flex-col max-h-[calc(117vh-11rem)] overflow-hidden">
-                <div className="sticky top-0 bg-white z-10 mb-2">
+                <div className="sticky top-0 bg-white dark:bg-gray-800 z-10 mb-2">
                   <label className="block text-sm font-bold mb-1">
                     Content
                   </label>
                 </div>
-                <div className="flex-1 overflow-y-auto rounded-lg border border-gray-200">
+                <div className="flex-1 overflow-y-auto rounded-lg border border-gray-200 dark:border-gray-700">
                   <RichTextEditor
                     content={editingSnippet.content}
                     onChange={(content) =>
@@ -1465,7 +1465,7 @@ export default function TextExpander() {
               <div className="flex gap-2">
                 <button
                   onClick={closeEditModal}
-                  className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg"
+                  className="px-4 py-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg"
                 >
                   Cancel
                 </button>
@@ -1486,7 +1486,7 @@ export default function TextExpander() {
                       editingSnippet.category &&
                       editingSnippet.label
                       ? "bg-blue-500 text-white hover:bg-blue-600"
-                      : "bg-gray-300 text-gray-500 cursor-not-allowed"
+                      : "bg-gray-300 dark:bg-gray-600 text-gray-500 dark:text-gray-400 cursor-not-allowed"
                   )}
                 >
                   Save Changes
