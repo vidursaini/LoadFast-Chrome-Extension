@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { getAuthState } from "./lib/auth";
 import { adapter } from "./lib/adapter";
+import { invoke } from "@tauri-apps/api/core";
+import SearchMode from "./SearchMode";
 
 import { cn } from "./lib/utils";
 import { Button } from "./components/ui/button";
@@ -41,6 +43,7 @@ import { sanitizeHtml } from "./utils/htmlUtils";
 import { verifyToken, clearAuthState } from "./lib/auth";
 import { config } from "./config";
 import { snippetService } from "./lib/snippetService";
+import SettingsPage from "./components/Settings";
 
 // Add this boolean flag to easily toggle the billing button
 const showBillingButton = false; // Set to true to enable the billing button
@@ -126,8 +129,10 @@ const isDuplicateTrigger = (
 // Add ButtonAccount component
 const ButtonAccount = ({
   onLoadSnippets,
+  onOpenSettings,
 }: {
   onLoadSnippets: () => Promise<void>;
+  onOpenSettings: () => void;
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -275,6 +280,18 @@ const ButtonAccount = ({
               </div>
             )}
             <div className="py-1">
+              {/* Settings Button */}
+              <button
+                onClick={() => {
+                  setIsOpen(false);
+                  onOpenSettings();
+                }}
+                className="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg"
+              >
+                <Settings className="w-5 h-5" />
+                Settings
+              </button>
+
               {showBillingButton && (
                 <button
                   onClick={handleBilling}
@@ -370,6 +387,10 @@ const ButtonAccount = ({
 };
 
 export default function TextExpander() {
+  // All hooks must be declared at the top level before any conditional returns
+  // Initialize to false - only true when launched with --search flag
+  const [isSearchMode, setIsSearchMode] = useState<boolean>(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [snippets, setSnippets] = useState<SnippetType[]>([]);
   const [filter, setFilter] = useState("all");
   const [selectedSnippet, setSelectedSnippet] = useState<SnippetType | null>(
@@ -387,7 +408,6 @@ export default function TextExpander() {
     isFavorite: false,
   });
   const [searchQuery, setSearchQuery] = useState("");
-
   const [isEditingSnippet, setIsEditingSnippet] = useState(false);
   const [editingSnippet, setEditingSnippet] = useState<SnippetType | null>(
     null
@@ -397,6 +417,21 @@ export default function TextExpander() {
   const addModalRef = useRef<HTMLDivElement>(null);
   const editModalRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Check if we're in search mode on mount
+  useEffect(() => {
+    const checkSearchMode = async () => {
+      try {
+        const searchMode = await invoke<boolean>("get_is_search_mode");
+        console.log("[LoadFast] Search mode:", searchMode);
+        setIsSearchMode(searchMode);
+      } catch (error) {
+        console.error("[LoadFast] Failed to check search mode:", error);
+        setIsSearchMode(false);
+      }
+    };
+    checkSearchMode();
+  }, []);
 
   useEffect(() => {
     loadSnippets();
@@ -467,6 +502,16 @@ export default function TextExpander() {
       document.removeEventListener("mousedown", handleClickOutside);
     };
   }, [isAddingSnippet, isEditingSnippet]);
+
+  // Render SearchMode component if in search mode (after all hooks)
+  if (isSearchMode) {
+    return <SearchMode />;
+  }
+
+  // Render Settings page if in settings mode
+  if (showSettings) {
+    return <SettingsPage onBack={() => setShowSettings(false)} />;
+  }
 
   const closeAddModal = () => {
     setIsAddingSnippet(false);
@@ -821,7 +866,7 @@ export default function TextExpander() {
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
-        <ButtonAccount onLoadSnippets={loadSnippets} />
+        <ButtonAccount onLoadSnippets={loadSnippets} onOpenSettings={() => setShowSettings(true)} />
       </div>
 
       {/* Add Snippet Dialog */}

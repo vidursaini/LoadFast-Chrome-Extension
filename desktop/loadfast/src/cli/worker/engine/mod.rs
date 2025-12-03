@@ -193,8 +193,7 @@ pub fn initialize_and_spawn(
             let modulo_manager = crate::gui::modulo::manager::ModuloManager::new();
             let modulo_form_ui =
                 crate::gui::modulo::form::ModuloFormUI::new(&modulo_manager, &config_manager);
-            let modulo_search_ui =
-                crate::gui::modulo::search::ModuloSearchUI::new(&modulo_manager, &config_manager);
+            let tauri_search_ui = crate::gui::tauri_app::TauriSearchUI::new();
             let modulo_text_ui = crate::gui::modulo::textview::ModuloTextUI::new(&modulo_manager);
 
             let context: Box<dyn Context> = Box::new(super::context::DefaultContext::new(
@@ -254,7 +253,7 @@ pub fn initialize_and_spawn(
                     super::engine::process::middleware::matcher::MatcherState,
                 >,
             > = vec![&rolling_matcher, &regex_matcher];
-            let selector = MatchSelectorAdapter::new(&modulo_search_ui, &combined_match_cache);
+            let selector = MatchSelectorAdapter::new(&tauri_search_ui, &combined_match_cache);
             let multiplexer = MultiplexAdapter::new(&combined_match_cache, &*context);
 
             let injector = loadfast_inject::get_injector(InjectorCreationOptions {
@@ -288,7 +287,7 @@ pub fn initialize_and_spawn(
                 loadfast_render::extension::shell::ShellExtension::new(&paths.config);
             let form_adapter = FormProviderAdapter::new(&modulo_form_ui);
             let form_extension = loadfast_render::extension::form::FormExtension::new(&form_adapter);
-            let choice_adapter = ChoiceSelectorAdapter::new(&modulo_search_ui);
+            let choice_adapter = ChoiceSelectorAdapter::new(&tauri_search_ui);
             let choice_extension =
                 loadfast_render::extension::choice::ChoiceExtension::new(&choice_adapter);
             let renderer = loadfast_render::create(vec![

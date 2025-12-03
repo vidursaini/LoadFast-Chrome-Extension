@@ -6,8 +6,36 @@ use std::sync::Mutex;
 use tauri::State;
 use std::path::PathBuf;
 use std::fs;
+use std::env;
 
 mod token_storage;
+
+// Search mode structures for IPC with Espanso
+#[derive(Debug, Serialize, Deserialize, Clone)]
+struct SearchRequestItem {
+    id: String,
+    label: String,
+    trigger: Option<String>,
+    search_terms: Vec<String>,
+    is_builtin: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+struct SearchRequest {
+    items: Vec<SearchRequestItem>,
+    hint: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct SearchResponse {
+    selected: Option<String>,
+}
+
+// App state for search mode
+struct SearchModeState {
+    is_search_mode: bool,
+    request_path: Option<PathBuf>,
+}
 
 // Define Snippet struct for Frontend (JSON)
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -560,7 +588,198 @@ async fn delete_snippet_on_server(id: String, token: String) -> Result<(), Strin
     Ok(())
 }
 
+// ============ CONFIG COMMANDS ============
+
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+struct LoadFastConfig {
+    #[serde(default)]
+    search_shortcut: Option<String>,
+    #[serde(default)]
+    toggle_key: Option<String>,
+    #[serde(default)]
+    backend: Option<String>,
+    #[serde(default)]
+    sync: Option<SyncConfig>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+struct SyncConfig {
+    #[serde(default)]
+    enabled: bool,
+    #[serde(default)]
+    sync_interval: Option<u64>,
+    #[serde(default)]
+    sync_on_startup: Option<bool>,
+    #[serde(default)]
+    api_url: Option<String>,
+}
+
+fn get_config_path() -> Option<PathBuf> {
+    if let Some(config_dir) = get_config_dir() {
+        return Some(config_dir.join("config").join("default.yml"));
+    }
+    None
+}
+
+#[tauri::command]
+fn get_config() -> Result<LoadFastConfig, String> {
+    if let Some(config_path) = get_config_path() {
+        if config_path.exists() {
+            match fs::read_to_string(&config_path) {
+                Ok(content) => {
+                    match serde_yaml::from_str::<LoadFastConfig>(&content) {
+                        Ok(config) => return Ok(config),
+                        Err(e) => {
+                            println!("Failed to parse config: {}", e);
+                            // Return default config instead of error
+                            return Ok(LoadFastConfig::default());
+                        }
+                    }
+                }
+                Err(e) => return Err(format!("Failed to read config: {}", e)),
+            }
+        }
+    }
+    // Return default config if file doesn't exist
+    Ok(LoadFastConfig::default())
+}
+
+#[tauri::command]
+fn update_config(key: String, value: String) -> Result<(), String> {
+    let config_path = get_config_path().ok_or("Could not find config directory")?;
+
+    // Read existing config file content
+    let content = if config_path.exists() {
+        fs::read_to_string(&config_path).unwrap_or_default()
+    } else {
+        String::new()
+    };
+
+    // Parse as YAML value to preserve comments and structure
+    let mut doc: serde_yaml::Value = serde_yaml::from_str(&content).unwrap_or(serde_yaml::Value::Mapping(serde_yaml::Mapping::new()));
+
+    // Store for logging before move
+    let value_for_log = value.clone();
+
+    // Update the specific key
+    if let serde_yaml::Value::Mapping(ref mut map) = doc {
+        let yaml_key = serde_yaml::Value::String(key.clone());
+        if value.is_empty() {
+            map.remove(&yaml_key);
+        } else {
+            map.insert(yaml_key, serde_yaml::Value::String(value));
+        }
+    }
+
+    // Ensure parent directory exists
+    if let Some(parent) = config_path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+
+    // Write back
+    let yaml_str = serde_yaml::to_string(&doc).map_err(|e| format!("Failed to serialize: {}", e))?;
+    fs::write(&config_path, yaml_str).map_err(|e| format!("Failed to write config: {}", e))?;
+
+    println!("Updated config {} = {}", key, if value_for_log.is_empty() { "(removed)" } else { &value_for_log });
+    Ok(())
+}
+
+#[tauri::command]
+fn restart_espanso() -> Result<(), String> {
+    println!("Restarting LoadFast daemon...");
+
+    // Try to restart using loadfast command
+    let result = std::process::Command::new("loadfast")
+        .arg("restart")
+        .status();
+
+    match result {
+        Ok(status) if status.success() => {
+            println!("LoadFast daemon restarted successfully");
+            Ok(())
+        }
+        _ => {
+            // Try alternative: stop then start
+            let _ = std::process::Command::new("loadfast").arg("stop").status();
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            let _ = std::process::Command::new("loadfast").arg("start").status();
+            Ok(())
+        }
+    }
+}
+
+// ============ SEARCH MODE COMMANDS ============
+
+#[tauri::command]
+fn get_is_search_mode(search_state: State<SearchModeState>) -> bool {
+    search_state.is_search_mode
+}
+
+#[tauri::command]
+fn get_search_request(search_state: State<SearchModeState>) -> Result<Option<SearchRequest>, String> {
+    if !search_state.is_search_mode {
+        return Ok(None);
+    }
+
+    if let Some(ref path) = search_state.request_path {
+        match fs::read_to_string(path) {
+            Ok(content) => {
+                match serde_json::from_str::<SearchRequest>(&content) {
+                    Ok(request) => Ok(Some(request)),
+                    Err(e) => Err(format!("Failed to parse search request: {}", e)),
+                }
+            }
+            Err(e) => Err(format!("Failed to read search request file: {}", e)),
+        }
+    } else {
+        Ok(None)
+    }
+}
+
+#[tauri::command]
+fn submit_search_selection(selected_id: Option<String>, search_state: State<SearchModeState>) -> Result<(), String> {
+    if !search_state.is_search_mode {
+        return Err("Not in search mode".to_string());
+    }
+
+    // Write response to the response file (same directory as request, different name)
+    if let Some(ref request_path) = search_state.request_path {
+        let response_path = request_path
+            .parent()
+            .unwrap_or(&PathBuf::from("."))
+            .join("search_response.json");
+
+        let response = SearchResponse { selected: selected_id };
+        let json = serde_json::to_string(&response)
+            .map_err(|e| format!("Failed to serialize response: {}", e))?;
+
+        fs::write(&response_path, json)
+            .map_err(|e| format!("Failed to write response file: {}", e))?;
+
+        println!("Search response written to {:?}", response_path);
+    }
+
+    Ok(())
+}
+
 fn main() {
+    // Parse CLI arguments for search mode
+    let args: Vec<String> = env::args().collect();
+    let mut is_search_mode = false;
+    let mut request_path: Option<PathBuf> = None;
+
+    let mut i = 1;
+    while i < args.len() {
+        if args[i] == "--search" && i + 1 < args.len() {
+            is_search_mode = true;
+            request_path = Some(PathBuf::from(&args[i + 1]));
+            println!("[LoadFast] Starting in search mode with request: {:?}", request_path);
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+
     let config_dir = get_config_dir();
     let initial_snippets = if let Some(dir) = config_dir {
         let snippets_path = dir.join("match").join("base.yml");
@@ -576,6 +795,10 @@ fn main() {
         .manage(AppState {
             snippets: Mutex::new(initial_snippets),
         })
+        .manage(SearchModeState {
+            is_search_mode,
+            request_path,
+        })
         .invoke_handler(tauri::generate_handler![
             get_snippets,
             create_snippet,
@@ -590,7 +813,15 @@ fn main() {
             fetch_snippets_from_server,
             create_snippet_on_server,
             update_snippet_on_server,
-            delete_snippet_on_server
+            delete_snippet_on_server,
+            // Config commands
+            get_config,
+            update_config,
+            restart_espanso,
+            // Search mode commands
+            get_is_search_mode,
+            get_search_request,
+            submit_search_selection
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
