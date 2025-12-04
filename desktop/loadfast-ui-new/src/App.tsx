@@ -69,6 +69,28 @@ const getCategoryIcon = (category: string) => {
   return <Icon className="h-4 w-4" />;
 };
 
+// Format shortcut string for display with proper symbols
+const formatShortcutForDisplay = (shortcut: string | null): string => {
+  if (shortcut === "OFF") return "Disabled";
+
+  // Default to CMD+SHIFT+L if not configured yet
+  const effectiveShortcut = shortcut || "CMD+SHIFT+L";
+
+  const isMac = navigator.platform.includes("Mac");
+  const keyMap: Record<string, string> = {
+    "CMD": "⌘",
+    "CTRL": isMac ? "⌃" : "Ctrl",
+    "ALT": isMac ? "⌥" : "Alt",
+    "SHIFT": isMac ? "⇧" : "Shift",
+    "SPACE": "Space",
+  };
+
+  return effectiveShortcut
+    .split("+")
+    .map(key => keyMap[key] || key)
+    .join("+");
+};
+
 // Add this utility function at the top of the file
 const stripHtmlAndTruncate = (html: string) => {
   // Process HTML to properly handle line breaks
@@ -393,6 +415,7 @@ export default function TextExpander() {
   // Initialize to false - only true when launched with --search flag
   const [isSearchMode, setIsSearchMode] = useState<boolean>(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [searchShortcut, setSearchShortcut] = useState<string | null>(null);
   const [snippets, setSnippets] = useState<SnippetType[]>([]);
   const [filter, setFilter] = useState("all");
   const [selectedSnippet, setSelectedSnippet] = useState<SnippetType | null>(
@@ -435,6 +458,28 @@ export default function TextExpander() {
     };
     checkSearchMode();
   }, []);
+
+  // Load shortcut config
+  const loadShortcutConfig = async () => {
+    try {
+      const loadedConfig = await invoke<{ search_shortcut: string | null }>("get_config");
+      setSearchShortcut(loadedConfig.search_shortcut);
+    } catch (error) {
+      console.error("[LoadFast] Failed to load shortcut config:", error);
+    }
+  };
+
+  // Load shortcut config on mount
+  useEffect(() => {
+    loadShortcutConfig();
+  }, []);
+
+  // Reload shortcut config when returning from Settings
+  useEffect(() => {
+    if (!showSettings) {
+      loadShortcutConfig();
+    }
+  }, [showSettings]);
 
   useEffect(() => {
     loadSnippets();
@@ -1298,13 +1343,7 @@ export default function TextExpander() {
         <div className="text-xs text-gray-500 flex items-center">
           <span className="mr-1">Shortcut:</span>
           <kbd className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded text-gray-700 dark:text-gray-200 font-mono">
-            {
-              navigator.platform.includes("Mac")
-                ? "⌘+⇧+L" // Command+Shift+L for Mac
-                : navigator.platform.includes("Win")
-                ? "Ctrl+Shift+L" // Ctrl+Shift+L for Windows
-                : "Alt+Shift+L" // Alt+Shift+L for Linux/others
-            }
+            {formatShortcutForDisplay(searchShortcut)}
           </kbd>
         </div>
       </div>
