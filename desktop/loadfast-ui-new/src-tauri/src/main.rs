@@ -211,6 +211,48 @@ struct MatchConfig {
     matches: Vec<YamlSnippet>,
 }
 
+// Category struct for API response
+#[derive(Debug, Serialize, Deserialize, Clone)]
+struct Category {
+    #[serde(rename(deserialize = "_id"), alias = "id")]
+    id: String,
+    name: String,
+    #[serde(default)]
+    icon: String,
+    #[serde(default)]
+    color: String,
+    #[serde(default)]
+    order: i32,
+}
+
+// Wrapper for API response that returns { categories: [...] }
+#[derive(Debug, Deserialize)]
+struct CategoriesResponse {
+    categories: Vec<Category>,
+}
+
+// Wrapper for single category API response { category: {...} }
+#[derive(Debug, Deserialize)]
+struct SingleCategoryResponse {
+    category: Category,
+}
+
+// Response for delete category operation
+#[derive(Debug, Serialize, Deserialize)]
+struct DeleteCategoryResponse {
+    #[serde(rename = "movedSnippets", default)]
+    moved_snippets: i32,
+    #[serde(default)]
+    message: String,
+}
+
+// Category order for reordering
+#[derive(Debug, Serialize, Deserialize, Clone)]
+struct CategoryOrder {
+    id: String,
+    order: i32,
+}
+
 // API format for MongoDB (matches Chrome Extension format)
 #[derive(Debug, Serialize, Deserialize, Clone)]
 struct ApiSnippet {
@@ -667,6 +709,162 @@ async fn delete_snippet_on_server(id: String, token: String) -> Result<(), Strin
     Ok(())
 }
 
+#[tauri::command]
+async fn fetch_categories_from_server(token: String) -> Result<Vec<Category>, String> {
+    println!("Fetching categories from server...");
+    let client = reqwest::Client::new();
+    let response = client
+        .get(format!("{}/api/categories", API_BASE_URL))
+        .header("Authorization", format!("Bearer {}", token))
+        .send()
+        .await
+        .map_err(|e| format!("Request failed: {}", e))?;
+
+    if !response.status().is_success() {
+        return Err(format!("HTTP error: {}", response.status()));
+    }
+
+    // API returns { categories: [...] }
+    let api_response: CategoriesResponse = response
+        .json()
+        .await
+        .map_err(|e| format!("Parse error: {}", e))?;
+
+    println!("Fetched {} categories from server", api_response.categories.len());
+    Ok(api_response.categories)
+}
+
+#[tauri::command]
+async fn create_category_on_server(
+    name: String,
+    icon: String,
+    color: String,
+    token: String
+) -> Result<Category, String> {
+    println!("Creating category on server: {}", name);
+    let client = reqwest::Client::new();
+    let response = client
+        .post(format!("{}/api/categories", API_BASE_URL))
+        .header("Authorization", format!("Bearer {}", token))
+        .json(&serde_json::json!({
+            "name": name,
+            "icon": icon,
+            "color": color
+        }))
+        .send()
+        .await
+        .map_err(|e| format!("Request failed: {}", e))?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        return Err(format!("HTTP error {}: {}", status, body));
+    }
+
+    let api_response: SingleCategoryResponse = response
+        .json()
+        .await
+        .map_err(|e| format!("Parse error: {}", e))?;
+
+    println!("Created category on server: {:?}", api_response.category.id);
+    Ok(api_response.category)
+}
+
+#[tauri::command]
+async fn update_category_on_server(
+    id: String,
+    name: String,
+    icon: String,
+    color: String,
+    token: String
+) -> Result<Category, String> {
+    println!("Updating category on server: {}", id);
+    let client = reqwest::Client::new();
+    let response = client
+        .put(format!("{}/api/categories", API_BASE_URL))
+        .header("Authorization", format!("Bearer {}", token))
+        .json(&serde_json::json!({
+            "id": id,
+            "name": name,
+            "icon": icon,
+            "color": color
+        }))
+        .send()
+        .await
+        .map_err(|e| format!("Request failed: {}", e))?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        return Err(format!("HTTP error {}: {}", status, body));
+    }
+
+    let api_response: SingleCategoryResponse = response
+        .json()
+        .await
+        .map_err(|e| format!("Parse error: {}", e))?;
+
+    println!("Updated category on server: {}", id);
+    Ok(api_response.category)
+}
+
+#[tauri::command]
+async fn delete_category_on_server(id: String, token: String) -> Result<DeleteCategoryResponse, String> {
+    println!("Deleting category from server: {}", id);
+    let client = reqwest::Client::new();
+    let response = client
+        .delete(format!("{}/api/categories", API_BASE_URL))
+        .header("Authorization", format!("Bearer {}", token))
+        .json(&serde_json::json!({ "id": id }))
+        .send()
+        .await
+        .map_err(|e| format!("Request failed: {}", e))?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        return Err(format!("HTTP error {}: {}", status, body));
+    }
+
+    let api_response: DeleteCategoryResponse = response
+        .json()
+        .await
+        .map_err(|e| format!("Parse error: {}", e))?;
+
+    println!("Deleted category from server: {}", id);
+    Ok(api_response)
+}
+
+#[tauri::command]
+async fn reorder_categories_on_server(
+    categories: Vec<CategoryOrder>,
+    token: String
+) -> Result<Vec<Category>, String> {
+    println!("Reordering {} categories on server...", categories.len());
+    let client = reqwest::Client::new();
+    let response = client
+        .patch(format!("{}/api/categories", API_BASE_URL))
+        .header("Authorization", format!("Bearer {}", token))
+        .json(&serde_json::json!({ "categories": categories }))
+        .send()
+        .await
+        .map_err(|e| format!("Request failed: {}", e))?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        return Err(format!("HTTP error {}: {}", status, body));
+    }
+
+    let api_response: CategoriesResponse = response
+        .json()
+        .await
+        .map_err(|e| format!("Parse error: {}", e))?;
+
+    println!("Reordered categories on server");
+    Ok(api_response.categories)
+}
+
 // ============ CONFIG COMMANDS ============
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
@@ -899,6 +1097,11 @@ fn main() {
             create_snippet_on_server,
             update_snippet_on_server,
             delete_snippet_on_server,
+            fetch_categories_from_server,
+            create_category_on_server,
+            update_category_on_server,
+            delete_category_on_server,
+            reorder_categories_on_server,
             // Config commands
             get_config,
             update_config,

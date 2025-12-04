@@ -12,6 +12,30 @@ export interface Snippet {
   vars?: EspansoVariable[];
 }
 
+export interface Category {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
+  order: number;
+}
+
+export interface CategoryData {
+  name: string;
+  icon?: string;
+  color?: string;
+}
+
+export interface CategoryOrder {
+  id: string;
+  order: number;
+}
+
+export interface DeleteCategoryResponse {
+  movedSnippets: number;
+  message: string;
+}
+
 export interface PlatformAdapter {
   getSnippets(): Promise<Snippet[]>;
   createSnippet(snippet: Omit<Snippet, "id">): Promise<Snippet>;
@@ -27,6 +51,11 @@ export interface PlatformAdapter {
   createSnippetOnServer(snippet: Snippet, token: string): Promise<Snippet>;
   updateSnippetOnServer(snippet: Snippet, token: string): Promise<Snippet>;
   deleteSnippetOnServer(id: string, token: string): Promise<void>;
+  fetchCategoriesFromServer(token: string): Promise<Category[]>;
+  createCategoryOnServer(category: CategoryData, token: string): Promise<Category>;
+  updateCategoryOnServer(id: string, category: CategoryData, token: string): Promise<Category>;
+  deleteCategoryOnServer(id: string, token: string): Promise<DeleteCategoryResponse>;
+  reorderCategoriesOnServer(orders: CategoryOrder[], token: string): Promise<Category[]>;
 }
 
 export class TauriAdapter implements PlatformAdapter {
@@ -81,6 +110,37 @@ export class TauriAdapter implements PlatformAdapter {
 
   async deleteSnippetOnServer(id: string, token: string): Promise<void> {
     return invoke("delete_snippet_on_server", { id, token });
+  }
+
+  async fetchCategoriesFromServer(token: string): Promise<Category[]> {
+    return invoke("fetch_categories_from_server", { token });
+  }
+
+  async createCategoryOnServer(category: CategoryData, token: string): Promise<Category> {
+    return invoke("create_category_on_server", {
+      name: category.name,
+      icon: category.icon || "Folder",
+      color: category.color || "#6B7280",
+      token,
+    });
+  }
+
+  async updateCategoryOnServer(id: string, category: CategoryData, token: string): Promise<Category> {
+    return invoke("update_category_on_server", {
+      id,
+      name: category.name,
+      icon: category.icon || "Folder",
+      color: category.color || "#6B7280",
+      token,
+    });
+  }
+
+  async deleteCategoryOnServer(id: string, token: string): Promise<DeleteCategoryResponse> {
+    return invoke("delete_category_on_server", { id, token });
+  }
+
+  async reorderCategoriesOnServer(orders: CategoryOrder[], token: string): Promise<Category[]> {
+    return invoke("reorder_categories_on_server", { categories: orders, token });
   }
 }
 

@@ -15,6 +15,7 @@ import {
   Bot,
   LucideIcon,
 } from "lucide-react";
+import * as LucideIcons from "lucide-react";
 import { getAuthState } from "./lib/auth";
 import { adapter } from "./lib/adapter";
 import { invoke } from "@tauri-apps/api/core";
@@ -29,7 +30,7 @@ import {
   TooltipTrigger,
 } from "./components/ui/tooltip";
 import { useToast } from "./components/ui/use-toast";
-import { Snippet as SnippetType } from "./types.d";
+import { Snippet as SnippetType, Category } from "./types.d";
 import { useEffect, useState, useRef } from "react";
 import {
   Dialog,
@@ -45,7 +46,9 @@ import { sanitizeHtml } from "./utils/htmlUtils";
 import { verifyToken, clearAuthState } from "./lib/auth";
 import { config } from "./config";
 import { snippetService } from "./lib/snippetService";
+import { categoryService, AVAILABLE_ICONS, AVAILABLE_COLORS } from "./lib/categoryService";
 import SettingsPage from "./components/Settings";
+import CategoryManager from "./components/CategoryManager";
 
 // Add this boolean flag to easily toggle the billing button
 const showBillingButton = false; // Set to true to enable the billing button
@@ -55,17 +58,35 @@ type CategoryIconMap = {
   [key: string]: LucideIcon;
 };
 
-// Define category icons mapping
-const categoryIcons: CategoryIconMap = {
+// Define fallback category icons mapping (for backwards compatibility)
+const fallbackCategoryIcons: CategoryIconMap = {
   templates: FileText,
   messages: MessageSquare,
   code: Code,
   "ai prompts": Bot,
 };
 
-// Helper function to get icon component
-const getCategoryIcon = (category: string) => {
-  const Icon = categoryIcons[category.toLowerCase()] || MessageSquarePlus;
+// Helper function to get icon component dynamically
+const getDynamicIcon = (iconName: string): LucideIcon => {
+  const Icon = (LucideIcons as any)[iconName];
+  return Icon || LucideIcons.Folder;
+};
+
+// Helper function to get icon component (with categories support)
+const getCategoryIcon = (category: string, categories?: Category[]) => {
+  // If we have dynamic categories, look up the icon
+  if (categories && categories.length > 0) {
+    const found = categories.find(
+      (c) => c.name.toLowerCase() === category.toLowerCase()
+    );
+    if (found) {
+      const Icon = getDynamicIcon(found.icon);
+      return <Icon className="h-4 w-4" style={{ color: found.color }} />;
+    }
+  }
+
+  // Fallback to hardcoded icons
+  const Icon = fallbackCategoryIcons[category.toLowerCase()] || MessageSquarePlus;
   return <Icon className="h-4 w-4" />;
 };
 
@@ -417,6 +438,8 @@ export default function TextExpander() {
   const [showSettings, setShowSettings] = useState(false);
   const [searchShortcut, setSearchShortcut] = useState<string | null>(null);
   const [snippets, setSnippets] = useState<SnippetType[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [showCategoryManager, setShowCategoryManager] = useState(false);
   const [filter, setFilter] = useState("all");
   const [selectedSnippet, setSelectedSnippet] = useState<SnippetType | null>(
     null
@@ -469,6 +492,16 @@ export default function TextExpander() {
     }
   };
 
+  // Load categories from backend
+  const loadCategories = async () => {
+    try {
+      const fetchedCategories = await categoryService.fetchCategories();
+      setCategories(fetchedCategories);
+    } catch (error) {
+      console.error("[LoadFast] Error loading categories:", error);
+    }
+  };
+
   // Load shortcut config on mount
   useEffect(() => {
     loadShortcutConfig();
@@ -483,6 +516,7 @@ export default function TextExpander() {
 
   useEffect(() => {
     loadSnippets();
+    loadCategories();
     checkInitialAuthStatus();
     checkInitialAuthStatus();
 
@@ -617,6 +651,7 @@ export default function TextExpander() {
 
       if (authState.isAuthenticated) {
         await loadSnippets();
+        await loadCategories();
       }
     } catch (error) {
       console.error("[LoadFast] Error checking initial auth status:", error);
@@ -924,6 +959,21 @@ export default function TextExpander() {
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="outline"
+                size="icon"
+                className="ml-2"
+                onClick={() => setShowCategoryManager(true)}
+              >
+                <Settings className="h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Manage Categories</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
         <ButtonAccount onLoadSnippets={loadSnippets} onOpenSettings={() => setShowSettings(true)} />
       </div>
 
@@ -1021,10 +1071,11 @@ export default function TextExpander() {
                       className="w-full px-3 py-2 border dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:text-white"
                     >
                       <option value="">Select category</option>
-                      <option value="AI Prompts">AI Prompts</option>
-                      <option value="Templates">Templates</option>
-                      <option value="Messages">Messages</option>
-                      <option value="Code">Code</option>
+                      {categories.map((cat) => (
+                        <option key={cat.id} value={cat.name}>
+                          {cat.name}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
@@ -1101,7 +1152,7 @@ export default function TextExpander() {
       )}
 
       {/* Category Filters & Buttons at the top */}
-      <div className="p-2 border-b flex gap-2">
+      <div className="p-2 border-b dark:border-gray-700 flex gap-2 items-center flex-wrap">
         <Button
           variant="outline"
           size="sm"
@@ -1131,65 +1182,32 @@ export default function TextExpander() {
           Favorites
         </Button>
 
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setFilter("ai prompts")}
-          className={cn(
-            "transition-colors duration-200",
-            filter === "ai prompts"
-              ? "!bg-blue-500 !text-white !border-blue-500"
-              : "hover:!bg-gray-200 dark:hover:!bg-gray-700 !border-gray-200 dark:!border-gray-600"
-          )}
-        >
-          <Bot className="h-4 w-4 mr-1" />
-          AI Prompts
-        </Button>
-
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setFilter("templates")}
-          className={cn(
-            "transition-colors duration-200",
-            filter === "templates"
-              ? "!bg-blue-500 !text-white !border-blue-500"
-              : "hover:!bg-gray-200 dark:hover:!bg-gray-700 !border-gray-200 dark:!border-gray-600"
-          )}
-        >
-          <FileText className="h-4 w-4 mr-1" />
-          Templates
-        </Button>
-
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setFilter("messages")}
-          className={cn(
-            "transition-colors duration-200",
-            filter === "messages"
-              ? "!bg-blue-500 !text-white !border-blue-500"
-              : "hover:!bg-gray-200 dark:hover:!bg-gray-700 !border-gray-200 dark:!border-gray-600"
-          )}
-        >
-          <MessageSquarePlus className="h-4 w-4 mr-1" />
-          Messages
-        </Button>
-
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setFilter("code")}
-          className={cn(
-            "transition-colors duration-200",
-            filter === "code"
-              ? "!bg-blue-500 !text-white !border-blue-500"
-              : "hover:!bg-gray-200 dark:hover:!bg-gray-700 !border-gray-200 dark:!border-gray-600"
-          )}
-        >
-          <Code className="h-4 w-4 mr-1" />
-          Code
-        </Button>
+        {/* Dynamic category buttons */}
+        {categories.map((category) => {
+          const IconComponent = getDynamicIcon(category.icon);
+          const isActive = filter.toLowerCase() === category.name.toLowerCase();
+          return (
+            <Button
+              key={category.id}
+              variant="outline"
+              size="sm"
+              onClick={() => setFilter(category.name.toLowerCase())}
+              className={cn(
+                "transition-colors duration-200",
+                isActive
+                  ? "!text-white !border-transparent"
+                  : "hover:!bg-gray-200 dark:hover:!bg-gray-700 !border-gray-200 dark:!border-gray-600"
+              )}
+              style={isActive ? { backgroundColor: category.color, borderColor: category.color } : undefined}
+            >
+              <IconComponent
+                className="h-4 w-4 mr-1"
+                style={!isActive ? { color: category.color } : undefined}
+              />
+              {category.name}
+            </Button>
+          );
+        })}
       </div>
 
       {/* Snippets List and Preview Area */}
@@ -1223,7 +1241,7 @@ export default function TextExpander() {
                             : "text-gray-500 dark:text-gray-400"
                         )}
                       >
-                        {getCategoryIcon(snippet.category)}
+                        {getCategoryIcon(snippet.category, categories)}
                       </div>
                       <div className="font-medium truncate">
                         {snippet.label || snippet.trigger}
@@ -1284,7 +1302,7 @@ export default function TextExpander() {
                   </span>
                   <span className="px-2 py-1 text-xs rounded-full bg-blue-100 text-blue-700 flex items-center gap-1">
                     <span className="flex-shrink-0">
-                      {getCategoryIcon(selectedSnippet.category)}
+                      {getCategoryIcon(selectedSnippet.category, categories)}
                     </span>
                     {selectedSnippet.category}
                   </span>
@@ -1347,6 +1365,14 @@ export default function TextExpander() {
           </kbd>
         </div>
       </div>
+
+      {/* Category Manager Dialog */}
+      <CategoryManager
+        isOpen={showCategoryManager}
+        onClose={() => setShowCategoryManager(false)}
+        categories={categories}
+        onCategoriesChange={setCategories}
+      />
 
       {/* Edit Snippet Dialog */}
       {isEditingSnippet && editingSnippet && (
@@ -1446,10 +1472,11 @@ export default function TextExpander() {
                       }
                       className="w-full px-3 py-2 border dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:text-white"
                     >
-                      <option value="AI Prompts">AI Prompts</option>
-                      <option value="Templates">Templates</option>
-                      <option value="Messages">Messages</option>
-                      <option value="Code">Code</option>
+                      {categories.map((cat) => (
+                        <option key={cat.id} value={cat.name}>
+                          {cat.name}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
