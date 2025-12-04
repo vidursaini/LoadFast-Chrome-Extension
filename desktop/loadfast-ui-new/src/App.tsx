@@ -218,8 +218,13 @@ const ButtonAccount = ({
   const checkAuth = async () => {
     const token = await adapter.getAuthToken();
     if (token) {
-      // For now, we don't have email in adapter, so we'll just show a placeholder or fetch it
-      setUserEmail("User"); 
+      // Get email from token verification
+      const verifyResult = await adapter.verifyToken(token);
+      if (verifyResult.email) {
+        setUserEmail(verifyResult.email);
+      } else {
+        setUserEmail(null);
+      }
     } else {
       setUserEmail(null);
     }
