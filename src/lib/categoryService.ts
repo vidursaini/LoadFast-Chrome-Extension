@@ -69,9 +69,15 @@ export const categoryService = {
       const data = await response.json();
       const categories = (data.categories || []).map(convertToExtensionFormat);
 
-      // Update chrome.storage.local with the latest categories
-      await chrome.storage.local.set({ categories });
-      console.log("[LoadFast] Categories fetched and stored:", categories.length);
+      // Update chrome.storage.local with categories and timestamp
+      const timestamp = Date.now();
+      await chrome.storage.local.set({
+        categories,
+        categoriesCachedAt: timestamp
+      });
+      // Verify it was saved
+      const saved = await chrome.storage.local.get(["categories", "categoriesCachedAt"]);
+      console.log("[LoadFast] Saved to storage - categories:", saved.categories?.length, "timestamp:", saved.categoriesCachedAt);
 
       return categories;
     } catch (error) {
@@ -80,15 +86,69 @@ export const categoryService = {
     }
   },
 
-  // Get categories from local storage
+  // Get categories from chrome.storage.local (persists across popup opens)
   async getLocalCategories(): Promise<Category[]> {
     try {
       const { categories = [] } = await chrome.storage.local.get("categories");
       return categories;
     } catch (error) {
-      console.error("[LoadFast] Error getting local categories:", error);
+      console.error("[LoadFast] Error reading categories from chrome.storage:", error);
       return [];
     }
+  },
+
+  // Check if cache is fresh (less than 5 minutes old)
+  async isCacheFresh(): Promise<boolean> {
+    try {
+      const { categoriesCachedAt, categories } = await chrome.storage.local.get(["categoriesCachedAt", "categories"]);
+      console.log("[LoadFast] Cache check - timestamp:", categoriesCachedAt, "categories:", categories?.length);
+      if (!categoriesCachedAt) {
+        console.log("[LoadFast] No cache timestamp found");
+        return false;
+      }
+      const fiveMinutes = 5 * 60 * 1000;
+      const age = Date.now() - categoriesCachedAt;
+      const isFresh = age < fiveMinutes;
+      console.log("[LoadFast] Cache age:", Math.round(age / 1000), "seconds, fresh:", isFresh);
+      return isFresh;
+    } catch (error) {
+      console.error("[LoadFast] Error checking cache:", error);
+      return false;
+    }
+  },
+
+  // Fetch only if cache is stale (smart refresh)
+  async fetchCategoriesIfStale(): Promise<Category[]> {
+    const fresh = await this.isCacheFresh();
+    if (fresh) {
+      console.log("[LoadFast] Using cached categories (fresh)");
+      return this.getLocalCategories();
+    }
+    console.log("[LoadFast] Cache stale, fetching from server...");
+    return this.fetchCategories();
+  },
+
+  // Stale-while-revalidate: return cache instantly, always refresh in background
+  async fetchCategoriesWithRefresh(
+    onUpdate?: (categories: Category[]) => void
+  ): Promise<Category[]> {
+    // 1. Get cached categories immediately
+    const cached = await this.getLocalCategories();
+    console.log("[LoadFast] Returning cached categories:", cached.length);
+
+    // 2. Always fetch fresh data in background (don't await)
+    this.fetchCategories().then((fresh) => {
+      // 3. If different from what we returned, call onUpdate
+      if (onUpdate && JSON.stringify(fresh) !== JSON.stringify(cached)) {
+        console.log("[LoadFast] Categories changed on server, updating UI");
+        onUpdate(fresh);
+      }
+    }).catch((error) => {
+      console.error("[LoadFast] Background refresh failed:", error);
+    });
+
+    // 4. Return cached immediately (UI shows instantly)
+    return cached;
   },
 
   // Create a new category
@@ -124,9 +184,13 @@ export const categoryService = {
     const data = await response.json();
     const newCategory = convertToExtensionFormat(data.category);
 
-    // Update local storage
-    const { categories = [] } = await chrome.storage.local.get("categories");
-    await chrome.storage.local.set({ categories: [...categories, newCategory] });
+    // Update chrome.storage.local with timestamp
+    const categories = await this.getLocalCategories();
+    const updatedCategories = [...categories, newCategory];
+    await chrome.storage.local.set({
+      categories: updatedCategories,
+      categoriesCachedAt: Date.now()
+    });
 
     return newCategory;
   },
@@ -163,12 +227,15 @@ export const categoryService = {
     const data = await response.json();
     const updatedCategory = convertToExtensionFormat(data.category);
 
-    // Update local storage
-    const { categories = [] } = await chrome.storage.local.get("categories");
+    // Update chrome.storage.local with timestamp
+    const categories = await this.getLocalCategories();
     const updatedCategories = categories.map((cat: Category) =>
       cat.id === id ? updatedCategory : cat
     );
-    await chrome.storage.local.set({ categories: updatedCategories });
+    await chrome.storage.local.set({
+      categories: updatedCategories,
+      categoriesCachedAt: Date.now()
+    });
 
     return updatedCategory;
   },
@@ -201,10 +268,13 @@ export const categoryService = {
 
     const data = await response.json();
 
-    // Update local storage
-    const { categories = [] } = await chrome.storage.local.get("categories");
+    // Update chrome.storage.local with timestamp
+    const categories = await this.getLocalCategories();
     const updatedCategories = categories.filter((cat: Category) => cat.id !== id);
-    await chrome.storage.local.set({ categories: updatedCategories });
+    await chrome.storage.local.set({
+      categories: updatedCategories,
+      categoriesCachedAt: Date.now()
+    });
 
     // If snippets were moved, refresh categories to get "Uncategorized"
     if (data.movedSnippets > 0) {
@@ -247,8 +317,11 @@ export const categoryService = {
     const data = await response.json();
     const categories = (data.categories || []).map(convertToExtensionFormat);
 
-    // Update local storage
-    await chrome.storage.local.set({ categories });
+    // Update chrome.storage.local with timestamp
+    await chrome.storage.local.set({
+      categories,
+      categoriesCachedAt: Date.now()
+    });
 
     return categories;
   },

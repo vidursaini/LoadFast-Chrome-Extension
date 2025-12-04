@@ -465,11 +465,16 @@ export default function TextExpander() {
   const editModalRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // Load categories from backend
+  // Stale-while-revalidate: show cache instantly, always fetch fresh in background
   const loadCategories = async () => {
     try {
-      const fetchedCategories = await categoryService.fetchCategories();
-      setCategories(fetchedCategories);
+      const cachedCategories = await categoryService.fetchCategoriesWithRefresh(
+        (freshCategories) => {
+          // Update UI when fresh data arrives from server
+          setCategories(freshCategories);
+        }
+      );
+      setCategories(cachedCategories);
     } catch (error) {
       console.error("[LoadFast] Error loading categories:", error);
     }
@@ -639,6 +644,7 @@ export default function TextExpander() {
 
       if (authState.isAuthenticated) {
         await loadSnippets();
+        // Don't call loadCategories() here - already called in useEffect
       }
     } catch (error) {
       console.error("[LoadFast] Error checking initial auth status:", error);
