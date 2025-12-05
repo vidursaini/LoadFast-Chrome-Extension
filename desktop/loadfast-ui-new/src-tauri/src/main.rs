@@ -16,31 +16,64 @@ fn start_daemon_if_needed() {
 
     // Use full path since GUI apps don't inherit shell PATH
     // Use --unmanaged to fork daemon directly instead of using launchctl
-    let loadfast_paths = [
-        "/usr/local/bin/loadfast",
-        "/opt/homebrew/bin/loadfast",
+
+    #[cfg(target_os = "macos")]
+    let loadfast_paths: Vec<std::path::PathBuf> = vec![
+        std::path::PathBuf::from("/usr/local/bin/loadfast"),
+        std::path::PathBuf::from("/opt/homebrew/bin/loadfast"),
+    ];
+
+    #[cfg(target_os = "windows")]
+    let loadfast_paths: Vec<std::path::PathBuf> = {
+        let mut paths = Vec::new();
+
+        // Check LOCALAPPDATA\LoadFast\loadfast.exe (primary install location)
+        if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") {
+            paths.push(std::path::PathBuf::from(local_app_data).join("LoadFast").join("loadfast.exe"));
+        }
+
+        // Check Program Files
+        if let Some(program_files) = std::env::var_os("PROGRAMFILES") {
+            paths.push(std::path::PathBuf::from(program_files).join("LoadFast").join("loadfast.exe"));
+        }
+
+        // Check user's home directory
+        if let Some(user_profile) = std::env::var_os("USERPROFILE") {
+            paths.push(std::path::PathBuf::from(user_profile).join(".loadfast").join("loadfast.exe"));
+        }
+
+        paths
+    };
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let loadfast_paths: Vec<std::path::PathBuf> = vec![
+        std::path::PathBuf::from("/usr/local/bin/loadfast"),
     ];
 
     for path in &loadfast_paths {
-        if std::path::Path::new(path).exists() {
+        if path.exists() {
             let result = std::process::Command::new(path)
                 .args(["start", "--unmanaged"])
                 .spawn();
 
             match result {
                 Ok(_) => {
-                    println!("[LoadFast UI] Daemon start command issued via {}", path);
+                    println!("[LoadFast UI] Daemon start command issued via {:?}", path);
                     return;
                 }
                 Err(e) => {
-                    eprintln!("[LoadFast UI] Failed to start daemon via {}: {}", path, e);
+                    eprintln!("[LoadFast UI] Failed to start daemon via {:?}: {}", path, e);
                 }
             }
         }
     }
 
     // Fallback: try from target directory (for development)
+    #[cfg(target_os = "windows")]
+    let target_path = std::path::PathBuf::from("../target/debug/loadfast.exe");
+    #[cfg(not(target_os = "windows"))]
     let target_path = std::path::PathBuf::from("../target/debug/loadfast");
+
     if target_path.exists() {
         if let Err(e) = std::process::Command::new(&target_path)
             .args(["start", "--unmanaged"])

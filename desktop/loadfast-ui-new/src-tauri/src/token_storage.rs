@@ -10,6 +10,12 @@ use thiserror::Error;
 #[cfg(target_os = "macos")]
 use security_framework::passwords::{delete_generic_password, get_generic_password, set_generic_password};
 
+#[cfg(target_os = "windows")]
+use windows::Win32::Security::Credentials::{
+    CredDeleteW, CredReadW, CredWriteW, CREDENTIALW,
+    CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC,
+};
+
 const SERVICE_NAME: &str = "LoadFast";
 const TOKEN_ACCOUNT: &str = "api_token";
 
@@ -43,7 +49,43 @@ pub fn store_token(token: &str) -> Result<()> {
         Ok(())
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        use std::ffi::OsStr;
+        use std::os::windows::ffi::OsStrExt;
+
+        let target_name: Vec<u16> = OsStr::new(&format!("{}:{}", SERVICE_NAME, TOKEN_ACCOUNT))
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+
+        let credential_blob: Vec<u8> = token.as_bytes().to_vec();
+
+        let credential = CREDENTIALW {
+            Flags: 0,
+            Type: CRED_TYPE_GENERIC,
+            TargetName: windows::core::PWSTR(target_name.as_ptr() as *mut u16),
+            Comment: windows::core::PWSTR::null(),
+            LastWritten: Default::default(),
+            CredentialBlobSize: credential_blob.len() as u32,
+            CredentialBlob: credential_blob.as_ptr() as *mut u8,
+            Persist: CRED_PERSIST_LOCAL_MACHINE,
+            AttributeCount: 0,
+            Attributes: std::ptr::null_mut(),
+            TargetAlias: windows::core::PWSTR::null(),
+            UserName: windows::core::PWSTR::null(),
+        };
+
+        unsafe {
+            CredWriteW(&credential, 0)
+                .map_err(|e| TokenStorageError::StoreFailed(e.to_string()))?;
+        }
+
+        println!("[LoadFast] Token stored securely in Windows Credential Manager");
+        Ok(())
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         println!("[LoadFast] Token storage not implemented for this OS");
         Ok(())
@@ -67,7 +109,51 @@ pub fn retrieve_token() -> Result<String> {
             .map_err(|e| TokenStorageError::RetrieveFailed(e.to_string()))
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        use std::ffi::OsStr;
+        use std::os::windows::ffi::OsStrExt;
+        use std::slice;
+
+        let target_name: Vec<u16> = OsStr::new(&format!("{}:{}", SERVICE_NAME, TOKEN_ACCOUNT))
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+
+        let mut credential: *mut CREDENTIALW = std::ptr::null_mut();
+
+        unsafe {
+            CredReadW(
+                windows::core::PCWSTR(target_name.as_ptr()),
+                CRED_TYPE_GENERIC,
+                0,
+                &mut credential,
+            )
+            .map_err(|e| {
+                if e.code().0 as u32 == 0x80070490 {
+                    // ERROR_NOT_FOUND
+                    TokenStorageError::NotFound
+                } else {
+                    TokenStorageError::RetrieveFailed(e.to_string())
+                }
+            })?;
+
+            if credential.is_null() {
+                return Err(TokenStorageError::NotFound);
+            }
+
+            let cred_ref = &*credential;
+            let blob_slice = slice::from_raw_parts(
+                cred_ref.CredentialBlob,
+                cred_ref.CredentialBlobSize as usize,
+            );
+
+            String::from_utf8(blob_slice.to_vec())
+                .map_err(|e| TokenStorageError::RetrieveFailed(e.to_string()))
+        }
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         Err(TokenStorageError::NotFound)
     }
@@ -90,7 +176,37 @@ pub fn delete_token() -> Result<()> {
         Ok(())
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        use std::ffi::OsStr;
+        use std::os::windows::ffi::OsStrExt;
+
+        let target_name: Vec<u16> = OsStr::new(&format!("{}:{}", SERVICE_NAME, TOKEN_ACCOUNT))
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+
+        unsafe {
+            CredDeleteW(
+                windows::core::PCWSTR(target_name.as_ptr()),
+                CRED_TYPE_GENERIC,
+                0,
+            )
+            .map_err(|e| {
+                if e.code().0 as u32 == 0x80070490 {
+                    // ERROR_NOT_FOUND
+                    TokenStorageError::NotFound
+                } else {
+                    TokenStorageError::DeleteFailed(e.to_string())
+                }
+            })?;
+        }
+
+        println!("[LoadFast] Token deleted from Windows Credential Manager");
+        Ok(())
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         Ok(())
     }
