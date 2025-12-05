@@ -68,24 +68,29 @@ fn start_daemon_if_needed() {
         }
     }
 
-    // Fallback: try from target directory (for development)
-    #[cfg(target_os = "windows")]
-    let target_path = std::path::PathBuf::from("../target/debug/loadfast.exe");
-    #[cfg(not(target_os = "windows"))]
-    let target_path = std::path::PathBuf::from("../target/debug/loadfast");
+    // Fallback: try from same directory as this executable (for development builds)
+    if let Ok(exe_path) = std::env::current_exe() {
+        if let Some(exe_dir) = exe_path.parent() {
+            #[cfg(target_os = "windows")]
+            let daemon_name = "loadfast.exe";
+            #[cfg(not(target_os = "windows"))]
+            let daemon_name = "loadfast";
 
-    if target_path.exists() {
-        if let Err(e) = std::process::Command::new(&target_path)
-            .args(["start", "--unmanaged"])
-            .spawn()
-        {
-            eprintln!("[LoadFast UI] Fallback daemon start also failed: {}", e);
-        } else {
-            println!("[LoadFast UI] Daemon start command issued via {:?}", target_path);
+            let target_path = exe_dir.join(daemon_name);
+            if target_path.exists() {
+                if let Err(e) = std::process::Command::new(&target_path)
+                    .args(["start", "--unmanaged"])
+                    .spawn()
+                {
+                    eprintln!("[LoadFast UI] Fallback daemon start failed for {:?}: {}", target_path, e);
+                } else {
+                    println!("[LoadFast UI] Daemon start command issued via {:?}", target_path);
+                    return;
+                }
+            }
         }
-    } else {
-        eprintln!("[LoadFast UI] Could not find loadfast binary");
     }
+    eprintln!("[LoadFast UI] Could not find loadfast binary");
 }
 
 // Search mode structures for IPC with LoadFast
