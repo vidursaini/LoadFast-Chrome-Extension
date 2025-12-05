@@ -37,7 +37,7 @@ impl<'a> NotificationManager<'a> {
     }
 
     pub fn notify_start(&self) {
-        self.notify("Espanso is running!");
+        self.notify("LoadFast is running!");
     }
 
     pub fn notify_config_reloaded(&self, is_manual_restart: bool) {
@@ -45,7 +45,7 @@ impl<'a> NotificationManager<'a> {
             self.notify("Configuration reloaded!");
         } else {
             self.notify(
-        "Configuration reloaded! Espanso automatically loads new changes as soon as you save them.",
+        "Configuration reloaded! LoadFast automatically loads new changes as soon as you save them.",
       );
         }
     }
@@ -63,9 +63,9 @@ impl loadfast_engine::process::NotificationManager for NotificationManager<'_> {
         }
 
         if enabled {
-            self.notify("Espanso enabled!");
+            self.notify("LoadFast enabled!");
         } else {
-            self.notify("Espanso disabled!");
+            self.notify("LoadFast disabled!");
         }
     }
 
