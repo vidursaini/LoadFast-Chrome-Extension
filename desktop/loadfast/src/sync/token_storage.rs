@@ -12,8 +12,10 @@ use security_framework::passwords::{delete_generic_password, get_generic_passwor
 
 #[cfg(target_os = "windows")]
 use windows::Win32::Security::Credentials::{
-    CredDeleteW, CredReadW, CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC,
+    CredDeleteW, CredReadW, CredWriteW, CREDENTIALW, CRED_FLAGS, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC,
 };
+#[cfg(target_os = "windows")]
+use windows::core::{PCWSTR, PWSTR};
 
 #[cfg(target_os = "linux")]
 use secret_service::{EncryptionType, SecretService};
@@ -64,18 +66,18 @@ pub fn store_token(token: &str) -> Result<()> {
         let credential_blob: Vec<u8> = token.as_bytes().to_vec();
 
         let credential = CREDENTIALW {
-            Flags: 0,
+            Flags: CRED_FLAGS(0),
             Type: CRED_TYPE_GENERIC,
-            TargetName: target_name.as_ptr() as *mut u16,
-            Comment: std::ptr::null_mut(),
+            TargetName: PWSTR(target_name.as_ptr() as *mut u16),
+            Comment: PWSTR::null(),
             LastWritten: Default::default(),
             CredentialBlobSize: credential_blob.len() as u32,
             CredentialBlob: credential_blob.as_ptr() as *mut u8,
             Persist: CRED_PERSIST_LOCAL_MACHINE,
             AttributeCount: 0,
             Attributes: std::ptr::null_mut(),
-            TargetAlias: std::ptr::null_mut(),
-            UserName: std::ptr::null_mut(),
+            TargetAlias: PWSTR::null(),
+            UserName: PWSTR::null(),
         };
 
         unsafe {
@@ -154,9 +156,9 @@ pub fn retrieve_token() -> Result<String> {
         let mut credential: *mut CREDENTIALW = std::ptr::null_mut();
 
         unsafe {
-            CredReadW(target_name.as_ptr(), CRED_TYPE_GENERIC, 0, &mut credential)
+            CredReadW(PCWSTR(target_name.as_ptr()), CRED_TYPE_GENERIC, Some(0), &mut credential)
                 .map_err(|e| {
-                    if e.code().0 == 0x80070490 {
+                    if e.code().0 == 0x80070490u32 as i32 {
                         // ERROR_NOT_FOUND
                         TokenStorageError::NotFound
                     } else {
@@ -245,9 +247,9 @@ pub fn delete_token() -> Result<()> {
             .collect();
 
         unsafe {
-            CredDeleteW(target_name.as_ptr(), CRED_TYPE_GENERIC, 0)
+            CredDeleteW(PCWSTR(target_name.as_ptr()), CRED_TYPE_GENERIC, None)
                 .map_err(|e| {
-                    if e.code().0 == 0x80070490 {
+                    if e.code().0 == 0x80070490u32 as i32 {
                         // ERROR_NOT_FOUND
                         TokenStorageError::NotFound
                     } else {

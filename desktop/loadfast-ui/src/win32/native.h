@@ -25,7 +25,7 @@
 // Explicitly define this constant as we need to use it from the Rust side
 // https://docs.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation
 #define MAX_FILE_PATH 260
-#define MAX_ICON_COUNT 3
+#define MAX_ICON_COUNT 16
 
 #define UI_EVENT_TYPE_ICON_CLICK 1
 #define UI_EVENT_TYPE_CONTEXT_MENU_CLICK 2

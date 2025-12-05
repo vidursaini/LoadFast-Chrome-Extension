@@ -42,7 +42,7 @@ use crate::{event::UIEvent, icons::TrayIcon, menu::Menu, UIEventCallback, UIEven
 
 // IMPORTANT: if you change these, also edit the native.h file.
 const MAX_FILE_PATH: usize = 260;
-const MAX_ICON_COUNT: usize = 3;
+const MAX_ICON_COUNT: usize = 16;
 
 const UI_EVENT_TYPE_ICON_CLICK: i32 = 1;
 const UI_EVENT_TYPE_CONTEXT_MENU_CLICK: i32 = 2;
@@ -371,6 +371,6 @@ mod tests {
     #[test]
     fn constants_are_not_changed_by_mistake() {
         assert_eq!(MAX_FILE_PATH, 260);
-        assert_eq!(MAX_ICON_COUNT, 3);
+        assert_eq!(MAX_ICON_COUNT, 16);
     }
 }

@@ -12,7 +12,7 @@ use security_framework::passwords::{delete_generic_password, get_generic_passwor
 
 #[cfg(target_os = "windows")]
 use windows::Win32::Security::Credentials::{
-    CredDeleteW, CredReadW, CredWriteW, CREDENTIALW,
+    CredDeleteW, CredReadW, CredWriteW, CREDENTIALW, CRED_FLAGS,
     CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC,
 };
 
@@ -62,7 +62,7 @@ pub fn store_token(token: &str) -> Result<()> {
         let credential_blob: Vec<u8> = token.as_bytes().to_vec();
 
         let credential = CREDENTIALW {
-            Flags: 0,
+            Flags: CRED_FLAGS(0),
             Type: CRED_TYPE_GENERIC,
             TargetName: windows::core::PWSTR(target_name.as_ptr() as *mut u16),
             Comment: windows::core::PWSTR::null(),
@@ -126,7 +126,7 @@ pub fn retrieve_token() -> Result<String> {
             CredReadW(
                 windows::core::PCWSTR(target_name.as_ptr()),
                 CRED_TYPE_GENERIC,
-                0,
+                Some(0),
                 &mut credential,
             )
             .map_err(|e| {
@@ -190,7 +190,7 @@ pub fn delete_token() -> Result<()> {
             CredDeleteW(
                 windows::core::PCWSTR(target_name.as_ptr()),
                 CRED_TYPE_GENERIC,
-                0,
+                None,
             )
             .map_err(|e| {
                 if e.code().0 as u32 == 0x80070490 {
