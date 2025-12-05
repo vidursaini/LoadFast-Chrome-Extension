@@ -1,6 +1,6 @@
 [package]
 name = "loadfast"
-version = "2.3.0"
+version = "1.0.0"
 authors = ["LoadFast Team"]
 license = "GPL-3.0"
 description = "Cross-platform Text Expander written in Rust"
