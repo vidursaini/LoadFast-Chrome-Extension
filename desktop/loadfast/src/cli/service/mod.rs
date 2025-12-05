@@ -102,7 +102,7 @@ fn service_main(args: CliModuleArgs) -> i32 {
         std::thread::sleep(std::time::Duration::from_millis(300));
         return start_main(&paths, &paths_overrides, sub_args);
     } else {
-        eprintln!("Invalid usage, please run `espanso service --help` for more information.");
+        eprintln!("Invalid usage, please run `loadfast service --help` for more information.");
     }
 
     SERVICE_SUCCESS
@@ -111,7 +111,7 @@ fn service_main(args: CliModuleArgs) -> i32 {
 fn start_main(paths: &Paths, _paths_overrides: &PathsOverrides, args: &ArgMatches) -> i32 {
     let lock_file = acquire_worker_lock(&paths.runtime);
     if lock_file.is_none() {
-        error_eprintln!("espanso is already running!");
+        error_eprintln!("LoadFast is already running!");
         return SERVICE_ALREADY_RUNNING;
     }
     drop(lock_file);
@@ -141,7 +141,7 @@ fn start_main(paths: &Paths, _paths_overrides: &PathsOverrides, args: &ArgMatche
     while now.elapsed() < std::time::Duration::from_secs(5) {
         let lock_file = acquire_worker_lock(&paths.runtime);
         if lock_file.is_none() {
-            info_println!("espanso started correctly!");
+            info_println!("LoadFast started correctly!");
             return SERVICE_SUCCESS;
         }
         drop(lock_file);
@@ -152,10 +152,10 @@ fn start_main(paths: &Paths, _paths_overrides: &PathsOverrides, args: &ArgMatche
     error_eprintln!("unable to start service: timed out");
 
     error_eprintln!(
-    "Hint: sometimes this happens because another Espanso process is left running for some reason."
+    "Hint: sometimes this happens because another LoadFast process is left running for some reason."
   );
     error_eprintln!(
-    "      Please try running 'espanso restart' or manually killing all Espanso processes, then try again."
+    "      Please try running 'loadfast restart' or manually killing all LoadFast processes, then try again."
   );
 
     SERVICE_TIMED_OUT
@@ -164,13 +164,13 @@ fn start_main(paths: &Paths, _paths_overrides: &PathsOverrides, args: &ArgMatche
 fn stop_main(paths: &Paths) -> i32 {
     let lock_file = acquire_worker_lock(&paths.runtime);
     if lock_file.is_some() {
-        error_eprintln!("espanso is not running!");
+        error_eprintln!("LoadFast is not running!");
         return SERVICE_NOT_RUNNING;
     }
     drop(lock_file);
 
     if let Err(err) = stop::terminate_worker(&paths.runtime) {
-        error_eprintln!("unable to stop espanso: {}", err);
+        error_eprintln!("unable to stop LoadFast: {}", err);
         return SERVICE_FAILURE;
     }
 
@@ -180,11 +180,11 @@ fn stop_main(paths: &Paths) -> i32 {
 fn status_main(paths: &Paths) -> i32 {
     let lock_file = acquire_worker_lock(&paths.runtime);
     if lock_file.is_some() {
-        error_eprintln!("espanso is not running");
+        error_eprintln!("LoadFast is not running");
         return SERVICE_NOT_RUNNING;
     }
     drop(lock_file);
 
-    info_println!("espanso is running");
+    info_println!("LoadFast is running");
     SERVICE_SUCCESS
 }

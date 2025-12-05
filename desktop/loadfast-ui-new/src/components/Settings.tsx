@@ -127,7 +127,7 @@ export default function Settings({ onBack }: SettingsProps) {
         description: "Restarting LoadFast daemon",
       });
 
-      await invoke("restart_espanso");
+      await invoke("restart_loadfast");
 
       toast({
         title: "Success",

@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { EspansoVariable } from "../types";
+import type { LoadFastVariable } from "../types";
 
 export interface Snippet {
   id: string;
@@ -9,7 +9,7 @@ export interface Snippet {
   category: string;
   type: "text" | "code" | "template" | "message";
   isFavorite: boolean;
-  vars?: EspansoVariable[];
+  vars?: LoadFastVariable[];
 }
 
 export interface Category {

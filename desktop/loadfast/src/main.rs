@@ -17,7 +17,7 @@
  * along with espanso.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-// This is needed to avoid showing a console window when starting espanso on Windows
+// This is needed to avoid showing a console window when starting LoadFast on Windows
 #![windows_subsystem = "windows"]
 
 use std::path::PathBuf;
@@ -58,7 +58,7 @@ mod sync;
 mod util;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const LOG_FILE_NAME: &str = "espanso.log";
+const LOG_FILE_NAME: &str = "loadfast.log";
 
 static CLI_HANDLERS: LazyLock<Vec<CliModule>> = LazyLock::new(|| {
     vec![
@@ -94,7 +94,7 @@ fn main() {
     let mut clap_instance = App::new("loadfast")
     .version(VERSION)
     .long_version(VERSION)
-    .author("Federico Terzi and the espanso contributors")
+    .author("LoadFast")
     .about("A Privacy-first, Cross-platform Text Expander")
     .arg(
       Arg::with_name("v")
@@ -107,21 +107,21 @@ fn main() {
         .long("config_dir")
         .takes_value(true)
         .hidden(true)
-        .help("Specify a custom path from which espanso should read the configuration"),
+        .help("Specify a custom path from which LoadFast should read the configuration"),
     )
     .arg(
       Arg::with_name("package_dir")
         .long("package_dir")
         .takes_value(true)
         .hidden(true)
-        .help("Specify a custom path for the espanso package directory"),
+        .help("Specify a custom path for the LoadFast package directory"),
     )
     .arg(
       Arg::with_name("runtime_dir")
         .long("runtime_dir")
         .takes_value(true)
         .hidden(true)
-        .help("Specify a custom path for the espanso runtime directory"),
+        .help("Specify a custom path for the LoadFast runtime directory"),
     )
     .subcommand(
       SubCommand::with_name("env-path")
@@ -132,12 +132,12 @@ fn main() {
             .takes_value(false)
             .help("macOS only:Prompt for permissions if the operation requires elevated privileges."),
         )
-        .subcommand(SubCommand::with_name("register").about("Add 'espanso' command to PATH"))
-        .subcommand(SubCommand::with_name("unregister").about("Remove 'espanso' command from PATH"))
-        .about("Add or remove the 'espanso' command from the PATH"),
+        .subcommand(SubCommand::with_name("register").about("Add 'loadfast' command to PATH"))
+        .subcommand(SubCommand::with_name("unregister").about("Remove 'loadfast' command from PATH"))
+        .about("Add or remove the 'loadfast' command from the PATH"),
     )
     .subcommand(SubCommand::with_name("cmd")
-        .about("Send a command to the espanso daemon.")
+        .about("Send a command to the LoadFast daemon.")
         .subcommand(SubCommand::with_name("enable")
             .about("Enable expansions."))
         .subcommand(SubCommand::with_name("disable")
@@ -145,7 +145,7 @@ fn main() {
         .subcommand(SubCommand::with_name("toggle")
             .about("Enable/Disable expansions."))
         .subcommand(SubCommand::with_name("search")
-            .about("Open the Espanso's search bar."))
+            .about("Open the LoadFast search bar."))
     )
     .subcommand(SubCommand::with_name("auth")
         .about("Manage LoadFast authentication with loadfast.store")
@@ -229,7 +229,7 @@ fn main() {
         .arg(Arg::with_name("target_file")
             .help(r#"Defaults to "match/base.yml", it contains the relative path of the file you want to edit,
 such as 'config/default.yml' or 'match/base.yml'.
-For convenience, you can also specify the name directly and Espanso will figure out the path.
+For convenience, you can also specify the name directly and LoadFast will figure out the path.
 For example, specifying 'email' is equivalent to 'match/email.yml'."#))
     )
     .subcommand(
@@ -348,7 +348,7 @@ For example, specifying 'email' is equivalent to 'match/email.yml'."#))
     )
     .subcommand(
       SubCommand::with_name("path")
-        .about("Prints all the espanso directory paths to easily locate configuration and matches.")
+        .about("Prints all the LoadFast directory paths to easily locate configuration and matches.")
         .subcommand(SubCommand::with_name("config").about("Print the current config folder path."))
         .subcommand(
           SubCommand::with_name("packages").about("Print the current packages folder path."),
@@ -368,35 +368,35 @@ For example, specifying 'email' is equivalent to 'match/email.yml'."#))
     )
     .subcommand(
       SubCommand::with_name("service")
-        .subcommand(SubCommand::with_name("register").about("Register espanso as a system service"))
+        .subcommand(SubCommand::with_name("register").about("Register LoadFast as a system service"))
         .subcommand(
-          SubCommand::with_name("unregister").about("Unregister espanso from system services"),
+          SubCommand::with_name("unregister").about("Unregister LoadFast from system services"),
         )
         .subcommand(
           SubCommand::with_name("check")
-            .about("Check if espanso is registered as a system service"),
+            .about("Check if LoadFast is registered as a system service"),
         )
         .subcommand(SubCommand::with_name("start")
-        .about("Start espanso as a service")
+        .about("Start LoadFast as a service")
         .arg(
             Arg::with_name("unmanaged")
                 .long("unmanaged")
                 .required(false)
                 .takes_value(false)
-                .help("Run espanso as an unmanaged service (avoid system manager)"),
+                .help("Run LoadFast as an unmanaged service (avoid system manager)"),
         ))
         .subcommand(SubCommand::with_name("restart")
-        .about("Restart the espanso service")
+        .about("Restart the LoadFast service")
         .arg(
             Arg::with_name("unmanaged")
                 .long("unmanaged")
                 .required(false)
                 .takes_value(false)
         ))
-        .subcommand(SubCommand::with_name("stop").about("Stop espanso service"))
+        .subcommand(SubCommand::with_name("stop").about("Stop LoadFast service"))
         .subcommand(
-        SubCommand::with_name("status").about("Check if the espanso daemon is running or not."))
-        .about("A collection of commands to manage the Espanso service (for example, enabling auto-start on system boot)."),
+        SubCommand::with_name("status").about("Check if the LoadFast daemon is running or not."))
+        .about("A collection of commands to manage the LoadFast service (for example, enabling auto-start on system boot)."),
     )
     .subcommand(SubCommand::with_name("match")
         .about("List and execute matches from the CLI")
@@ -488,14 +488,14 @@ SubCommand::with_name("install")
         .long("git")
         .required(false)
         .takes_value(true)
-        .help("Git repository from which espanso should install the package."),
+        .help("Git repository from which LoadFast should install the package."),
     )
     .arg(
       Arg::with_name("git-branch")
         .long("git-branch")
         .required(false)
         .takes_value(true)
-        .help("Force espanso to search for the package on a specific git branch"),
+        .help("Force LoadFast to search for the package on a specific git branch"),
     )
     .arg(
       Arg::with_name("force")
@@ -509,14 +509,14 @@ SubCommand::with_name("install")
         .long("refresh-index")
         .required(false)
         .takes_value(false)
-        .help("Request a fresh copy of the Espanso Hub package index instead of using the cached version.")
+        .help("Request a fresh copy of the package index instead of using the cached version.")
     )
     .arg(
       Arg::with_name("use-native-git")
         .long("use-native-git")
         .required(false)
         .takes_value(false)
-        .help("If specified, espanso will use the 'git' command instead of trying direct methods."),
+        .help("If specified, LoadFast will use the 'git' command instead of trying direct methods."),
     ))
         .subcommand(
           SubCommand::with_name("uninstall")
@@ -611,7 +611,7 @@ SubCommand::with_name("install")
         }
 
         // When started from a Linux app image, override the default handler with the launcher
-        // to start espanso when launching it directly
+        // to start LoadFast when launching it directly
         if std::env::var_os("APPIMAGE").is_some() {
             handler = CLI_HANDLERS.iter().find(|cli| cli.subcommand == "launcher");
         }
@@ -656,7 +656,7 @@ SubCommand::with_name("install")
 
         // If explicitly requested, we show the Dock icon on macOS
         // We need to enable this selectively, otherwise we would end up with multiple
-        // dock icons due to the multi-process nature of espanso.
+        // dock icons due to the multi-process nature of LoadFast.
         #[cfg(target_os = "macos")]
         if handler.show_in_dock {
             loadfast_mac_utils::convert_to_foreground_app();
@@ -665,11 +665,11 @@ SubCommand::with_name("install")
         let mut cli_args: CliModuleArgs = CliModuleArgs::default();
 
         if handler.requires_paths || handler.requires_config {
-            let force_config_path = get_path_override(&matches, "config_dir", "ESPANSO_CONFIG_DIR");
+            let force_config_path = get_path_override(&matches, "config_dir", "LOADFAST_CONFIG_DIR");
             let force_package_path =
-                get_path_override(&matches, "package_dir", "ESPANSO_PACKAGE_DIR");
+                get_path_override(&matches, "package_dir", "LOADFAST_PACKAGE_DIR");
             let force_runtime_path =
-                get_path_override(&matches, "runtime_dir", "ESPANSO_RUNTIME_DIR");
+                get_path_override(&matches, "runtime_dir", "LOADFAST_RUNTIME_DIR");
 
             let paths = crate::path::resolve_paths(
                 force_config_path.as_deref(),
@@ -766,7 +766,7 @@ fn get_path_override(matches: &ArgMatches, argument: &str, env_var: &str) -> Opt
 /// of the same command.
 /// I found `App::visible_alias("alias")` but it only works on the same level,
 /// like:
-/// `espanso service start` for `espanso service st`
+/// `loadfast service start` for `loadfast service st`
 fn preprocess_aliases(mut args: Vec<String>) -> Vec<String> {
     // make sure the vec is not empty
     debug_assert!(
@@ -789,7 +789,7 @@ fn preprocess_aliases(mut args: Vec<String>) -> Vec<String> {
             let command = args[index].clone();
 
             // Check if this is already a proper subcommand structure
-            // (e.g., "espanso service start" should not be transformed)
+            // (e.g., "loadfast service start" should not be transformed)
             let is_already_expanded = if index + 1 < args.len() {
                 matches!(command.as_str(), "service" | "package")
             } else {

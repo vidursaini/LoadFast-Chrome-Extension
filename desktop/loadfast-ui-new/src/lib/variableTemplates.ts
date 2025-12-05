@@ -1,10 +1,10 @@
-import type { EspansoVariable } from "../types";
+import type { LoadFastVariable } from "../types";
 
 /**
  * Predefined variable templates for common use cases.
  * These can be quickly added to snippets via the UI.
  */
-export const VARIABLE_TEMPLATES: Record<string, EspansoVariable> = {
+export const VARIABLE_TEMPLATES: Record<string, LoadFastVariable> = {
   // Date templates
   today: {
     name: "date",
@@ -150,7 +150,7 @@ export const TEMPLATE_GROUPS = [
 /**
  * Get a variable template by key
  */
-export function getVariableTemplate(key: string): EspansoVariable | undefined {
+export function getVariableTemplate(key: string): LoadFastVariable | undefined {
   return VARIABLE_TEMPLATES[key];
 }
 
@@ -161,7 +161,7 @@ export function getVariableTemplate(key: string): EspansoVariable | undefined {
 export function createVariableFromTemplate(
   templateKey: string,
   existingNames: string[]
-): EspansoVariable | undefined {
+): LoadFastVariable | undefined {
   const template = VARIABLE_TEMPLATES[templateKey];
   if (!template) return undefined;
 

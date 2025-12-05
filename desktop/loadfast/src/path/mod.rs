@@ -327,10 +327,10 @@ fn is_portable_mode() -> bool {
 }
 
 const LEGACY_RUNTIME_DIR_CANDIDATES_FILE: &[&str] = &[
-    "espanso.log",
-    "espanso.lock",
-    "espanso-worker.lock",
-    "espanso-daemon.lock",
+    "loadfast.log",
+    "loadfast.lock",
+    "loadfast-worker.lock",
+    "loadfast-daemon.lock",
 ];
 
 // Run an heuristic to determine if the given directory

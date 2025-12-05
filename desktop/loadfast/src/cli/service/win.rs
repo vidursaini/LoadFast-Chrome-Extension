@@ -38,7 +38,7 @@ pub fn register() -> Result<()> {
 pub fn unregister() -> Result<()> {
     let shortcut_path = get_startup_shortcut_file()?;
     if !shortcut_path.is_file() {
-        error_eprintln!("could not unregister espanso, as it's not registered");
+        error_eprintln!("could not unregister LoadFast, as it's not registered");
         return Err(UnregisterError::EntryNotFound.into());
     }
 
@@ -66,14 +66,14 @@ pub fn is_registered() -> bool {
                     let current_path = std::env::current_exe().expect("unable to get exec path");
 
                     if current_path != target_path {
-                        warn_eprintln!("WARNING: Espanso is already registered as a service, but it points to another executable,");
+                        warn_eprintln!("WARNING: LoadFast is already registered as a service, but it points to another executable,");
                         warn_eprintln!("which can create some inconsistencies.");
                         warn_eprintln!(
-              "To fix the problem, unregister and register espanso again with these commands:"
+              "To fix the problem, unregister and register LoadFast again with these commands:"
             );
                         warn_eprintln!("");
-                        warn_eprintln!("   espanso service unregister");
-                        warn_eprintln!("   espanso service register");
+                        warn_eprintln!("   loadfast service unregister");
+                        warn_eprintln!("   loadfast service register");
                         warn_eprintln!("");
                     }
 
@@ -122,7 +122,7 @@ fn get_startup_dir() -> Result<PathBuf> {
 
 fn get_startup_shortcut_file() -> Result<PathBuf> {
     let parent = get_startup_dir()?;
-    Ok(parent.join("espanso.lnk"))
+    Ok(parent.join("loadfast.lnk"))
 }
 
 fn get_shortcut_target_file(shortcut_path: &Path) -> Result<PathBuf> {

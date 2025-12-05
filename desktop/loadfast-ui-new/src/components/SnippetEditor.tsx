@@ -17,7 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./ui/select";
-import { Snippet, EspansoVariable } from "../types";
+import { Snippet, LoadFastVariable } from "../types";
 import RichTextEditor from "./RichTextEditor";
 import { VariablesEditor } from "./VariablesEditor";
 
@@ -52,12 +52,12 @@ const SnippetEditor: React.FC<Props> = ({
     setSnippet((prev) => ({ ...prev, content }));
   };
 
-  const handleVariablesChange = (vars: EspansoVariable[]) => {
+  const handleVariablesChange = (vars: LoadFastVariable[]) => {
     setSnippet((prev) => ({ ...prev, vars }));
   };
 
   // Handle adding a variable from the toolbar dropdown
-  const handleAddVariableFromToolbar = (variable: EspansoVariable) => {
+  const handleAddVariableFromToolbar = (variable: LoadFastVariable) => {
     // Check if variable with same name already exists
     const existingVars = snippet.vars || [];
     const exists = existingVars.some((v) => v.name === variable.name);

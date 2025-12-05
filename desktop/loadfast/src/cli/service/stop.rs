@@ -52,10 +52,10 @@ pub fn terminate_worker(runtime_dir: &Path) -> Result<()> {
     }
 
     warn_eprintln!(
-        "unable to gracefully terminate espanso (timed-out), trying to force the termination..."
+        "unable to gracefully terminate LoadFast (timed-out), trying to force the termination..."
     );
 
-    forcefully_terminate_espanso();
+    forcefully_terminate_loadfast();
 
     if wait_for_worker_to_be_stopped(runtime_dir) {
         return Ok(());
@@ -87,24 +87,24 @@ fn wait_for_worker_to_be_stopped(runtime_dir: &Path) -> bool {
     false
 }
 
-fn forcefully_terminate_espanso() {
+fn forcefully_terminate_loadfast() {
     let mut sys =
         System::new_with_specifics(RefreshKind::new().with_processes(ProcessRefreshKind::new()));
     sys.refresh_processes_specifics(ProcessRefreshKind::new());
 
     let target_process_names = if cfg!(target_os = "windows") {
-        vec!["espanso.exe", "espansod.exe"]
+        vec!["loadfast.exe", "loadfastd.exe"]
     } else {
         vec!["loadfast"]
     };
 
     let current_pid = std::process::id();
 
-    // We want to terminate all Espanso processes except this one
+    // We want to terminate all LoadFast processes except this one
     for (pid, process) in sys.processes() {
         if target_process_names.contains(&process.name()) && pid.as_u32() != current_pid {
             let str_pid = pid.as_u32().to_string();
-            info_println!("killing espanso process with PID: {}", str_pid);
+            info_println!("killing LoadFast process with PID: {}", str_pid);
 
             if cfg!(target_os = "windows") {
                 let _ = Command::new("taskkill")

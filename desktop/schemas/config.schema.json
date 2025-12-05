@@ -57,7 +57,7 @@
       "type": "boolean"
     },
     "backspace_limit": {
-      "description": "How many backspace espanso tracks to correct misspelled keywordsMaximum number of backspace presses espanso keeps track of. For example, this is needed to correctly expand even if typos are typed. Default 5",
+      "description": "How many backspace LoadFast tracks to correct misspelled keywordsMaximum number of backspace presses LoadFast keeps track of. For example, this is needed to correctly expand even if typos are typed. Default 5",
       "default": 5,
       "type": "number"
     },
@@ -83,7 +83,7 @@
       }
     },
     "preserve_keyboard": {
-      "description": "If true, Espanso will attempt to preserve the previous clipboard content after an expansion has taken place.",
+      "description": "If true, LoadFast will attempt to preserve the previous clipboard content after an expansion has taken place.",
       "default": true,
       "type": "boolean"
     },
@@ -96,7 +96,7 @@
       "type": "string"
     },
     "show_icon": {
-      "description": "Hide the Espanso status icon on the macOS menu bar or the Windows system tray",
+      "description": "Hide the LoadFast status icon on the macOS menu bar or the Windows system tray",
       "type": "boolean"
     },
     "show_notifications": {
@@ -104,7 +104,7 @@
       "type": "boolean"
     },
     "toggle_key": {
-      "description": "Defines the key that disables/enables espanso when double pressed.",
+      "description": "Defines the key that disables/enables LoadFast when double pressed.",
       "type": "string",
       "enum": [
         "OFF",
@@ -123,12 +123,12 @@
       ]
     },
     "win32_exclude_orphan_events": {
-      "description": "If true, filter out keyboard events without an explicit HID device source on Windows. This is needed to filter out the software-generated events, including those from Espanso, but might need to be disabled when using some software-level keyboards. Disabling this option might conflict with the undo feature.",
+      "description": "If true, filter out keyboard events without an explicit HID device source on Windows. This is needed to filter out the software-generated events, including those from LoadFast, but might need to be disabled when using some software-level keyboards. Disabling this option might conflict with the undo feature.",
       "default": true,
       "type": "boolean"
     },
     "win32_keyboard_layout_cache_interval": {
-      "description": "The maximum interval (in milliseconds) for which a keyboard layout can be cached. If switching often between different layouts, you could lower this amount to avoid the \"lost detection\" effect described in this issue: https://github.com/federico-terzi/espanso/issues/745.",
+      "description": "The maximum interval (in milliseconds) for which a keyboard layout can be cached. If switching often between different layouts, you could lower this amount to avoid the \"lost detection\" effect.",
       "type": "number",
       "default": 2000
     },
@@ -140,7 +140,7 @@
       }
     },
     "undo_backspace": {
-      "description": "When enabled, espanso automatically \"reverts\" an expansion if the user presses the Backspace key afterwards. This is not available on some platform/configurations.",
+      "description": "When enabled, LoadFast automatically \"reverts\" an expansion if the user presses the Backspace key afterwards. This is not available on some platform/configurations.",
       "type": "boolean",
       "default": true
     },
@@ -153,7 +153,7 @@
       "type": "string",
       "enum": ["clipboard", "inject", "auto"],
       "default": "auto",
-      "description": "The mechanism used to perform the injection. Espanso can either inject text by simulating keypresses (Inject backend) or by using the clipboard (Clipboard backend). Both of them have pros and cons, so the Auto backend is used by default to automatically choose the most appropriate one based on the situation. If for whatever reason the Auto backend is not appropriate, you can change this option to override it."
+      "description": "The mechanism used to perform the injection. LoadFast can either inject text by simulating keypresses (Inject backend) or by using the clipboard (Clipboard backend). Both of them have pros and cons, so the Auto backend is used by default to automatically choose the most appropriate one based on the situation. If for whatever reason the Auto backend is not appropriate, you can change this option to override it."
     },
     "clipboard_threshold": {
       "type": "number",
@@ -171,12 +171,12 @@
       "description": "Restores ALT-code functionality to Windows."
     },
     "enable": {
-      "description": "If false, Espanso will be disabled for the current configuration. This option can be used to selectively disable espanso when using a specific application (by creating an app-specific config).",
+      "description": "If false, LoadFast will be disabled for the current configuration. This option can be used to selectively disable LoadFast when using a specific application (by creating an app-specific config).",
       "type": "boolean",
       "default": "false"
     },
     "evdev_modifier_delay": {
-      "description": "Extra delay to apply when injecting modifiers under the EVDEV backend (Wayland). This is useful on Wayland if espanso is injecting seemingly random cased letters, for example\"Hi theRE1\" instead of \"Hi there!\". Increase if necessary, decrease to speed up the injection.",
+      "description": "Extra delay to apply when injecting modifiers under the EVDEV backend (Wayland). This is useful on Wayland if LoadFast is injecting seemingly random cased letters, for example\"Hi theRE1\" instead of \"Hi there!\". Increase if necessary, decrease to speed up the injection.",
       "type": "number",
       "default": 10
     },
@@ -225,7 +225,7 @@
     "pre_paste_delay": {
       "type": "number",
       "default": 300,
-      "description": "Delay (in ms) that espanso should wait to trigger the paste shortcut after copying the content in the clipboard. This is needed because if we trigger a \"paste\" shortcut before the content is actually copied in the clipboard, the operation will fail. If you see previous contents of the clipboard being inserted instead of the correct replacement, increase this value."
+      "description": "Delay (in ms) that LoadFast should wait to trigger the paste shortcut after copying the content in the clipboard. This is needed because if we trigger a \"paste\" shortcut before the content is actually copied in the clipboard, the operation will fail. If you see previous contents of the clipboard being inserted instead of the correct replacement, increase this value."
     },
     "restore_clipboard_delay": {
       "type": "number",

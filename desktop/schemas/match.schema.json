@@ -190,7 +190,7 @@
                 },
                 "debug": {
                   "type": "boolean",
-                  "description": "Add the result of the shell operation in the espanso logs"
+                  "description": "Add the result of the shell operation in the LoadFast logs"
                 }
               }
             },
@@ -1384,7 +1384,7 @@
       ]
     },
     "anchor": {
-      "$comment": "https://espanso.org/docs/matches/extensions/#anchors-and-aliases",
+      "$comment": "Anchors and aliases for YAML",
       "type": "string"
     },
     "form_field_definition": {
@@ -1437,7 +1437,7 @@
         },
         "trim_string_values": {
           "type": "boolean",
-          "description": "If you pass the values as a multiline string and this option is true, Espanso will trim the values and remove empty ones.",
+          "description": "If you pass the values as a multiline string and this option is true, LoadFast will trim the values and remove empty ones.",
           "default": false
         }
       }

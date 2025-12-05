@@ -40,7 +40,7 @@ import {
 } from "./components/ui/dialog";
 import RichTextEditor from "./components/RichTextEditor";
 import { VariablesEditor } from "./components/VariablesEditor";
-import type { EspansoVariable } from "./types";
+import type { LoadFastVariable } from "./types";
 import DOMPurify from "dompurify";
 import { sanitizeHtml } from "./utils/htmlUtils";
 import { verifyToken, clearAuthState } from "./lib/auth";
@@ -459,7 +459,7 @@ export default function TextExpander() {
     type: "text" as const,
     category: "",
     isFavorite: false,
-    vars: [] as EspansoVariable[],
+    vars: [] as LoadFastVariable[],
   });
   const [searchQuery, setSearchQuery] = useState("");
   const [isEditingSnippet, setIsEditingSnippet] = useState(false);

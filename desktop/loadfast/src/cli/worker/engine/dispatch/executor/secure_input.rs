@@ -33,7 +33,7 @@ impl SecureInputManagerAdapter {
 
 impl SecureInputManager for SecureInputManagerAdapter {
     fn display_secure_input_troubleshoot(&self) -> anyhow::Result<()> {
-        opener::open_browser("https://espanso.org/docs/next/troubleshooting/secure-input/")?;
+        // Documentation link removed - secure input troubleshooting handled internally
         Ok(())
     }
 

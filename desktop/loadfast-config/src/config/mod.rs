@@ -216,7 +216,7 @@ pub trait Config: Send + Sync {
 
     fn pretty_dump(&self) -> String {
         formatdoc! {"
-        [espanso config: {:?}]
+        [LoadFast config: {:?}]
 
         backend: {:?}
         enable: {:?}

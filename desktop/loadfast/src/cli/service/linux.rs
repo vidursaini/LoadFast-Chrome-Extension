@@ -41,7 +41,7 @@ pub fn register() -> Result<()> {
     }
 
     info_println!("creating service file in {:?}", service_file);
-    let loadfast_path = get_binary_path().expect("unable to get espanso executable path");
+    let loadfast_path = get_binary_path().expect("unable to get LoadFast executable path");
 
     let service_content = String::from(LINUX_SERVICE_CONTENT)
         .replace("{{{loadfast_path}}}", &loadfast_path.to_string_lossy());
@@ -84,7 +84,7 @@ pub fn unregister() -> Result<()> {
         return Err(UnregisterError::ServiceFileNotFound.into());
     }
 
-    info_println!("disabling espanso systemd service");
+    info_println!("disabling LoadFast systemd service");
 
     match Command::new("systemctl")
         .args(["--user", "disable", LINUX_SERVICE_NAME])
@@ -101,7 +101,7 @@ pub fn unregister() -> Result<()> {
         }
     }
 
-    info_println!("deleting espanso systemd entry");
+    info_println!("deleting LoadFast systemd entry");
     std::fs::remove_file(service_file)?;
 
     Ok(())
@@ -143,21 +143,21 @@ pub fn is_registered() -> bool {
                     let caps = EXEC_PATH_REGEX.captures(output).unwrap();
                     let path = caps.get(1).map_or("", |m| m.as_str());
                     let loadfast_path =
-                        get_binary_path().expect("unable to get espanso executable path");
+                        get_binary_path().expect("unable to get LoadFast executable path");
 
                     if loadfast_path.to_string_lossy() == path {
                         true
                     } else {
-                        error_eprintln!("Espanso is registered as a systemd service, but it points to another binary location:");
+                        error_eprintln!("LoadFast is registered as a systemd service, but it points to another binary location:");
                         error_eprintln!("");
                         error_eprintln!("  {}", path);
                         error_eprintln!("");
                         error_eprintln!(
                             "This could have been caused by an update that changed its location."
                         );
-                        error_eprintln!("To solve the problem, please unregister and register espanso again with these commands:");
+                        error_eprintln!("To solve the problem, please unregister and register LoadFast again with these commands:");
                         error_eprintln!("");
-                        error_eprintln!("  espanso service unregister && espanso service register");
+                        error_eprintln!("  loadfast service unregister && loadfast service register");
                         error_eprintln!("");
 
                         false
@@ -190,34 +190,34 @@ pub fn start_service() -> Result<()> {
         }
     } else {
         error_eprintln!(
-            "Systemd was not found in this system, which means espanso can't run in managed mode"
+            "Systemd was not found in this system, which means LoadFast can't run in managed mode"
         );
         error_eprintln!(
-            "You can run it in unmanaged mode with `espanso service start --unmanaged`"
+            "You can run it in unmanaged mode with `loadfast service start --unmanaged`"
         );
         error_eprintln!("");
         error_eprintln!(
-            "NOTE: unmanaged mode means espanso does not rely on the system service manager"
+            "NOTE: unmanaged mode means LoadFast does not rely on the system service manager"
         );
         error_eprintln!(
-            "      to run, but as a result, you are in charge of starting/stopping espanso"
+            "      to run, but as a result, you are in charge of starting/stopping LoadFast"
         );
         error_eprintln!("      when needed.");
         return Err(StartError::SystemdNotFound.into());
     }
 
     if !is_registered() {
-        error_eprintln!("Unable to start espanso as a service as it's not been registered.");
-        error_eprintln!("You can either register it first with `espanso service register` or");
+        error_eprintln!("Unable to start LoadFast as a service as it's not been registered.");
+        error_eprintln!("You can either register it first with `loadfast service register` or");
         error_eprintln!(
-            "you can run it in unmanaged mode with `espanso service start --unmanaged`"
+            "you can run it in unmanaged mode with `loadfast service start --unmanaged`"
         );
         error_eprintln!("");
         error_eprintln!(
-            "NOTE: unmanaged mode means espanso does not rely on the system service manager"
+            "NOTE: unmanaged mode means LoadFast does not rely on the system service manager"
         );
         error_eprintln!(
-            "      to run, but as a result, you are in charge of starting/stopping espanso"
+            "      to run, but as a result, you are in charge of starting/stopping LoadFast"
         );
         error_eprintln!("      when needed.");
         return Err(StartError::NotRegistered.into());
@@ -254,7 +254,7 @@ pub enum StartError {
     #[error("systemctl non-zero exit code")]
     SystemctlNonZeroExitCode,
 
-    #[error("failed to launch espanso service through systemctl")]
+    #[error("failed to launch LoadFast service through systemctl")]
     SystemctlStartFailed,
 }
 

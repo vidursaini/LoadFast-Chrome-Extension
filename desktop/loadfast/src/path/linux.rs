@@ -23,7 +23,7 @@ use std::path::PathBuf;
 use thiserror::Error;
 
 pub fn is_loadfast_in_path() -> bool {
-    PathBuf::from("/usr/local/bin/espanso").is_file()
+    PathBuf::from("/usr/local/bin/loadfast").is_file()
 }
 
 pub fn add_loadfast_to_path(_: bool) -> Result<()> {
@@ -50,7 +50,7 @@ pub fn add_loadfast_to_path(_: bool) -> Result<()> {
 }
 
 pub fn remove_loadfast_from_path(_: bool) -> Result<()> {
-    let target_link_path = PathBuf::from("/usr/local/bin/espanso");
+    let target_link_path = PathBuf::from("/usr/local/bin/loadfast");
 
     if std::fs::symlink_metadata(&target_link_path).is_err() {
         return Err(PathError::SymlinkNotFound.into());

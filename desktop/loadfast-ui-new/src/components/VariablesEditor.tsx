@@ -8,12 +8,12 @@ import {
   SelectValue,
 } from "./ui/select";
 import { VariableItem } from "./VariableItem";
-import type { EspansoVariable, VariableType } from "../types";
+import type { LoadFastVariable, VariableType } from "../types";
 import { Plus, ChevronDown, ChevronRight } from "lucide-react";
 
 interface VariablesEditorProps {
-  variables: EspansoVariable[];
-  onChange: (variables: EspansoVariable[]) => void;
+  variables: LoadFastVariable[];
+  onChange: (variables: LoadFastVariable[]) => void;
   onInsertPlaceholder?: (placeholder: string) => void;
 }
 
@@ -46,7 +46,7 @@ export function VariablesEditor({
       counter++;
     }
 
-    const newVariable: EspansoVariable = {
+    const newVariable: LoadFastVariable = {
       name,
       type: selectedType,
       params: getDefaultParams(selectedType),
@@ -60,7 +60,7 @@ export function VariablesEditor({
     }
   };
 
-  const handleUpdateVariable = (index: number, updated: EspansoVariable) => {
+  const handleUpdateVariable = (index: number, updated: LoadFastVariable) => {
     const newVariables = [...variables];
     newVariables[index] = updated;
     onChange(newVariables);
@@ -172,7 +172,7 @@ export function VariablesEditor({
   );
 }
 
-function getDefaultParams(type: VariableType): EspansoVariable["params"] {
+function getDefaultParams(type: VariableType): LoadFastVariable["params"] {
   switch (type) {
     case "date":
       return { format: "%Y-%m-%d" };

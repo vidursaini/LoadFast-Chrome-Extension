@@ -6,7 +6,7 @@ import { Search, FileText, MessageSquare, Code, Bot, Star } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
-// Search request item from Espanso
+// Search request item from LoadFast
 interface SearchRequestItem {
   id: string;
   label: string;

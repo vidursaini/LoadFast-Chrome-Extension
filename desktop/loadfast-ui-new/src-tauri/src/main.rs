@@ -55,7 +55,7 @@ fn start_daemon_if_needed() {
     }
 }
 
-// Search mode structures for IPC with Espanso
+// Search mode structures for IPC with LoadFast
 #[derive(Debug, Serialize, Deserialize, Clone)]
 struct SearchRequestItem {
     id: String,
@@ -103,7 +103,7 @@ struct Snippet {
 }
 
 // Define Snippet struct for YAML (File I/O)
-// Espanso uses different fields for different content types:
+// LoadFast uses different fields for different content types:
 // - `replace` for plain text (typed literally)
 // - `html` for HTML content (converted to plain text via html2text)
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -113,10 +113,10 @@ struct YamlSnippet {
     trigger: String,
     #[serde(default)]
     label: String,
-    // Plain text content - typed literally by Espanso
+    // Plain text content - typed literally by LoadFast
     #[serde(default, skip_serializing_if = "Option::is_none")]
     replace: Option<String>,
-    // HTML content - converted to plain text by Espanso's html2text before typing
+    // HTML content - converted to plain text by LoadFast's html2text before typing
     #[serde(default, skip_serializing_if = "Option::is_none")]
     html: Option<String>,
     #[serde(default)]
@@ -173,7 +173,7 @@ fn default_type() -> String {
     "text".to_string()
 }
 
-/// Detect if content contains HTML tags that should be processed by Espanso's HTML handler
+/// Detect if content contains HTML tags that should be processed by LoadFast's HTML handler
 fn is_html_content(content: &str) -> bool {
     if !content.contains('<') || !content.contains('>') {
         return false;
@@ -587,14 +587,14 @@ async fn fetch_snippets_from_server(
         *state_snippets = snippets.clone();
     }
 
-    // Write to YAML file for Espanso text expansion
+    // Write to YAML file for LoadFast text expansion
     if let Some(config_dir) = get_config_dir() {
         let base_match_path = config_dir.join("match").join("base.yml");
         if let Some(parent) = base_match_path.parent() {
             let _ = fs::create_dir_all(parent);
         }
         write_snippets_to_file(base_match_path.clone(), snippets.clone());
-        println!("Wrote {} snippets to {:?} for Espanso", snippets.len(), base_match_path);
+        println!("Wrote {} snippets to {:?} for LoadFast", snippets.len(), base_match_path);
     }
 
     Ok(snippets)
@@ -962,7 +962,7 @@ fn update_config(key: String, value: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn restart_espanso() -> Result<(), String> {
+fn restart_loadfast() -> Result<(), String> {
     println!("Restarting LoadFast daemon...");
 
     // Try to restart using loadfast command
@@ -1105,7 +1105,7 @@ fn main() {
             // Config commands
             get_config,
             update_config,
-            restart_espanso,
+            restart_loadfast,
             // Search mode commands
             get_is_search_mode,
             get_search_request,

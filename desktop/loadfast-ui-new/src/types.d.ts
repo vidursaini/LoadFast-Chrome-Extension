@@ -1,4 +1,4 @@
-// Variable types supported by Espanso extensions
+// Variable types supported by LoadFast extensions
 export type VariableType = 'date' | 'shell' | 'script' | 'clipboard' | 'choice' | 'random' | 'echo';
 
 // Date extension parameters
@@ -42,8 +42,8 @@ export interface EchoParams {
 // Union of all parameter types
 export type VariableParams = DateParams | ShellParams | ScriptParams | ChoiceParams | RandomParams | EchoParams | Record<string, unknown>;
 
-// Espanso variable definition
-export interface EspansoVariable {
+// LoadFast variable definition
+export interface LoadFastVariable {
   name: string;
   type: VariableType;
   params?: VariableParams;
@@ -58,7 +58,7 @@ export interface Snippet {
   category: string;
   type: "text" | "code" | "template" | "message";
   isFavorite: boolean;
-  vars?: EspansoVariable[];
+  vars?: LoadFastVariable[];
 }
 
 // Category interface

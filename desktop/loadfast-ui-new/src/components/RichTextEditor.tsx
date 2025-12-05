@@ -22,16 +22,16 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "./ui/tooltip";
-import type { EspansoVariable } from "../types";
+import type { LoadFastVariable } from "../types";
 
 interface RichTextEditorProps {
   content: string;
   onChange: (content: string) => void;
-  onAddVariable?: (variable: EspansoVariable) => void;
+  onAddVariable?: (variable: LoadFastVariable) => void;
 }
 
 // Quick variable presets that auto-add both placeholder and variable
-const QUICK_VARIABLES: { label: string; icon: React.ReactNode; variable: EspansoVariable }[] = [
+const QUICK_VARIABLES: { label: string; icon: React.ReactNode; variable: LoadFastVariable }[] = [
   {
     label: "Today's Date",
     icon: <Calendar className="w-4 h-4" />,
@@ -86,7 +86,7 @@ const RichTextEditor = ({ content, onChange, onAddVariable }: RichTextEditorProp
     }
   };
 
-  const insertVariable = (variable: EspansoVariable) => {
+  const insertVariable = (variable: LoadFastVariable) => {
     if (editor) {
       const placeholder = `{{${variable.name}}}`;
       editor.chain().focus().insertContent(placeholder).run();

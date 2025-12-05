@@ -10,7 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./ui/select";
-import type { EspansoVariable, VariableType, DateParams, ShellParams, ScriptParams, ChoiceParams, RandomParams, EchoParams } from "../types";
+import type { LoadFastVariable, VariableType, DateParams, ShellParams, ScriptParams, ChoiceParams, RandomParams, EchoParams } from "../types";
 import {
   Calendar,
   Terminal,
@@ -28,8 +28,8 @@ import {
 } from "lucide-react";
 
 interface VariableItemProps {
-  variable: EspansoVariable;
-  onUpdate: (variable: EspansoVariable) => void;
+  variable: LoadFastVariable;
+  onUpdate: (variable: LoadFastVariable) => void;
   onDelete: () => void;
   onMoveUp?: () => void;
   onMoveDown?: () => void;
@@ -83,7 +83,7 @@ export function VariableItem({
     onUpdate({ ...variable, name: name.replace(/\s+/g, "_") });
   };
 
-  const handleParamsChange = (params: EspansoVariable["params"]) => {
+  const handleParamsChange = (params: LoadFastVariable["params"]) => {
     onUpdate({ ...variable, params });
   };
 
