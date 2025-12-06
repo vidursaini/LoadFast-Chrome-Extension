@@ -19,10 +19,10 @@ interface SettingsProps {
 
 // Shortcut options for the search bar
 const SHORTCUT_OPTIONS = [
-  { value: "ALT+SPACE", label: "Option + Space", description: "Default (may conflict with Spotlight)" },
+  { value: "CMD+SHIFT+L", label: "Command + Shift + L", description: "Default - LoadFast specific" },
+  { value: "ALT+SPACE", label: "Option + Space", description: "May conflict with Spotlight/ChatGPT" },
   { value: "CTRL+SPACE", label: "Control + Space", description: "Alternative shortcut" },
   { value: "ALT+SHIFT+SPACE", label: "Option + Shift + Space", description: "Less common, fewer conflicts" },
-  { value: "CMD+SHIFT+L", label: "Command + Shift + L", description: "LoadFast specific" },
   { value: "CTRL+SHIFT+L", label: "Control + Shift + L", description: "Cross-platform friendly" },
   { value: "ALT+L", label: "Option + L", description: "Quick access" },
   { value: "OFF", label: "Disabled", description: "Turn off the search shortcut" },
@@ -181,7 +181,7 @@ export default function Settings({ onBack }: SettingsProps) {
                   key={option.value}
                   className={`flex items-center gap-3 p-3 border rounded-lg cursor-pointer transition-colors ${
                     config.search_shortcut === option.value ||
-                    (!config.search_shortcut && option.value === "ALT+SPACE")
+                    (!config.search_shortcut && option.value === "CMD+SHIFT+L")
                       ? "border-blue-500 dark:border-blue-400 bg-blue-50 dark:bg-blue-900/30"
                       : "border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
                   }`}
@@ -192,7 +192,7 @@ export default function Settings({ onBack }: SettingsProps) {
                     value={option.value}
                     checked={
                       config.search_shortcut === option.value ||
-                      (!config.search_shortcut && option.value === "ALT+SPACE")
+                      (!config.search_shortcut && option.value === "CMD+SHIFT+L")
                     }
                     onChange={(e) => handleShortcutChange(e.target.value)}
                     className="h-4 w-4 text-blue-600"

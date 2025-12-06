@@ -6,7 +6,7 @@
 # Basic Settings
 toggle_key: ALT+SHIFT+SPACE  # Toggle LoadFast on/off
 search_trigger: ":search"     # Trigger for search bar
-search_shortcut: ALT+SPACE   # Keyboard shortcut for search
+search_shortcut: CMD+SHIFT+L   # Keyboard shortcut for search
 
 # Backend settings
 backend: Inject  # Inject | Clipboard
