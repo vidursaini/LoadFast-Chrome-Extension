@@ -39,6 +39,7 @@ class WelcomeFrame : public wxFrame {
     wxStaticBitmap *tray_bitmap;
     wxStaticText *test_label;
     wxTextCtrl *test_text_ctrl;
+    wxStaticText *shortcut_label;
     wxStaticText *doc_label;
     wxHyperlinkCtrl *m_hyperlink1;
     wxCheckBox *dont_show_checkbox;

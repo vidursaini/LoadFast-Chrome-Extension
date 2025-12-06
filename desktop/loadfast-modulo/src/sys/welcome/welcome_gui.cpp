@@ -56,6 +56,22 @@ WelcomeFrame::WelcomeFrame(wxWindow *parent, wxWindowID id,
 
     bSizer1->Add(test_text_ctrl, 0, wxALL | wxEXPAND, 10);
 
+#ifdef __APPLE__
+    shortcut_label = new wxStaticText(
+        this, wxID_ANY,
+        wxT("Press Cmd+Shift+L anytime to quickly search your snippets"),
+        wxDefaultPosition, wxDefaultSize, 0);
+#else
+    shortcut_label = new wxStaticText(
+        this, wxID_ANY,
+        wxT("Press Ctrl+Shift+L anytime to quickly search your snippets"),
+        wxDefaultPosition, wxDefaultSize, 0);
+#endif
+    shortcut_label->Wrap(-1);
+    shortcut_label->SetFont(wxFont(wxNORMAL_FONT->GetPointSize(), wxFONTFAMILY_DEFAULT,
+                                   wxFONTSTYLE_ITALIC, wxFONTWEIGHT_NORMAL, false, wxEmptyString));
+    bSizer1->Add(shortcut_label, 0, wxALIGN_CENTER | wxALL, 10);
+
     doc_label = new wxStaticText(
         this, wxID_ANY,
         wxT("Do you want to know more? Visit the documentation:"),
