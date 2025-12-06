@@ -38,6 +38,7 @@ const CONTEXT_ITEM_SYNC_NOW: u32 = 9;
 const CONTEXT_ITEM_SYNC_STATUS: u32 = 10;
 const CONTEXT_ITEM_SYNC_ENABLE: u32 = 11;
 const CONTEXT_ITEM_SYNC_DISABLE: u32 = 12;
+const CONTEXT_ITEM_OPEN_SETTINGS: u32 = 13;
 
 pub struct ContextMenuMiddleware {
     is_enabled: RefCell<bool>,
@@ -70,6 +71,11 @@ impl Middleware for ContextMenuMiddleware {
                 // TODO: fetch top matches for the active config to be added
 
                 let mut items = vec![
+                    MenuItem::Simple(SimpleMenuItem {
+                        id: CONTEXT_ITEM_OPEN_SETTINGS,
+                        label: "Open Settings".to_string(),
+                    }),
+                    MenuItem::Separator,
                     MenuItem::Simple(if *is_enabled {
                         SimpleMenuItem {
                             id: CONTEXT_ITEM_DISABLE,
@@ -222,7 +228,11 @@ impl Middleware for ContextMenuMiddleware {
                         // Reserved for future use - could show a status window
                         Event::caused_by(event.source_id, EventType::NOOP)
                     }
-                    13_u32..=u32::MAX => {
+                    CONTEXT_ITEM_OPEN_SETTINGS => {
+                        dispatch(Event::caused_by(event.source_id, EventType::OpenSettings));
+                        Event::caused_by(event.source_id, EventType::NOOP)
+                    }
+                    14_u32..=u32::MAX => {
                         // Should be unreachable, given there are no other options
                         unreachable!()
                     }

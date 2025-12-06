@@ -31,4 +31,6 @@ extern "C" {
     pub fn mac_utils_transition_to_background_app();
     pub fn mac_utils_start_headless_eventloop();
     pub fn mac_utils_exit_headless_eventloop();
+    pub fn mac_utils_check_input_monitoring() -> i32;
+    pub fn mac_utils_prompt_input_monitoring();
 }

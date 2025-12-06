@@ -124,6 +124,21 @@ pub fn exit_headless_eventloop() {
     }
 }
 
+/// Check whether Input Monitoring permission has been granted.
+/// Required on macOS 10.15+ for keyboard event detection.
+#[cfg(target_os = "macos")]
+pub fn check_input_monitoring() -> bool {
+    unsafe { ffi::mac_utils_check_input_monitoring() > 0 }
+}
+
+/// Prompt the user to grant Input Monitoring permission.
+#[cfg(target_os = "macos")]
+pub fn prompt_input_monitoring() {
+    unsafe {
+        ffi::mac_utils_prompt_input_monitoring();
+    }
+}
+
 #[cfg(test)]
 #[cfg(target_os = "macos")]
 mod tests {

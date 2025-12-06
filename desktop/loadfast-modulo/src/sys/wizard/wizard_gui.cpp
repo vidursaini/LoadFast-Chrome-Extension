@@ -476,7 +476,7 @@ WizardFrame::WizardFrame(wxWindow *parent, wxWindowID id, const wxString &title,
     bSizer2121 = new wxBoxSizer(wxVERTICAL);
 
     accessibility_title = new wxStaticText(accessibility_panel, wxID_ANY,
-                                           wxT("Enable Accessibility"),
+                                           wxT("Enable Permissions"),
                                            wxDefaultPosition, wxDefaultSize, 0);
     accessibility_title->Wrap(-1);
     accessibility_title->SetFont(wxFont(18, wxFONTFAMILY_DEFAULT,
@@ -497,10 +497,13 @@ WizardFrame::WizardFrame(wxWindow *parent, wxWindowID id, const wxString &title,
 
     accessibility_description = new wxStaticText(
         m_scrolledWindow1, wxID_ANY,
-        wxT("LoadFast needs Accessibility permissions to detect and insert "
-            "snippets into applications. \n\nTo enable it, follow these "
-            "steps:\n\n1. Click on \"Enable\" (at the bottom right)\n2. In the "
-            "dialog that appears, click on \"Open System Preferences\"\n"),
+        wxT("LoadFast needs TWO permissions to work on macOS 15+:\n\n"
+            "1. ACCESSIBILITY - A dialog will appear asking to open System Settings.\n"
+            "   Enable LoadFast in Accessibility settings.\n\n"
+            "2. INPUT MONITORING - System Settings will open to this section.\n"
+            "   Enable LoadFast there too.\n\n"
+            "This wizard will continue automatically once BOTH are enabled.\n\n"
+            "Click 'Enable' below to start:"),
         wxDefaultPosition, wxDefaultSize, 0);
     accessibility_description->Wrap(500);
     bSizer81->Add(accessibility_description, 0, wxLEFT | wxRIGHT | wxTOP, 10);
@@ -513,9 +516,8 @@ WizardFrame::WizardFrame(wxWindow *parent, wxWindowID id, const wxString &title,
 
     accessibility_description2 =
         new wxStaticText(m_scrolledWindow1, wxID_ANY,
-                         wxT("3. Then, under the \"Privacy\" panel click on "
-                             "the Lock icon (1) to enable edits and then check "
-                             "\"LoadFast\" (2), as shown in the picture:"),
+                         wxT("After clicking Enable, go to System Settings > Privacy & Security.\n"
+                             "Find and enable LoadFast in BOTH sections shown below:"),
                          wxDefaultPosition, wxDefaultSize, 0);
     accessibility_description2->Wrap(500);
     bSizer81->Add(accessibility_description2, 0, wxALL, 10);

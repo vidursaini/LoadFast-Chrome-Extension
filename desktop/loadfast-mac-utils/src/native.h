@@ -49,4 +49,11 @@ extern "C" void mac_utils_transition_to_background_app();
 extern "C" void mac_utils_start_headless_eventloop();
 extern "C" void mac_utils_exit_headless_eventloop();
 
+// Return 1 if the input monitoring permissions have been granted, 0 otherwise
+// (Required on macOS 10.15+ for keyboard event detection)
+extern "C" int32_t mac_utils_check_input_monitoring();
+
+// Prompt the user to grant input monitoring permissions
+extern "C" void mac_utils_prompt_input_monitoring();
+
 #endif // ESPANSO_MAC_UTILS_H

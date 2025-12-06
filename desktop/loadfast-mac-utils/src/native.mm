@@ -22,6 +22,7 @@
 #import <AppKit/AppKit.h>
 #import <Foundation/Foundation.h>
 #import <Carbon/Carbon.h>
+#import <IOKit/hidsystem/IOHIDLib.h>
 
 // Taken (with a few modifications) from the MagicKeys project: https://github.com/zsszatmari/MagicKeys
 int32_t mac_utils_get_secure_input_process(int64_t *pid) {
@@ -100,4 +101,25 @@ void mac_utils_exit_headless_eventloop() {
     [NSApp stop:nil];
     [NSApp abortModal];
   });
+}
+
+int32_t mac_utils_check_input_monitoring() {
+  // IOHIDCheckAccess is only available on macOS 10.15+
+  if (@available(macOS 10.15, *)) {
+    IOHIDAccessType accessType = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent);
+    return (accessType == kIOHIDAccessTypeGranted) ? 1 : 0;
+  }
+  // On older macOS versions, input monitoring was part of accessibility
+  return 1;
+}
+
+void mac_utils_prompt_input_monitoring() {
+  // IOHIDRequestAccess doesn't show a visible dialog on macOS 15+
+  // So we open System Settings directly to the Input Monitoring pane
+  if (@available(macOS 10.15, *)) {
+    // Open System Settings/Preferences to Input Monitoring section
+    // This URL scheme works on both System Settings (macOS 13+) and System Preferences (older)
+    [[NSWorkspace sharedWorkspace] openURL:
+      [NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"]];
+  }
 }

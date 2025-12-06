@@ -109,6 +109,7 @@ pub enum EventType {
     ShowSearchBar,
     ShowText(ui::ShowTextEvent),
     ShowLogs,
+    OpenSettings,
 
     // Other
     LaunchSecureInputAutoFix,

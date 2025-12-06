@@ -44,4 +44,82 @@ impl TextUIHandler for TextUIHandlerAdapter<'_> {
             .show_file("Espanso Logs", &self.paths.runtime.join("espanso.log"))?;
         Ok(())
     }
+
+    fn open_settings(&self) -> anyhow::Result<()> {
+        log::info!("[LoadFast] Opening Settings UI...");
+
+        // Try to find and launch the LoadFast UI binary
+        // First, try the bundled UI inside the app bundle (macOS)
+        #[cfg(target_os = "macos")]
+        {
+            if let Ok(exe_path) = std::env::current_exe() {
+                if let Some(exe_dir) = exe_path.parent() {
+                    // Check for LoadFastUI in the same directory as the daemon
+                    let ui_path = exe_dir.join("LoadFastUI");
+                    if ui_path.exists() {
+                        log::info!("[LoadFast] Launching UI from: {:?}", ui_path);
+                        match std::process::Command::new(&ui_path).spawn() {
+                            Ok(_) => return Ok(()),
+                            Err(e) => log::warn!("[LoadFast] Failed to launch UI: {}", e),
+                        }
+                    }
+
+                    // Fallback: try desktoploadfast-ui-new (Tauri build name)
+                    let ui_path_alt = exe_dir.join("desktoploadfast-ui-new");
+                    if ui_path_alt.exists() {
+                        log::info!("[LoadFast] Launching UI from: {:?}", ui_path_alt);
+                        match std::process::Command::new(&ui_path_alt).spawn() {
+                            Ok(_) => return Ok(()),
+                            Err(e) => log::warn!("[LoadFast] Failed to launch UI: {}", e),
+                        }
+                    }
+                }
+            }
+
+            // Try opening LoadFast.app via 'open' command (if installed separately)
+            log::info!("[LoadFast] Trying to open LoadFast UI app...");
+            if std::process::Command::new("open")
+                .args(["-a", "LoadFast"])
+                .spawn()
+                .is_ok()
+            {
+                return Ok(());
+            }
+        }
+
+        #[cfg(target_os = "windows")]
+        {
+            if let Ok(exe_path) = std::env::current_exe() {
+                if let Some(exe_dir) = exe_path.parent() {
+                    let ui_path = exe_dir.join("LoadFastUI.exe");
+                    if ui_path.exists() {
+                        log::info!("[LoadFast] Launching UI from: {:?}", ui_path);
+                        match std::process::Command::new(&ui_path).spawn() {
+                            Ok(_) => return Ok(()),
+                            Err(e) => log::warn!("[LoadFast] Failed to launch UI: {}", e),
+                        }
+                    }
+                }
+            }
+        }
+
+        #[cfg(target_os = "linux")]
+        {
+            if let Ok(exe_path) = std::env::current_exe() {
+                if let Some(exe_dir) = exe_path.parent() {
+                    let ui_path = exe_dir.join("LoadFastUI");
+                    if ui_path.exists() {
+                        log::info!("[LoadFast] Launching UI from: {:?}", ui_path);
+                        match std::process::Command::new(&ui_path).spawn() {
+                            Ok(_) => return Ok(()),
+                            Err(e) => log::warn!("[LoadFast] Failed to launch UI: {}", e),
+                        }
+                    }
+                }
+            }
+        }
+
+        log::error!("[LoadFast] Could not find LoadFast UI to launch");
+        anyhow::bail!("Could not find LoadFast UI binary")
+    }
 }

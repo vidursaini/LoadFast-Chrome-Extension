@@ -10,88 +10,10 @@ use std::env;
 
 mod token_storage;
 
-/// Start the LoadFast daemon in the background if not already running
-fn start_daemon_if_needed() {
-    println!("[LoadFast UI] Starting daemon...");
-
-    // Use full path since GUI apps don't inherit shell PATH
-    // Use --unmanaged to fork daemon directly instead of using launchctl
-
-    #[cfg(target_os = "macos")]
-    let loadfast_paths: Vec<std::path::PathBuf> = vec![
-        std::path::PathBuf::from("/usr/local/bin/loadfast"),
-        std::path::PathBuf::from("/opt/homebrew/bin/loadfast"),
-    ];
-
-    #[cfg(target_os = "windows")]
-    let loadfast_paths: Vec<std::path::PathBuf> = {
-        let mut paths = Vec::new();
-
-        // Check LOCALAPPDATA\LoadFast\loadfast.exe (primary install location)
-        if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") {
-            paths.push(std::path::PathBuf::from(local_app_data).join("LoadFast").join("loadfast.exe"));
-        }
-
-        // Check Program Files
-        if let Some(program_files) = std::env::var_os("PROGRAMFILES") {
-            paths.push(std::path::PathBuf::from(program_files).join("LoadFast").join("loadfast.exe"));
-        }
-
-        // Check user's home directory
-        if let Some(user_profile) = std::env::var_os("USERPROFILE") {
-            paths.push(std::path::PathBuf::from(user_profile).join(".loadfast").join("loadfast.exe"));
-        }
-
-        paths
-    };
-
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let loadfast_paths: Vec<std::path::PathBuf> = vec![
-        std::path::PathBuf::from("/usr/local/bin/loadfast"),
-    ];
-
-    for path in &loadfast_paths {
-        if path.exists() {
-            let result = std::process::Command::new(path)
-                .args(["start", "--unmanaged"])
-                .spawn();
-
-            match result {
-                Ok(_) => {
-                    println!("[LoadFast UI] Daemon start command issued via {:?}", path);
-                    return;
-                }
-                Err(e) => {
-                    eprintln!("[LoadFast UI] Failed to start daemon via {:?}: {}", path, e);
-                }
-            }
-        }
-    }
-
-    // Fallback: try from same directory as this executable (for development builds)
-    if let Ok(exe_path) = std::env::current_exe() {
-        if let Some(exe_dir) = exe_path.parent() {
-            #[cfg(target_os = "windows")]
-            let daemon_name = "loadfast.exe";
-            #[cfg(not(target_os = "windows"))]
-            let daemon_name = "loadfast";
-
-            let target_path = exe_dir.join(daemon_name);
-            if target_path.exists() {
-                if let Err(e) = std::process::Command::new(&target_path)
-                    .args(["start", "--unmanaged"])
-                    .spawn()
-                {
-                    eprintln!("[LoadFast UI] Fallback daemon start failed for {:?}: {}", target_path, e);
-                } else {
-                    println!("[LoadFast UI] Daemon start command issued via {:?}", target_path);
-                    return;
-                }
-            }
-        }
-    }
-    eprintln!("[LoadFast UI] Could not find loadfast binary");
-}
+// NOTE: The Tauri UI no longer spawns the daemon.
+// In the inverted architecture, the native LoadFast daemon is the main app.
+// When user double-clicks LoadFast.app, the daemon starts and shows the menubar icon.
+// The daemon launches this Tauri UI when user clicks "Open Settings" in the menubar.
 
 // Search mode structures for IPC with LoadFast
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -1095,10 +1017,10 @@ fn main() {
         }
     }
 
-    // Start daemon in background ONLY if not in search mode
-    // (search mode is launched BY the daemon, so we don't want to start it again)
+    // NOTE: In the inverted architecture, the daemon launches this UI.
+    // We no longer spawn the daemon from here.
     if !is_search_mode {
-        start_daemon_if_needed();
+        println!("[LoadFast UI] Running as standalone settings window");
     }
 
     let config_dir = get_config_dir();

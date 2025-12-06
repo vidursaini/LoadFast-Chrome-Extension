@@ -120,14 +120,22 @@ fn launcher_main(args: CliModuleArgs) -> i32 {
         }
     });
 
+    // On macOS 10.15+, we need BOTH Accessibility AND Input Monitoring permissions
     let is_accessibility_page_enabled = if cfg!(target_os = "macos") {
-        !accessibility::is_accessibility_enabled()
+        !accessibility::are_all_permissions_enabled()
     } else {
         false
     };
-    let is_accessibility_enabled_handler = Box::new(accessibility::is_accessibility_enabled);
+    let is_accessibility_enabled_handler = Box::new(accessibility::are_all_permissions_enabled);
     let enable_accessibility_handler = Box::new(move || {
-        accessibility::prompt_enable_accessibility();
+        // Prompt for Accessibility permission if not enabled
+        if !accessibility::is_accessibility_enabled() {
+            accessibility::prompt_enable_accessibility();
+        }
+        // Prompt for Input Monitoring permission if not enabled (macOS 10.15+)
+        if !accessibility::is_input_monitoring_enabled() {
+            accessibility::prompt_enable_input_monitoring();
+        }
     });
 
     let on_completed_handler = Box::new(move || {

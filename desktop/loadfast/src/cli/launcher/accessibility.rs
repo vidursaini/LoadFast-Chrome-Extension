@@ -36,3 +36,38 @@ pub fn is_accessibility_enabled() -> bool {
 pub fn prompt_enable_accessibility() -> bool {
     loadfast_mac_utils::prompt_accessibility()
 }
+
+/// Check whether Input Monitoring permission has been granted.
+/// Required on macOS 10.15+ for keyboard event detection.
+#[cfg(target_os = "macos")]
+pub fn is_input_monitoring_enabled() -> bool {
+    loadfast_mac_utils::check_input_monitoring()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn is_input_monitoring_enabled() -> bool {
+    true
+}
+
+/// Check whether ALL required permissions (Accessibility + Input Monitoring) are enabled.
+/// On macOS 10.15+, both are required for text expansion to work.
+#[cfg(target_os = "macos")]
+pub fn are_all_permissions_enabled() -> bool {
+    is_accessibility_enabled() && is_input_monitoring_enabled()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn are_all_permissions_enabled() -> bool {
+    true
+}
+
+/// Prompt the user to grant Input Monitoring permission.
+#[cfg(target_os = "macos")]
+pub fn prompt_enable_input_monitoring() {
+    loadfast_mac_utils::prompt_input_monitoring()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn prompt_enable_input_monitoring() {
+    // No-op on non-macOS
+}
