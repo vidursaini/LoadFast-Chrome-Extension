@@ -144,23 +144,23 @@ export default function Settings({ onBack }: SettingsProps) {
 
   if (isLoading) {
     return (
-      <div className="w-full h-screen bg-white flex items-center justify-center">
-        <div className="text-gray-500">Loading settings...</div>
+      <div className="w-full h-screen bg-white dark:bg-gray-900 flex items-center justify-center">
+        <div className="text-gray-500 dark:text-gray-400">Loading settings...</div>
       </div>
     );
   }
 
   return (
-    <div className="w-full h-screen bg-white flex flex-col">
+    <div className="w-full h-screen bg-white dark:bg-gray-900 flex flex-col">
       {/* Header */}
-      <div className="p-4 border-b flex items-center gap-3">
+      <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center gap-3">
         <button
           onClick={onBack}
-          className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+          className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
         >
-          <ArrowLeft className="h-5 w-5 text-gray-600" />
+          <ArrowLeft className="h-5 w-5 text-gray-600 dark:text-gray-300" />
         </button>
-        <h1 className="text-xl font-semibold">Settings</h1>
+        <h1 className="text-xl font-semibold text-gray-900 dark:text-white">Settings</h1>
       </div>
 
       {/* Settings Content */}
@@ -169,8 +169,8 @@ export default function Settings({ onBack }: SettingsProps) {
           {/* Search Shortcut Section */}
           <div className="space-y-4">
             <div>
-              <h2 className="text-lg font-medium">Search Shortcut</h2>
-              <p className="text-sm text-gray-500 mt-1">
+              <h2 className="text-lg font-medium text-gray-900 dark:text-white">Search Shortcut</h2>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
                 The keyboard shortcut to open the snippet search bar
               </p>
             </div>
@@ -182,8 +182,8 @@ export default function Settings({ onBack }: SettingsProps) {
                   className={`flex items-center gap-3 p-3 border rounded-lg cursor-pointer transition-colors ${
                     config.search_shortcut === option.value ||
                     (!config.search_shortcut && option.value === "ALT+SPACE")
-                      ? "border-blue-500 bg-blue-50"
-                      : "border-gray-200 hover:bg-gray-50"
+                      ? "border-blue-500 dark:border-blue-400 bg-blue-50 dark:bg-blue-900/30"
+                      : "border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
                   }`}
                 >
                   <input
@@ -198,11 +198,11 @@ export default function Settings({ onBack }: SettingsProps) {
                     className="h-4 w-4 text-blue-600"
                   />
                   <div className="flex-1">
-                    <div className="font-medium">{option.label}</div>
-                    <div className="text-sm text-gray-500">{option.description}</div>
+                    <div className="font-medium text-gray-900 dark:text-white">{option.label}</div>
+                    <div className="text-sm text-gray-500 dark:text-gray-400">{option.description}</div>
                   </div>
                   {option.value !== "OFF" && (
-                    <kbd className="px-2 py-1 bg-gray-100 border border-gray-300 rounded text-sm font-mono">
+                    <kbd className="px-2 py-1 bg-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded text-sm font-mono text-gray-900 dark:text-gray-100">
                       {option.value.replace(/\+/g, " + ")}
                     </kbd>
                   )}
@@ -214,8 +214,8 @@ export default function Settings({ onBack }: SettingsProps) {
           {/* Toggle Key Section */}
           <div className="space-y-4">
             <div>
-              <h2 className="text-lg font-medium">Toggle Key</h2>
-              <p className="text-sm text-gray-500 mt-1">
+              <h2 className="text-lg font-medium text-gray-900 dark:text-white">Toggle Key</h2>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
                 Double-tap this key to enable/disable LoadFast
               </p>
             </div>
@@ -227,8 +227,8 @@ export default function Settings({ onBack }: SettingsProps) {
                   className={`flex items-center gap-3 p-3 border rounded-lg cursor-pointer transition-colors ${
                     config.toggle_key === option.value ||
                     (!config.toggle_key && option.value === "")
-                      ? "border-blue-500 bg-blue-50"
-                      : "border-gray-200 hover:bg-gray-50"
+                      ? "border-blue-500 dark:border-blue-400 bg-blue-50 dark:bg-blue-900/30"
+                      : "border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
                   }`}
                 >
                   <input
@@ -243,8 +243,8 @@ export default function Settings({ onBack }: SettingsProps) {
                     className="h-4 w-4 text-blue-600"
                   />
                   <div className="flex-1">
-                    <div className="font-medium">{option.label}</div>
-                    <div className="text-sm text-gray-500">{option.description}</div>
+                    <div className="font-medium text-gray-900 dark:text-white">{option.label}</div>
+                    <div className="text-sm text-gray-500 dark:text-gray-400">{option.description}</div>
                   </div>
                 </label>
               ))}
@@ -252,9 +252,9 @@ export default function Settings({ onBack }: SettingsProps) {
           </div>
 
           {/* Info Box */}
-          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 flex gap-3">
-            <Info className="h-5 w-5 text-blue-500 flex-shrink-0 mt-0.5" />
-            <div className="text-sm text-blue-700">
+          <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4 flex gap-3">
+            <Info className="h-5 w-5 text-blue-500 dark:text-blue-400 flex-shrink-0 mt-0.5" />
+            <div className="text-sm text-blue-700 dark:text-blue-300">
               <p className="font-medium">Changes require restart</p>
               <p className="mt-1">
                 After saving, click "Restart LoadFast" or manually restart the
@@ -266,7 +266,7 @@ export default function Settings({ onBack }: SettingsProps) {
       </div>
 
       {/* Footer with Save Button */}
-      <div className="p-4 border-t flex justify-between items-center">
+      <div className="p-4 border-t border-gray-200 dark:border-gray-700 flex justify-between items-center">
         <Button
           variant="outline"
           onClick={handleRestart}
@@ -282,7 +282,7 @@ export default function Settings({ onBack }: SettingsProps) {
           className={`flex items-center gap-2 ${
             hasChanges
               ? "bg-blue-500 text-white hover:bg-blue-600"
-              : "bg-gray-300 text-gray-500"
+              : "bg-gray-300 dark:bg-gray-700 text-gray-500 dark:text-gray-400"
           }`}
         >
           <Save className="h-4 w-4" />
