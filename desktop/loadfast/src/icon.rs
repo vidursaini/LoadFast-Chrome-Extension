@@ -44,6 +44,10 @@ const MAC_ACCESSIBILITY_1_BINARY: &[u8] = include_bytes!("res/accessibility_1.pn
 #[cfg(target_os = "macos")]
 const MAC_ACCESSIBILITY_2_BINARY: &[u8] = include_bytes!("res/accessibility_2.png");
 #[cfg(target_os = "macos")]
+const MAC_ACCESSIBILITY_3_BINARY: &[u8] = include_bytes!("res/accessibility_3.png");
+#[cfg(target_os = "macos")]
+const MAC_ACCESSIBILITY_4_BINARY: &[u8] = include_bytes!("res/accessibility_4.png");
+#[cfg(target_os = "macos")]
 const MAC_STATUS_ICON_EXPLAIN_IMAGE: &[u8] = include_bytes!("res/macos/icon_explain_image.png");
 
 #[allow(dead_code)]
@@ -61,6 +65,8 @@ pub struct IconPaths {
 
     pub accessibility_image_1: Option<PathBuf>,
     pub accessibility_image_2: Option<PathBuf>,
+    pub accessibility_image_3: Option<PathBuf>,
+    pub accessibility_image_4: Option<PathBuf>,
     pub tray_explain_image: Option<PathBuf>,
 
     pub logo: Option<PathBuf>,
@@ -146,6 +152,14 @@ pub fn load_icon_paths(runtime_dir: &Path) -> Result<IconPaths> {
         accessibility_image_2: Some(extract_icon(
             MAC_ACCESSIBILITY_2_BINARY,
             &runtime_dir.join("accessibility_2.png"),
+        )?),
+        accessibility_image_3: Some(extract_icon(
+            MAC_ACCESSIBILITY_3_BINARY,
+            &runtime_dir.join("accessibility_3.png"),
+        )?),
+        accessibility_image_4: Some(extract_icon(
+            MAC_ACCESSIBILITY_4_BINARY,
+            &runtime_dir.join("accessibility_4.png"),
         )?),
         tray_explain_image: Some(extract_icon(
             MAC_STATUS_ICON_EXPLAIN_IMAGE,

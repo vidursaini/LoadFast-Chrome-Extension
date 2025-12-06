@@ -497,13 +497,10 @@ WizardFrame::WizardFrame(wxWindow *parent, wxWindowID id, const wxString &title,
 
     accessibility_description = new wxStaticText(
         m_scrolledWindow1, wxID_ANY,
-        wxT("LoadFast needs TWO permissions to work on macOS 15+:\n\n"
-            "1. ACCESSIBILITY - A dialog will appear asking to open System Settings.\n"
-            "   Enable LoadFast in Accessibility settings.\n\n"
-            "2. INPUT MONITORING - System Settings will open to this section.\n"
-            "   Enable LoadFast there too.\n\n"
-            "This wizard will continue automatically once BOTH are enabled.\n\n"
-            "Click 'Enable' below to start:"),
+        wxT("LoadFast needs TWO permissions to work on macOS 15+: Accessibility and Input Monitoring.\n\n"
+            "Click 'Enable' below, then follow the steps shown in the images.\n"
+            "This wizard will continue automatically once BOTH permissions are enabled.\n\n"
+            "Step 1: Click 'Open System Settings' when this dialog appears:"),
         wxDefaultPosition, wxDefaultSize, 0);
     accessibility_description->Wrap(500);
     bSizer81->Add(accessibility_description, 0, wxLEFT | wxRIGHT | wxTOP, 10);
@@ -516,8 +513,7 @@ WizardFrame::WizardFrame(wxWindow *parent, wxWindowID id, const wxString &title,
 
     accessibility_description2 =
         new wxStaticText(m_scrolledWindow1, wxID_ANY,
-                         wxT("After clicking Enable, go to System Settings > Privacy & Security.\n"
-                             "Find and enable LoadFast in BOTH sections shown below:"),
+                         wxT("Step 2: In Accessibility, find LoadFast and toggle it ON:"),
                          wxDefaultPosition, wxDefaultSize, 0);
     accessibility_description2->Wrap(500);
     bSizer81->Add(accessibility_description2, 0, wxALL, 10);
@@ -526,6 +522,33 @@ WizardFrame::WizardFrame(wxWindow *parent, wxWindowID id, const wxString &title,
         new wxStaticBitmap(m_scrolledWindow1, wxID_ANY, wxNullBitmap,
                            wxDefaultPosition, wxDefaultSize, 0);
     bSizer81->Add(accessibility_image2, 0, wxALIGN_CENTER_HORIZONTAL | wxALL,
+                  5);
+
+    accessibility_description3 =
+        new wxStaticText(m_scrolledWindow1, wxID_ANY,
+                         wxT("Step 3: Also enable LoadFast in Input Monitoring (scroll down in Privacy & Security).\n"
+                             "If LoadFast is not in the list, click the + icon, select LoadFast from Applications, then enable it:"),
+                         wxDefaultPosition, wxDefaultSize, 0);
+    accessibility_description3->Wrap(500);
+    bSizer81->Add(accessibility_description3, 0, wxALL, 10);
+
+    accessibility_image3 =
+        new wxStaticBitmap(m_scrolledWindow1, wxID_ANY, wxNullBitmap,
+                           wxDefaultPosition, wxDefaultSize, 0);
+    bSizer81->Add(accessibility_image3, 0, wxALIGN_CENTER_HORIZONTAL | wxALL,
+                  5);
+
+    accessibility_description4 =
+        new wxStaticText(m_scrolledWindow1, wxID_ANY,
+                         wxT("Step 4: After enabling both permissions, quit and relaunch LoadFast:"),
+                         wxDefaultPosition, wxDefaultSize, 0);
+    accessibility_description4->Wrap(500);
+    bSizer81->Add(accessibility_description4, 0, wxALL, 10);
+
+    accessibility_image4 =
+        new wxStaticBitmap(m_scrolledWindow1, wxID_ANY, wxNullBitmap,
+                           wxDefaultPosition, wxDefaultSize, 0);
+    bSizer81->Add(accessibility_image4, 0, wxALIGN_CENTER_HORIZONTAL | wxALL,
                   5);
 
     m_scrolledWindow1->SetSizer(bSizer81);

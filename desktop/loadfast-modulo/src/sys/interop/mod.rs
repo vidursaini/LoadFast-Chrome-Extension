@@ -132,6 +132,8 @@ pub struct WizardMetadata {
     pub welcome_image_path: *const c_char,
     pub accessibility_image_1_path: *const c_char,
     pub accessibility_image_2_path: *const c_char,
+    pub accessibility_image_3_path: *const c_char,
+    pub accessibility_image_4_path: *const c_char,
     pub detected_os: c_int,
 
     pub is_legacy_version_running: extern "C" fn() -> c_int,

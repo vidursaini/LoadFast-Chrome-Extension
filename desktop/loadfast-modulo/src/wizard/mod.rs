@@ -35,6 +35,8 @@ pub struct WizardOptions {
     pub welcome_image_path: Option<String>,
     pub accessibility_image_1_path: Option<String>,
     pub accessibility_image_2_path: Option<String>,
+    pub accessibility_image_3_path: Option<String>,
+    pub accessibility_image_4_path: Option<String>,
     pub detected_os: DetectedOS,
 
     pub handlers: WizardHandlers,

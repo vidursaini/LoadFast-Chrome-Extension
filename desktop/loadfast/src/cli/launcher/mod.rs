@@ -181,6 +181,12 @@ fn launcher_main(args: CliModuleArgs) -> i32 {
             accessibility_image_2_path: icon_paths
                 .accessibility_image_2
                 .map(|path| path.to_string_lossy().to_string()),
+            accessibility_image_3_path: icon_paths
+                .accessibility_image_3
+                .map(|path| path.to_string_lossy().to_string()),
+            accessibility_image_4_path: icon_paths
+                .accessibility_image_4
+                .map(|path| path.to_string_lossy().to_string()),
             detected_os: wrong_edition_detected_os,
             handlers: WizardHandlers {
                 is_legacy_version_running: Some(is_legacy_version_running_handler),

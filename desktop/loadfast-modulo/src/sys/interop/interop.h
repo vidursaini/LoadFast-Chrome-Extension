@@ -119,6 +119,8 @@ typedef struct WizardMetadata {
     const char *welcome_image_path;
     const char *accessibility_image_1_path;
     const char *accessibility_image_2_path;
+    const char *accessibility_image_3_path;
+    const char *accessibility_image_4_path;
     const int detected_os;
 
     // METHODS

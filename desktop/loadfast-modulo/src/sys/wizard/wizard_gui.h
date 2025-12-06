@@ -89,6 +89,10 @@ class WizardFrame : public wxFrame {
     wxStaticBitmap *accessibility_image1;
     wxStaticText *accessibility_description2;
     wxStaticBitmap *accessibility_image2;
+    wxStaticText *accessibility_description3;
+    wxStaticBitmap *accessibility_image3;
+    wxStaticText *accessibility_description4;
+    wxStaticBitmap *accessibility_image4;
     wxButton *accessibility_enable_button;
 
     // Virtual event handlers, overide them in your derived class

@@ -139,6 +139,18 @@ DerivedFrame::DerivedFrame(wxWindow *parent) : WizardFrame(parent) {
             wxBITMAP_TYPE_PNG);
         this->accessibility_image2->SetBitmap(accessiblityImage2);
     }
+    if (wizard_metadata->accessibility_image_3_path) {
+        wxBitmap accessiblityImage3 = wxBitmap(
+            wxString::FromUTF8(wizard_metadata->accessibility_image_3_path),
+            wxBITMAP_TYPE_PNG);
+        this->accessibility_image3->SetBitmap(accessiblityImage3);
+    }
+    if (wizard_metadata->accessibility_image_4_path) {
+        wxBitmap accessiblityImage4 = wxBitmap(
+            wxString::FromUTF8(wizard_metadata->accessibility_image_4_path),
+            wxBITMAP_TYPE_PNG);
+        this->accessibility_image4->SetBitmap(accessiblityImage4);
+    }
 
     // Wrong edition
     if (wizard_metadata->is_wrong_edition_page_enabled) {

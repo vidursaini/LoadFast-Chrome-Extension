@@ -43,6 +43,10 @@ pub fn show(options: WizardOptions) -> bool {
         convert_to_cstring_or_null(options.accessibility_image_1_path);
     let (_c_accessibility_image_2_path, c_accessibility_image_2_path_ptr) =
         convert_to_cstring_or_null(options.accessibility_image_2_path);
+    let (_c_accessibility_image_3_path, c_accessibility_image_3_path_ptr) =
+        convert_to_cstring_or_null(options.accessibility_image_3_path);
+    let (_c_accessibility_image_4_path, c_accessibility_image_4_path_ptr) =
+        convert_to_cstring_or_null(options.accessibility_image_4_path);
 
     extern "C" fn is_legacy_version_running() -> c_int {
         -1
@@ -132,6 +136,8 @@ pub fn show(options: WizardOptions) -> bool {
         welcome_image_path: c_welcome_image_path_ptr,
         accessibility_image_1_path: c_accessibility_image_1_path_ptr,
         accessibility_image_2_path: c_accessibility_image_2_path_ptr,
+        accessibility_image_3_path: c_accessibility_image_3_path_ptr,
+        accessibility_image_4_path: c_accessibility_image_4_path_ptr,
         detected_os: match options.detected_os {
             crate::wizard::DetectedOS::Unknown => WIZARD_DETECTED_OS_UNKNOWN,
             crate::wizard::DetectedOS::X11 => WIZARD_DETECTED_OS_X11,
