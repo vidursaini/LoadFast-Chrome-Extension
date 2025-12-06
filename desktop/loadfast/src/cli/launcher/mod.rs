@@ -88,13 +88,22 @@ fn launcher_main(args: CliModuleArgs) -> i32 {
         preferences_clone.set_has_selected_auto_start_option(true);
 
         if auto_start {
-            match util::configure_auto_start(true) {
-                Ok(()) => true,
-                Err(error) => {
-                    eprintln!("Service register returned error: {error}");
-                    false
+            // Try subprocess (may fail from GUI context, but that's OK)
+            let _ = util::configure_auto_start(true);
+
+            // Check if plist was actually created - that's what matters
+            // The subprocess may fail but still create the plist
+            let plist_path = dirs::home_dir()
+                .map(|h| h.join("Library/LaunchAgents/com.federicoterzi.loadfast.plist"));
+
+            if let Some(path) = plist_path {
+                if path.exists() {
+                    return true;
                 }
             }
+
+            eprintln!("Service registration failed - plist not created");
+            false
         } else {
             true
         }
