@@ -44,7 +44,7 @@ WelcomeFrame::WelcomeFrame(wxWindow *parent, wxWindowID id,
     bSizer1->Add(0, 10, 0, 0, 10);
 
     test_label = new wxStaticText(
-        this, wxID_ANY, wxT("Try typing \":loadfast\" below (without quotes)"),
+        this, wxID_ANY, wxT("Try typing \".hi\" below (without quotes)"),
         wxDefaultPosition, wxDefaultSize, 0);
     test_label->Wrap(-1);
     bSizer1->Add(test_label, 0, wxALIGN_CENTER | wxALL, 10);
@@ -64,8 +64,8 @@ WelcomeFrame::WelcomeFrame(wxWindow *parent, wxWindowID id,
     bSizer1->Add(doc_label, 0, wxALIGN_CENTER | wxALL, 10);
 
     m_hyperlink1 = new wxHyperlinkCtrl(
-        this, wxID_ANY, wxT("https://loadfast.org/docs/get-started/"),
-        wxT("https://loadfast.org/docs/get-started/"), wxDefaultPosition,
+        this, wxID_ANY, wxT("https://loadfast.store/settings"),
+        wxT("https://loadfast.store/settings"), wxDefaultPosition,
         wxDefaultSize, wxHL_DEFAULT_STYLE);
     bSizer1->Add(m_hyperlink1, 0, wxALIGN_CENTER | wxALL, 10);
 
