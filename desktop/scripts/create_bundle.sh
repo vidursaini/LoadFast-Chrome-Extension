@@ -42,10 +42,9 @@ main() {
   fi
 
   # Build and copy Tauri UI (desktoploadfast-ui-new)
+  # Always rebuild to ensure frontend assets are fresh and embedded
   echo "Building Tauri UI..."
-  if [[ ! -f target/release/desktoploadfast-ui-new ]]; then
-    (cd loadfast-ui-new && npm install && npm run tauri build)
-  fi
+  (cd loadfast-ui-new && npm install && npm run tauri build)
 
   if [[ -f target/release/desktoploadfast-ui-new ]]; then
     cp target/release/desktoploadfast-ui-new "${TARGET_DIR}/Contents/MacOS/"
