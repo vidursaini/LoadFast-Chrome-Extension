@@ -206,6 +206,29 @@ export const categoryService = {
     return categories;
   },
 
+  // Stale-while-revalidate: return cache instantly, always refresh in background
+  async fetchCategoriesWithRefresh(
+    onUpdate?: (categories: Category[]) => void
+  ): Promise<Category[]> {
+    // 1. Get cached categories immediately
+    const cached = await this.getLocalCategories();
+    console.log("[LoadFast] Returning cached categories:", cached.length);
+
+    // 2. Always fetch fresh data in background (don't await)
+    this.fetchCategories().then((fresh) => {
+      // 3. If different from what we returned, call onUpdate
+      if (onUpdate && JSON.stringify(fresh) !== JSON.stringify(cached)) {
+        console.log("[LoadFast] Categories changed on server, updating UI");
+        onUpdate(fresh);
+      }
+    }).catch((error) => {
+      console.error("[LoadFast] Background refresh failed:", error);
+    });
+
+    // 4. Return cached immediately (UI shows instantly)
+    return cached;
+  },
+
   // Get icon component helper (to be used with dynamic import in React)
   getIconName(category: Category | string): string {
     if (typeof category === "string") {

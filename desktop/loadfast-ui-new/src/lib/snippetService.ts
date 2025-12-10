@@ -1,6 +1,53 @@
 import { adapter, Snippet } from "./adapter";
 
+// Cache key for localStorage
+const SNIPPETS_CACHE_KEY = "loadfast_snippets_cache";
+
 export const snippetService = {
+  // Get cached snippets from localStorage
+  getCachedSnippets(): Snippet[] {
+    try {
+      const cached = localStorage.getItem(SNIPPETS_CACHE_KEY);
+      return cached ? JSON.parse(cached) : [];
+    } catch (error) {
+      console.error("[LoadFast] Error reading snippet cache:", error);
+      return [];
+    }
+  },
+
+  // Save snippets to localStorage cache
+  cacheSnippets(snippets: Snippet[]): void {
+    try {
+      localStorage.setItem(SNIPPETS_CACHE_KEY, JSON.stringify(snippets));
+      console.log("[LoadFast] Cached", snippets.length, "snippets to localStorage");
+    } catch (error) {
+      console.error("[LoadFast] Error caching snippets:", error);
+    }
+  },
+
+  // Stale-while-revalidate: return cache instantly, always refresh in background
+  async getSnippetsWithRefresh(
+    onUpdate?: (snippets: Snippet[]) => void
+  ): Promise<Snippet[]> {
+    // 1. Return cached immediately
+    const cached = this.getCachedSnippets();
+    console.log("[LoadFast] Returning cached snippets:", cached.length);
+
+    // 2. Fetch fresh in background (don't await)
+    this.getSnippets().then((fresh) => {
+      // Cache the fresh data
+      this.cacheSnippets(fresh);
+      // Update UI if different
+      if (onUpdate && JSON.stringify(fresh) !== JSON.stringify(cached)) {
+        console.log("[LoadFast] Snippets changed, updating UI");
+        onUpdate(fresh);
+      }
+    }).catch((error) => {
+      console.error("[LoadFast] Background snippet refresh failed:", error);
+    });
+
+    return cached;
+  },
   // Fetch all snippets from local storage/YAML
   async fetchSnippets(): Promise<Snippet[]> {
     try {
@@ -37,6 +84,8 @@ export const snippetService = {
       const localSnippet = await adapter.createSnippet(snippetData);
       console.log("[LoadFast] Created snippet locally:", localSnippet.id);
 
+      let resultSnippet = localSnippet;
+
       // Then sync to server in background
       const token = await adapter.getAuthToken();
       if (token) {
@@ -47,9 +96,10 @@ export const snippetService = {
           // If server returned a different ID (MongoDB _id), update local
           if (serverSnippet.id !== localSnippet.id) {
             await adapter.updateSnippet(serverSnippet);
-            return serverSnippet;
+            resultSnippet = serverSnippet;
+          } else {
+            resultSnippet = serverSnippet;
           }
-          return serverSnippet;
         } catch (syncError) {
           console.error("[LoadFast] Failed to sync to server:", syncError);
           // Return local snippet even if sync fails - data is still saved locally
@@ -58,7 +108,11 @@ export const snippetService = {
         console.warn("[LoadFast] No auth token, snippet saved locally only");
       }
 
-      return localSnippet;
+      // Update localStorage cache with all snippets
+      const allSnippets = await adapter.getSnippets();
+      this.cacheSnippets(allSnippets);
+
+      return resultSnippet;
     } catch (error) {
       console.error("[LoadFast] Error creating snippet:", error);
       throw error;
@@ -85,6 +139,10 @@ export const snippetService = {
       } else {
         console.warn("[LoadFast] No auth token, update saved locally only");
       }
+
+      // Update localStorage cache with all snippets
+      const allSnippets = await adapter.getSnippets();
+      this.cacheSnippets(allSnippets);
 
       return localSnippet;
     } catch (error) {
@@ -113,6 +171,10 @@ export const snippetService = {
       } else {
         console.warn("[LoadFast] No auth token, deletion saved locally only");
       }
+
+      // Update localStorage cache with remaining snippets
+      const allSnippets = await adapter.getSnippets();
+      this.cacheSnippets(allSnippets);
     } catch (error) {
       console.error("[LoadFast] Error deleting snippet:", error);
       throw error;
@@ -148,13 +210,18 @@ export const snippetService = {
         try {
           const serverSnippets = await adapter.fetchSnippetsFromServer(token);
           console.log(`[LoadFast] Got ${serverSnippets.length} snippets from server`);
+          // Cache the fresh server data
+          this.cacheSnippets(serverSnippets);
           return serverSnippets;
         } catch (serverError) {
           console.warn("[LoadFast] Server fetch failed, using local:", serverError);
         }
       }
       // Fallback to local
-      return await adapter.getSnippets();
+      const localSnippets = await adapter.getSnippets();
+      // Cache local snippets too
+      this.cacheSnippets(localSnippets);
+      return localSnippets;
     } catch (error) {
       console.error("[LoadFast] Error getting snippets:", error);
       return [];

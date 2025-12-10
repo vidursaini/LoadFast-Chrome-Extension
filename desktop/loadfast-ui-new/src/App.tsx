@@ -498,10 +498,13 @@ export default function TextExpander() {
     }
   };
 
-  // Load categories from backend
+  // Load categories from backend with stale-while-revalidate
   const loadCategories = async () => {
     try {
-      const fetchedCategories = await categoryService.fetchCategories();
+      // Use stale-while-revalidate pattern - returns cached immediately, updates in background
+      const fetchedCategories = await categoryService.fetchCategoriesWithRefresh(
+        (updatedCategories) => setCategories(updatedCategories)
+      );
       setCategories(fetchedCategories);
     } catch (error) {
       console.error("[LoadFast] Error loading categories:", error);
@@ -630,18 +633,11 @@ export default function TextExpander() {
 
   const loadSnippets = async () => {
     try {
-      // Get snippets via service (which uses adapter)
-      const localSnippets = await snippetService.getSnippets();
-      setSnippets(localSnippets);
-
-      // Then try to sync with backend if authenticated
-      const authState = await getAuthState();
-      if (authState.token) {
-        await snippetService.syncSnippets();
-        // Reload snippets from storage after sync
-        const updatedSnippets = await snippetService.getSnippets();
-        setSnippets(updatedSnippets || []);
-      }
+      // Use stale-while-revalidate pattern - returns cached immediately, updates in background
+      const cachedSnippets = await snippetService.getSnippetsWithRefresh(
+        (updatedSnippets) => setSnippets(updatedSnippets)
+      );
+      setSnippets(cachedSnippets);
     } catch (error) {
       console.error("Error loading snippets:", error);
     }
