@@ -6,6 +6,7 @@ import {
   Pencil,
   Search,
   Settings,
+  Tag,
   ExternalLink,
   FileText,
   Star,
@@ -973,7 +974,7 @@ export default function TextExpander() {
                 className="ml-2"
                 onClick={() => setShowCategoryManager(true)}
               >
-                <Settings className="h-4 w-4" />
+                <Tag className="h-4 w-4" />
               </Button>
             </TooltipTrigger>
             <TooltipContent>Manage Categories</TooltipContent>
