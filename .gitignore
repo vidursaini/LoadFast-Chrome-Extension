@@ -6,4 +6,4 @@ node_modules/
 .output/
 .wxt/
 .wxt-cache/
-.DS_Store
+**/.DS_Store

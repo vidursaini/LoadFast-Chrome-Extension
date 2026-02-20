@@ -7,6 +7,7 @@ import {
   Pencil,
   Search,
   Settings,
+  Tag,
   ChevronRight,
   ExternalLink,
   FileText,
@@ -52,6 +53,7 @@ import {
   SelectValue,
 } from "./components/ui/select";
 import RichTextEditor from "./components/RichTextEditor";
+import CategoryManager from "./components/CategoryManager";
 import DOMPurify from "dompurify";
 import { v4 as uuidv4 } from "uuid";
 import { stripHtmlTags } from "./lib/utils";
@@ -59,6 +61,10 @@ import { sanitizeHtml } from "./utils/htmlUtils";
 import { verifyToken, clearAuthState } from "./lib/auth";
 import { config } from "./config";
 import { snippetService } from "./lib/snippetService";
+import { categoryService, AVAILABLE_ICONS, AVAILABLE_COLORS } from "./lib/categoryService";
+import type { Category } from "./types.d";
+import * as LucideIcons from "lucide-react";
+import { isEntitlementRequiredError } from "./lib/entitlement";
 
 // Add this boolean flag to easily toggle the billing button
 const showBillingButton = false; // Set to true to enable the billing button
@@ -68,17 +74,41 @@ type CategoryIconMap = {
   [key: string]: LucideIcon;
 };
 
-// Define category icons mapping
-const categoryIcons: CategoryIconMap = {
+// Define fallback category icons mapping (for backwards compatibility)
+const fallbackCategoryIcons: CategoryIconMap = {
   templates: FileText,
   messages: MessageSquare,
   code: Code,
   "ai prompts": Bot,
 };
 
-// Helper function to get icon component
-const getCategoryIcon = (category: string) => {
-  const Icon = categoryIcons[category.toLowerCase()] || MessageSquarePlus;
+// Helper function to get icon component dynamically
+const getDynamicIcon = (iconName: string): LucideIcon => {
+  const Icon = (LucideIcons as any)[iconName];
+  return Icon || LucideIcons.Folder;
+};
+
+// Helper function to get icon component (with categories support)
+const getCategoryIcon = (category: string, categories?: Category[]) => {
+  // If we have dynamic categories, look up the icon
+  if (categories && categories.length > 0) {
+    const found = categories.find(
+      (c) => c.name.toLowerCase() === category.toLowerCase()
+    );
+    if (found) {
+      const Icon = getDynamicIcon(found.icon);
+      return <Icon className="h-4 w-4" style={{ color: found.color }} />;
+    }
+  }
+
+  // Fallback to hardcoded icons
+  const Icon = fallbackCategoryIcons[category.toLowerCase()] || MessageSquarePlus;
+  return <Icon className="h-4 w-4" />;
+};
+
+// Legacy helper function for backwards compatibility
+const getCategoryIconLegacy = (category: string) => {
+  const Icon = fallbackCategoryIcons[category.toLowerCase()] || MessageSquarePlus;
   return <Icon className="h-4 w-4" />;
 };
 
@@ -402,7 +432,10 @@ const ButtonAccount = ({
 };
 
 export default function TextExpander() {
+  const { toast } = useToast();
   const [snippets, setSnippets] = useState<SnippetType[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [showCategoryManager, setShowCategoryManager] = useState(false);
   const [filter, setFilter] = useState("all");
   const [selectedSnippet, setSelectedSnippet] = useState<SnippetType | null>(
     null
@@ -435,8 +468,24 @@ export default function TextExpander() {
   const editModalRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
+  // Stale-while-revalidate: show cache instantly, always fetch fresh in background
+  const loadCategories = async () => {
+    try {
+      const cachedCategories = await categoryService.fetchCategoriesWithRefresh(
+        (freshCategories) => {
+          // Update UI when fresh data arrives from server
+          setCategories(freshCategories);
+        }
+      );
+      setCategories(cachedCategories);
+    } catch (error) {
+      console.error("[LoadFast] Error loading categories:", error);
+    }
+  };
+
   useEffect(() => {
     loadSnippets();
+    loadCategories();
     checkInitialAuthStatus();
     setupAuthListener();
 
@@ -592,12 +641,17 @@ export default function TextExpander() {
 
   const checkInitialAuthStatus = async () => {
     try {
-      const authState = await getAuthState();
+      let authState = await getAuthState();
+      if (authState.token) {
+        await verifyToken(authState.token);
+        authState = await getAuthState();
+      }
       setIsAuthenticated(authState.isAuthenticated);
       setHasAccess(!!authState.hasAccess);
 
       if (authState.isAuthenticated) {
         await loadSnippets();
+        // Don't call loadCategories() here - already called in useEffect
       }
     } catch (error) {
       console.error("[LoadFast] Error checking initial auth status:", error);
@@ -612,29 +666,38 @@ export default function TextExpander() {
       if (message.type === "UPDATE_AUTH_STATUS") {
         console.log("[LoadFast] Received auth status update:", message);
         setIsAuthenticated(message.isAuthenticated);
-        setHasAccess(message.isAuthenticated); // Since we verify hasAccess in the token verification
+        setHasAccess(!!message.hasAccess);
       }
     });
   };
 
+  const openUpgradeFlow = () => {
+    chrome.tabs.create({ url: `${config.baseUrl}/dashboard` });
+  };
+
+  const handleWriteAccessBlocked = () => {
+    toast({
+      title: "Subscription required",
+      description: "Please choose a plan to continue editing snippets.",
+      variant: "destructive",
+    });
+    openUpgradeFlow();
+  };
+
   const handleAddClick = async () => {
     if (!isAuthenticated || !hasAccess) {
-      // Request a fresh auth check before redirecting
-      chrome.runtime.sendMessage({ type: "CHECK_AUTH_STATUS" }, (response) => {
-        if (!response?.isAuthenticated) {
-          console.log(
-            "[LoadFast] User not authenticated, redirecting to pricing"
-          );
-          chrome.tabs.create({
-            url: `${config.baseUrl}/#pricing`,
-          });
-        } else {
-          setIsAddingSnippet(true);
-        }
-      });
-    } else {
-      setIsAddingSnippet(true);
+      if (!isAuthenticated) {
+        chrome.tabs.create({
+          url: `${config.baseUrl}/#pricing`,
+        });
+        return;
+      }
+
+      handleWriteAccessBlocked();
+      return;
     }
+
+    setIsAddingSnippet(true);
   };
 
   const handleAddSnippet = async () => {
@@ -669,6 +732,9 @@ export default function TextExpander() {
       });
     } catch (error) {
       console.error("Error adding snippet:", error);
+      if (isEntitlementRequiredError(error)) {
+        handleWriteAccessBlocked();
+      }
     }
   };
 
@@ -689,6 +755,9 @@ export default function TextExpander() {
       );
     } catch (error) {
       console.error("Error updating favorite:", error);
+      if (isEntitlementRequiredError(error)) {
+        handleWriteAccessBlocked();
+      }
     }
   };
 
@@ -798,6 +867,9 @@ export default function TextExpander() {
       setEditingSnippet(null);
     } catch (error) {
       console.error("Error updating snippet:", error);
+      if (isEntitlementRequiredError(error)) {
+        handleWriteAccessBlocked();
+      }
     }
   };
 
@@ -811,19 +883,11 @@ export default function TextExpander() {
       );
 
       // Add a try/catch specifically for the service call
-      try {
-        await snippetService.deleteSnippet(editingSnippet.id);
-        console.log(
-          "[LoadFast] Snippet deleted successfully:",
-          editingSnippet.id
-        );
-      } catch (serviceError) {
-        console.error(
-          "[LoadFast] Service error deleting snippet:",
-          serviceError
-        );
-        // Continue with UI updates even if backend fails
-      }
+      await snippetService.deleteSnippet(editingSnippet.id);
+      console.log(
+        "[LoadFast] Snippet deleted successfully:",
+        editingSnippet.id
+      );
 
       // Update UI regardless of backend success
       console.log("[LoadFast] Updating UI after deletion");
@@ -846,7 +910,11 @@ export default function TextExpander() {
       console.log("[LoadFast] Delete operation completed");
     } catch (error) {
       console.error("[LoadFast] Fatal error deleting snippet:", error);
-      alert("Error deleting snippet. Please try again.");
+      if (isEntitlementRequiredError(error)) {
+        handleWriteAccessBlocked();
+      } else {
+        alert("Error deleting snippet. Please try again.");
+      }
     }
   };
 
@@ -932,12 +1000,12 @@ export default function TextExpander() {
                 size="icon"
                 className={cn(
                   "ml-2",
-                  isAuthenticated && hasAccess
+                  isAuthenticated
                     ? "!bg-blue-500 !text-white hover:!bg-blue-600"
                     : "!bg-gray-300 !text-gray-400 cursor-not-allowed"
                 )}
                 onClick={handleAddClick}
-                disabled={!isAuthenticated || !hasAccess}
+                disabled={!isAuthenticated}
               >
                 <Plus className="h-4 w-4" />
               </Button>
@@ -947,6 +1015,21 @@ export default function TextExpander() {
                 ? "Add new snippet"
                 : "Subscribe to add snippets"}
             </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="outline"
+                size="icon"
+                className="ml-2"
+                onClick={() => setShowCategoryManager(true)}
+              >
+                <Tag className="h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Manage Categories</TooltipContent>
           </Tooltip>
         </TooltipProvider>
         <ButtonAccount onLoadSnippets={loadSnippets} />
@@ -1046,10 +1129,11 @@ export default function TextExpander() {
                       className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                     >
                       <option value="">Select category</option>
-                      <option value="AI Prompts">AI Prompts</option>
-                      <option value="Templates">Templates</option>
-                      <option value="Messages">Messages</option>
-                      <option value="Code">Code</option>
+                      {categories.map((cat) => (
+                        <option key={cat.id} value={cat.name}>
+                          {cat.name}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
@@ -1107,7 +1191,7 @@ export default function TextExpander() {
       )}
 
       {/* Category Filters & Buttons at the top */}
-      <div className="p-2 border-b flex gap-2">
+      <div className="p-2 border-b flex gap-2 items-center flex-wrap">
         <Button
           variant="outline"
           size="sm"
@@ -1137,65 +1221,32 @@ export default function TextExpander() {
           Favorites
         </Button>
 
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setFilter("ai prompts")}
-          className={cn(
-            "transition-colors duration-200",
-            filter === "ai prompts"
-              ? "!bg-blue-500 !text-white !border-blue-500"
-              : "hover:!bg-gray-200 !border-gray-200"
-          )}
-        >
-          <Bot className="h-4 w-4 mr-1" />
-          AI Prompts
-        </Button>
-
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setFilter("templates")}
-          className={cn(
-            "transition-colors duration-200",
-            filter === "templates"
-              ? "!bg-blue-500 !text-white !border-blue-500"
-              : "hover:!bg-gray-200 !border-gray-200"
-          )}
-        >
-          <FileText className="h-4 w-4 mr-1" />
-          Templates
-        </Button>
-
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setFilter("messages")}
-          className={cn(
-            "transition-colors duration-200",
-            filter === "messages"
-              ? "!bg-blue-500 !text-white !border-blue-500"
-              : "hover:!bg-gray-200 !border-gray-200"
-          )}
-        >
-          <MessageSquarePlus className="h-4 w-4 mr-1" />
-          Messages
-        </Button>
-
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setFilter("code")}
-          className={cn(
-            "transition-colors duration-200",
-            filter === "code"
-              ? "!bg-blue-500 !text-white !border-blue-500"
-              : "hover:!bg-gray-200 !border-gray-200"
-          )}
-        >
-          <Code className="h-4 w-4 mr-1" />
-          Code
-        </Button>
+        {/* Dynamic category buttons */}
+        {categories.map((category) => {
+          const IconComponent = getDynamicIcon(category.icon);
+          const isActive = filter.toLowerCase() === category.name.toLowerCase();
+          return (
+            <Button
+              key={category.id}
+              variant="outline"
+              size="sm"
+              onClick={() => setFilter(category.name.toLowerCase())}
+              className={cn(
+                "transition-colors duration-200",
+                isActive
+                  ? "!text-white !border-transparent"
+                  : "hover:!bg-gray-200 !border-gray-200"
+              )}
+              style={isActive ? { backgroundColor: category.color, borderColor: category.color } : undefined}
+            >
+              <IconComponent
+                className="h-4 w-4 mr-1"
+                style={!isActive ? { color: category.color } : undefined}
+              />
+              {category.name}
+            </Button>
+          );
+        })}
       </div>
 
       {/* Snippets List and Preview Area */}
@@ -1229,7 +1280,7 @@ export default function TextExpander() {
                             : "text-gray-500"
                         )}
                       >
-                        {getCategoryIcon(snippet.category)}
+                        {getCategoryIcon(snippet.category, categories)}
                       </div>
                       <div className="font-medium truncate">
                         {snippet.label || snippet.trigger}
@@ -1290,7 +1341,7 @@ export default function TextExpander() {
                   </span>
                   <span className="px-2 py-1 text-xs rounded-full bg-blue-100 text-blue-700 flex items-center gap-1">
                     <span className="flex-shrink-0">
-                      {getCategoryIcon(selectedSnippet.category)}
+                      {getCategoryIcon(selectedSnippet.category, categories)}
                     </span>
                     {selectedSnippet.category}
                   </span>
@@ -1311,6 +1362,10 @@ export default function TextExpander() {
                   </button>
                   <button
                     onClick={() => {
+                      if (!hasAccess) {
+                        handleWriteAccessBlocked();
+                        return;
+                      }
                       setEditingSnippet(selectedSnippet);
                       setIsEditingSnippet(true);
                     }}
@@ -1359,6 +1414,15 @@ export default function TextExpander() {
           </kbd>
         </div>
       </div>
+
+      {/* Category Manager Dialog */}
+      <CategoryManager
+        isOpen={showCategoryManager}
+        onClose={() => setShowCategoryManager(false)}
+        categories={categories}
+        onCategoriesChange={setCategories}
+        onEntitlementBlocked={handleWriteAccessBlocked}
+      />
 
       {/* Edit Snippet Dialog */}
       {isEditingSnippet && editingSnippet && (
@@ -1458,10 +1522,11 @@ export default function TextExpander() {
                       }
                       className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                     >
-                      <option value="AI Prompts">AI Prompts</option>
-                      <option value="Templates">Templates</option>
-                      <option value="Messages">Messages</option>
-                      <option value="Code">Code</option>
+                      {categories.map((cat) => (
+                        <option key={cat.id} value={cat.name}>
+                          {cat.name}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>

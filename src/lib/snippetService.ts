@@ -1,6 +1,11 @@
 import { config } from "../config";
-import { getAuthState } from "./auth";
+import {
+  getAuthState,
+  refreshEntitlementSnapshot,
+  requireEntitledForWrite,
+} from "./auth";
 import DOMPurify from "dompurify";
+import { EntitlementRequiredError } from "./entitlement";
 
 interface Snippet {
   id: string;
@@ -45,6 +50,24 @@ const convertToMongoFormat = (snippet: Snippet) => {
 };
 
 export const snippetService = {
+  async handleWriteError(response: Response, token: string): Promise<never> {
+    let payload: any = null;
+    try {
+      payload = await response.json();
+    } catch {
+      payload = null;
+    }
+
+    if (response.status === 402 || payload?.code === "ENTITLEMENT_REQUIRED") {
+      await refreshEntitlementSnapshot(token);
+      throw new EntitlementRequiredError(payload?.reason || "NOT_ENTITLED");
+    }
+
+    throw new Error(
+      payload?.error || `Request failed: ${response.status} ${response.statusText}`
+    );
+  },
+
   // Fetch all snippets from the backend
   async fetchSnippets(): Promise<Snippet[]> {
     const MAX_RETRIES = 3;
@@ -157,10 +180,7 @@ export const snippetService = {
 
     while (retries < MAX_RETRIES) {
       try {
-        const authState = await getAuthState();
-        if (!authState.token) {
-          throw new Error("No auth token available");
-        }
+        const authState = await requireEntitledForWrite();
 
         console.log(
           `[LoadFast] Creating snippet (attempt ${
@@ -186,7 +206,7 @@ export const snippetService = {
         });
 
         if (!response.ok) {
-          throw new Error(`Failed to create snippet: ${response.statusText}`);
+          await this.handleWriteError(response, authState.token!);
         }
 
         const createdSnippet = await response.json();
@@ -228,10 +248,7 @@ export const snippetService = {
 
     while (retries < MAX_RETRIES) {
       try {
-        const authState = await getAuthState();
-        if (!authState.token) {
-          throw new Error("No auth token available");
-        }
+        const authState = await requireEntitledForWrite();
 
         console.log(
           `[LoadFast] Updating snippet (attempt ${
@@ -266,7 +283,7 @@ export const snippetService = {
         });
 
         if (!response.ok) {
-          throw new Error(`Failed to update snippet: ${response.statusText}`);
+          await this.handleWriteError(response, authState.token!);
         }
 
         const updatedSnippet = await response.json();
@@ -320,11 +337,7 @@ export const snippetService = {
 
     while (retries < MAX_RETRIES) {
       try {
-        const authState = await getAuthState();
-        if (!authState.token) {
-          console.error("[LoadFast] No auth token available for deletion");
-          throw new Error("No auth token available");
-        }
+        const authState = await requireEntitledForWrite();
 
         console.log(
           `[LoadFast] Deleting snippet (attempt ${
@@ -354,11 +367,7 @@ export const snippetService = {
         console.log(`[LoadFast] Delete response status: ${response.status}`);
 
         if (!response.ok) {
-          const errorText = await response.text();
-          console.error(`[LoadFast] Server error response: ${errorText}`);
-          throw new Error(
-            `Failed to delete snippet: ${response.statusText} - ${errorText}`
-          );
+          await this.handleWriteError(response, authState.token!);
         }
 
         // Update chrome.storage.local by removing the deleted snippet

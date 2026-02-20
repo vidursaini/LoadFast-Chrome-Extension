@@ -1,26 +1,54 @@
 import { config } from "../config";
+import { EntitlementRequiredError } from "./entitlement";
 
-// Get the base URL based on environment
-const getBaseUrl = () => {
-  // In development, use localhost
-  if (process.env.NODE_ENV === "development") {
-    return "http://localhost:3000";
-  }
-  // In production, use your actual domain
-  return "https://loadfast.store";
-};
+const AUTH_STORAGE_KEYS = [
+  "isAuthenticated",
+  "token",
+  "userEmail",
+  "hasAccess",
+  "planType",
+  "isSubscribed",
+  "subscriptionStatus",
+  "subscriptionPeriodEnd",
+  "entitlementReason",
+  "lastEntitlementCheckAt",
+] as const;
 
 export interface AuthState {
   isAuthenticated: boolean;
   token: string | null;
   userEmail?: string;
   hasAccess: boolean;
+  planType?: string | null;
+  isSubscribed?: boolean;
+  subscriptionStatus?: string | null;
+  subscriptionPeriodEnd?: string | null;
+  entitlementReason?: string | null;
+  lastEntitlementCheckAt?: number | null;
+}
+
+function coerceBoolean(value: unknown): boolean {
+  return value === true;
+}
+
+function buildStorageState(token: string, data: any) {
+  return {
+    isAuthenticated: true,
+    token,
+    userEmail: data.email || "User",
+    hasAccess: coerceBoolean(data.hasAccess),
+    planType: data.planType ?? null,
+    isSubscribed: coerceBoolean(data.isSubscribed),
+    subscriptionStatus: data.subscriptionStatus ?? null,
+    subscriptionPeriodEnd: data.subscriptionPeriodEnd ?? null,
+    entitlementReason: data.entitlementReason ?? null,
+    lastEntitlementCheckAt: Date.now(),
+  };
 }
 
 export async function verifyToken(token: string): Promise<boolean> {
   const MAX_RETRIES = 3;
-  const RETRY_DELAY = 1000; // 1 second
-
+  const RETRY_DELAY = 1000;
   let retries = 0;
 
   while (retries < MAX_RETRIES) {
@@ -36,14 +64,10 @@ export async function verifyToken(token: string): Promise<boolean> {
           "Content-Type": "application/json",
           Accept: "application/json",
           "x-api-token": token,
-          // Add cache control header
           "Cache-Control": "no-cache, no-store",
         },
-        // Add credentials to ensure cookies are sent
         credentials: "include",
-        // Disable cache
         cache: "no-store",
-        // Add mode to handle CORS
         mode: "cors",
       });
 
@@ -55,32 +79,21 @@ export async function verifyToken(token: string): Promise<boolean> {
         return false;
       }
 
-      // Check for valid response according to server implementation
-      const isValid = !!(data.userId && data.hasAccess);
-
-      if (isValid) {
-        console.log("[LoadFast] Token verified successfully");
-        await chrome.storage.local.set({
-          isAuthenticated: true,
-          token,
-          userEmail: data.email || "User",
-          hasAccess: true,
-        });
-
-        // Notify UI of successful authentication
-        chrome.runtime.sendMessage({
-          type: "UPDATE_AUTH_STATUS",
-          isAuthenticated: true,
-        });
-
-        return true;
+      const isAuthenticated = !!data.userId;
+      if (!isAuthenticated) {
+        return false;
       }
 
-      console.log(
-        "[LoadFast] Token invalid or user does not have access:",
-        data
-      );
-      return false;
+      const nextState = buildStorageState(token, data);
+      await chrome.storage.local.set(nextState);
+
+      chrome.runtime.sendMessage({
+        type: "UPDATE_AUTH_STATUS",
+        isAuthenticated: true,
+        hasAccess: nextState.hasAccess,
+      });
+
+      return true;
     } catch (error) {
       retries++;
       console.error(
@@ -88,26 +101,11 @@ export async function verifyToken(token: string): Promise<boolean> {
         error
       );
 
-      // Log detailed network error information
-      if (error instanceof TypeError && error.message === "Failed to fetch") {
-        console.log("[LoadFast] Network error - this could be due to:");
-        console.log(
-          "- CORS issues: The server may not allow requests from the extension"
-        );
-        console.log(
-          "- Cloudflare blocking: Security rules may be blocking the request"
-        );
-        console.log(
-          "- Server unreachable: The server might be down or DNS issues"
-        );
-      }
-
       if (retries >= MAX_RETRIES) {
         console.error("[LoadFast] Maximum retry attempts reached");
         return false;
       }
 
-      // Wait before retrying
       await new Promise((resolve) =>
         setTimeout(resolve, RETRY_DELAY * Math.pow(2, retries - 1))
       );
@@ -115,6 +113,33 @@ export async function verifyToken(token: string): Promise<boolean> {
   }
 
   return false;
+}
+
+export async function refreshEntitlementSnapshot(
+  tokenOverride?: string
+): Promise<AuthState | null> {
+  const current = await getAuthState();
+  const token = tokenOverride || current.token;
+  if (!token) return null;
+
+  const ok = await verifyToken(token);
+  if (!ok) return null;
+  return getAuthState();
+}
+
+export async function requireEntitledForWrite(): Promise<AuthState> {
+  const state = await getAuthState();
+  if (!state.token) {
+    throw new Error("No auth token available");
+  }
+
+  if (!state.hasAccess) {
+    throw new EntitlementRequiredError(
+      state.entitlementReason || "NOT_ENTITLED"
+    );
+  }
+
+  return state;
 }
 
 export async function checkAuthStatus(): Promise<boolean> {
@@ -127,20 +152,12 @@ export async function checkAuthStatus(): Promise<boolean> {
       return false;
     }
 
-    if (!state.isAuthenticated) {
-      const isValid = await verifyToken(state.token);
-      console.log("[LoadFast] Auth status:", { isValid });
+    const isValid = await verifyToken(state.token);
+    console.log("[LoadFast] Auth status:", { isValid });
 
-      chrome.runtime.sendMessage({
-        type: "UPDATE_AUTH_STATUS",
-        isAuthenticated: isValid,
-      });
-
-      if (!isValid) {
-        await clearAuthState();
-      }
-
-      return isValid;
+    if (!isValid) {
+      await clearAuthState();
+      return false;
     }
 
     return true;
@@ -158,7 +175,6 @@ export async function authenticateExtension(
     console.log("[LoadFast] Authenticating extension...");
     const state = await getAuthState();
 
-    // If we have a token, verify it
     if (state.token) {
       console.log("[LoadFast] Found stored token, verifying...");
       const isValid = await verifyToken(state.token);
@@ -167,7 +183,6 @@ export async function authenticateExtension(
       }
     }
 
-    // Only open settings page if explicitly requested
     if (shouldOpenSettings) {
       console.log("[LoadFast] No valid token, redirecting to settings page");
       const settingsUrl = `${config.baseUrl}/settings`;
@@ -176,7 +191,6 @@ export async function authenticateExtension(
       console.log("[LoadFast] No valid token, but skipping redirect");
     }
 
-    // Clear auth state since we don't have a valid token
     await clearAuthState();
     return false;
   } catch (error) {
@@ -187,18 +201,19 @@ export async function authenticateExtension(
 
 export async function getAuthState(): Promise<AuthState> {
   try {
-    const state = await chrome.storage.local.get([
-      "isAuthenticated",
-      "token",
-      "userEmail",
-      "hasAccess",
-    ]);
+    const state = await chrome.storage.local.get([...AUTH_STORAGE_KEYS]);
 
     return {
       isAuthenticated: !!state.token,
       token: state.token || null,
       userEmail: state.userEmail,
-      hasAccess: !!state.hasAccess,
+      hasAccess: coerceBoolean(state.hasAccess),
+      planType: state.planType ?? null,
+      isSubscribed: coerceBoolean(state.isSubscribed),
+      subscriptionStatus: state.subscriptionStatus ?? null,
+      subscriptionPeriodEnd: state.subscriptionPeriodEnd ?? null,
+      entitlementReason: state.entitlementReason ?? null,
+      lastEntitlementCheckAt: state.lastEntitlementCheckAt ?? null,
     };
   } catch (error) {
     console.error("[LoadFast] Error getting auth state:", error);
@@ -206,21 +221,23 @@ export async function getAuthState(): Promise<AuthState> {
       isAuthenticated: false,
       token: null,
       hasAccess: false,
+      planType: null,
+      isSubscribed: false,
+      subscriptionStatus: null,
+      subscriptionPeriodEnd: null,
+      entitlementReason: null,
+      lastEntitlementCheckAt: null,
     };
   }
 }
 
 export async function clearAuthState(): Promise<void> {
   try {
-    await chrome.storage.local.remove([
-      "isAuthenticated",
-      "token",
-      "userEmail",
-      "hasAccess",
-    ]);
+    await chrome.storage.local.remove([...AUTH_STORAGE_KEYS]);
     chrome.runtime.sendMessage({
       type: "UPDATE_AUTH_STATUS",
       isAuthenticated: false,
+      hasAccess: false,
     });
   } catch (error) {
     console.error("[LoadFast] Error clearing auth state:", error);
@@ -228,6 +245,5 @@ export async function clearAuthState(): Promise<void> {
 }
 
 export async function setAuthToken(token: string): Promise<void> {
-  // Keeping this for backward compatibility, but using verifyToken instead
   await verifyToken(token);
 }
