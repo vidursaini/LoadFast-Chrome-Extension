@@ -64,6 +64,7 @@ import { snippetService } from "./lib/snippetService";
 import { categoryService, AVAILABLE_ICONS, AVAILABLE_COLORS } from "./lib/categoryService";
 import type { Category } from "./types.d";
 import * as LucideIcons from "lucide-react";
+import { isEntitlementRequiredError } from "./lib/entitlement";
 
 // Add this boolean flag to easily toggle the billing button
 const showBillingButton = false; // Set to true to enable the billing button
@@ -431,6 +432,7 @@ const ButtonAccount = ({
 };
 
 export default function TextExpander() {
+  const { toast } = useToast();
   const [snippets, setSnippets] = useState<SnippetType[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [showCategoryManager, setShowCategoryManager] = useState(false);
@@ -639,7 +641,11 @@ export default function TextExpander() {
 
   const checkInitialAuthStatus = async () => {
     try {
-      const authState = await getAuthState();
+      let authState = await getAuthState();
+      if (authState.token) {
+        await verifyToken(authState.token);
+        authState = await getAuthState();
+      }
       setIsAuthenticated(authState.isAuthenticated);
       setHasAccess(!!authState.hasAccess);
 
@@ -660,29 +666,38 @@ export default function TextExpander() {
       if (message.type === "UPDATE_AUTH_STATUS") {
         console.log("[LoadFast] Received auth status update:", message);
         setIsAuthenticated(message.isAuthenticated);
-        setHasAccess(message.isAuthenticated); // Since we verify hasAccess in the token verification
+        setHasAccess(!!message.hasAccess);
       }
     });
   };
 
+  const openUpgradeFlow = () => {
+    chrome.tabs.create({ url: `${config.baseUrl}/dashboard` });
+  };
+
+  const handleWriteAccessBlocked = () => {
+    toast({
+      title: "Subscription required",
+      description: "Please choose a plan to continue editing snippets.",
+      variant: "destructive",
+    });
+    openUpgradeFlow();
+  };
+
   const handleAddClick = async () => {
     if (!isAuthenticated || !hasAccess) {
-      // Request a fresh auth check before redirecting
-      chrome.runtime.sendMessage({ type: "CHECK_AUTH_STATUS" }, (response) => {
-        if (!response?.isAuthenticated) {
-          console.log(
-            "[LoadFast] User not authenticated, redirecting to pricing"
-          );
-          chrome.tabs.create({
-            url: `${config.baseUrl}/#pricing`,
-          });
-        } else {
-          setIsAddingSnippet(true);
-        }
-      });
-    } else {
-      setIsAddingSnippet(true);
+      if (!isAuthenticated) {
+        chrome.tabs.create({
+          url: `${config.baseUrl}/#pricing`,
+        });
+        return;
+      }
+
+      handleWriteAccessBlocked();
+      return;
     }
+
+    setIsAddingSnippet(true);
   };
 
   const handleAddSnippet = async () => {
@@ -717,6 +732,9 @@ export default function TextExpander() {
       });
     } catch (error) {
       console.error("Error adding snippet:", error);
+      if (isEntitlementRequiredError(error)) {
+        handleWriteAccessBlocked();
+      }
     }
   };
 
@@ -737,6 +755,9 @@ export default function TextExpander() {
       );
     } catch (error) {
       console.error("Error updating favorite:", error);
+      if (isEntitlementRequiredError(error)) {
+        handleWriteAccessBlocked();
+      }
     }
   };
 
@@ -846,6 +867,9 @@ export default function TextExpander() {
       setEditingSnippet(null);
     } catch (error) {
       console.error("Error updating snippet:", error);
+      if (isEntitlementRequiredError(error)) {
+        handleWriteAccessBlocked();
+      }
     }
   };
 
@@ -859,19 +883,11 @@ export default function TextExpander() {
       );
 
       // Add a try/catch specifically for the service call
-      try {
-        await snippetService.deleteSnippet(editingSnippet.id);
-        console.log(
-          "[LoadFast] Snippet deleted successfully:",
-          editingSnippet.id
-        );
-      } catch (serviceError) {
-        console.error(
-          "[LoadFast] Service error deleting snippet:",
-          serviceError
-        );
-        // Continue with UI updates even if backend fails
-      }
+      await snippetService.deleteSnippet(editingSnippet.id);
+      console.log(
+        "[LoadFast] Snippet deleted successfully:",
+        editingSnippet.id
+      );
 
       // Update UI regardless of backend success
       console.log("[LoadFast] Updating UI after deletion");
@@ -894,7 +910,11 @@ export default function TextExpander() {
       console.log("[LoadFast] Delete operation completed");
     } catch (error) {
       console.error("[LoadFast] Fatal error deleting snippet:", error);
-      alert("Error deleting snippet. Please try again.");
+      if (isEntitlementRequiredError(error)) {
+        handleWriteAccessBlocked();
+      } else {
+        alert("Error deleting snippet. Please try again.");
+      }
     }
   };
 
@@ -980,12 +1000,12 @@ export default function TextExpander() {
                 size="icon"
                 className={cn(
                   "ml-2",
-                  isAuthenticated && hasAccess
+                  isAuthenticated
                     ? "!bg-blue-500 !text-white hover:!bg-blue-600"
                     : "!bg-gray-300 !text-gray-400 cursor-not-allowed"
                 )}
                 onClick={handleAddClick}
-                disabled={!isAuthenticated || !hasAccess}
+                disabled={!isAuthenticated}
               >
                 <Plus className="h-4 w-4" />
               </Button>
@@ -1342,6 +1362,10 @@ export default function TextExpander() {
                   </button>
                   <button
                     onClick={() => {
+                      if (!hasAccess) {
+                        handleWriteAccessBlocked();
+                        return;
+                      }
                       setEditingSnippet(selectedSnippet);
                       setIsEditingSnippet(true);
                     }}
@@ -1397,6 +1421,7 @@ export default function TextExpander() {
         onClose={() => setShowCategoryManager(false)}
         categories={categories}
         onCategoriesChange={setCategories}
+        onEntitlementBlocked={handleWriteAccessBlocked}
       />
 
       {/* Edit Snippet Dialog */}

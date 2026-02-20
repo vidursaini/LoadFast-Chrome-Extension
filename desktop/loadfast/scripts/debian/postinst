@@ -1,3 +1,0 @@
-#!/bin/bash
-
-setcap "cap_dac_override+p" $(which espanso)

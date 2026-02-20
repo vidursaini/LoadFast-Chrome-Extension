@@ -1,6 +1,11 @@
 import { config } from "../config";
-import { getAuthState } from "./auth";
+import {
+  getAuthState,
+  refreshEntitlementSnapshot,
+  requireEntitledForWrite,
+} from "./auth";
 import type { Category } from "../types.d";
+import { EntitlementRequiredError } from "./entitlement";
 
 // Available icons for categories (Lucide icon names)
 export const AVAILABLE_ICONS = [
@@ -40,6 +45,24 @@ const convertToExtensionFormat = (category: any): Category => {
 };
 
 export const categoryService = {
+  async handleWriteError(response: Response, token: string): Promise<never> {
+    let payload: any = null;
+    try {
+      payload = await response.json();
+    } catch {
+      payload = null;
+    }
+
+    if (response.status === 402 || payload?.code === "ENTITLEMENT_REQUIRED") {
+      await refreshEntitlementSnapshot(token);
+      throw new EntitlementRequiredError(payload?.reason || "NOT_ENTITLED");
+    }
+
+    throw new Error(
+      payload?.error || `Request failed: ${response.status} ${response.statusText}`
+    );
+  },
+
   // Fetch all categories from the backend
   async fetchCategories(): Promise<Category[]> {
     try {
@@ -157,10 +180,7 @@ export const categoryService = {
     icon?: string;
     color?: string;
   }): Promise<Category> {
-    const authState = await getAuthState();
-    if (!authState.token) {
-      throw new Error("No auth token available");
-    }
+    const authState = await requireEntitledForWrite();
 
     console.log("[LoadFast] Creating category...");
     const response = await fetch(`${config.baseUrl}/api/categories`, {
@@ -177,8 +197,7 @@ export const categoryService = {
     });
 
     if (!response.ok) {
-      const data = await response.json();
-      throw new Error(data.error || `Failed to create category: ${response.statusText}`);
+      await this.handleWriteError(response, authState.token!);
     }
 
     const data = await response.json();
@@ -200,10 +219,7 @@ export const categoryService = {
     id: string,
     categoryData: { name?: string; icon?: string; color?: string; order?: number }
   ): Promise<Category> {
-    const authState = await getAuthState();
-    if (!authState.token) {
-      throw new Error("No auth token available");
-    }
+    const authState = await requireEntitledForWrite();
 
     console.log("[LoadFast] Updating category:", id);
     const response = await fetch(`${config.baseUrl}/api/categories`, {
@@ -220,8 +236,7 @@ export const categoryService = {
     });
 
     if (!response.ok) {
-      const data = await response.json();
-      throw new Error(data.error || `Failed to update category: ${response.statusText}`);
+      await this.handleWriteError(response, authState.token!);
     }
 
     const data = await response.json();
@@ -242,10 +257,7 @@ export const categoryService = {
 
   // Delete a category
   async deleteCategory(id: string): Promise<{ movedSnippets: number; message: string }> {
-    const authState = await getAuthState();
-    if (!authState.token) {
-      throw new Error("No auth token available");
-    }
+    const authState = await requireEntitledForWrite();
 
     console.log("[LoadFast] Deleting category:", id);
     const response = await fetch(`${config.baseUrl}/api/categories`, {
@@ -262,8 +274,7 @@ export const categoryService = {
     });
 
     if (!response.ok) {
-      const data = await response.json();
-      throw new Error(data.error || `Failed to delete category: ${response.statusText}`);
+      await this.handleWriteError(response, authState.token!);
     }
 
     const data = await response.json();
@@ -291,10 +302,7 @@ export const categoryService = {
   async reorderCategories(
     categoryOrders: { id: string; order: number }[]
   ): Promise<Category[]> {
-    const authState = await getAuthState();
-    if (!authState.token) {
-      throw new Error("No auth token available");
-    }
+    const authState = await requireEntitledForWrite();
 
     console.log("[LoadFast] Reordering categories...");
     const response = await fetch(`${config.baseUrl}/api/categories`, {
@@ -311,7 +319,7 @@ export const categoryService = {
     });
 
     if (!response.ok) {
-      throw new Error(`Failed to reorder categories: ${response.statusText}`);
+      await this.handleWriteError(response, authState.token!);
     }
 
     const data = await response.json();

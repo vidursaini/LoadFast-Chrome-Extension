@@ -174,8 +174,9 @@ export default defineBackground(() => {
     }
 
     if (message.type === "CHECK_AUTH_STATUS") {
-      checkAuthStatus().then((isAuthenticated) => {
-        sendResponse({ isAuthenticated });
+      checkAuthStatus().then(async (isAuthenticated) => {
+        const authState = await getAuthState();
+        sendResponse({ isAuthenticated, hasAccess: !!authState.hasAccess });
       });
       return true;
     }
@@ -247,6 +248,11 @@ export default defineBackground(() => {
               "isAuthenticated",
               "hasAccess",
               "isSubscribed",
+              "planType",
+              "subscriptionStatus",
+              "subscriptionPeriodEnd",
+              "entitlementReason",
+              "lastEntitlementCheckAt",
               "userEmail",
             ]);
             sendResponse({ success: false, error: "Invalid token" });
