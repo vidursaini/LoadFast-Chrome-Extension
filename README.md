@@ -17,6 +17,9 @@
 - `isSubscribed`
 - `subscriptionStatus`
 - `subscriptionPeriodEnd`
+- `isTrialing`
+- `trialEndsAt`
+- `billingStartsAt`
 - `entitlementReason`
 
 ## Local Verification Checklist

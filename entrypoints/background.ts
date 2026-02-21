@@ -73,7 +73,33 @@ export default defineBackground(() => {
       console.error("[LoadFast] Initial authentication process failed:", error);
     });
 
-  // Remove periodic auth check and only keep snippet sync
+  const ENTITLEMENT_ALARM = "loadfast-entitlement-heartbeat";
+
+  const runEntitlementHeartbeat = async () => {
+    const authState = await getAuthState();
+    if (!authState.token) return;
+
+    try {
+      await verifyToken(authState.token);
+    } catch (error) {
+      console.error("[LoadFast] Periodic entitlement verification failed:", error);
+    }
+  };
+
+  const ensureEntitlementAlarm = () => {
+    chrome.alarms.create(ENTITLEMENT_ALARM, { periodInMinutes: 1 });
+  };
+
+  // MV3 service workers can sleep, so use alarms for reliable entitlement sync.
+  ensureEntitlementAlarm();
+  runEntitlementHeartbeat();
+
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name !== ENTITLEMENT_ALARM) return;
+    runEntitlementHeartbeat();
+  });
+
+  // Keep snippet sync on a slower cadence.
   setInterval(async () => {
     const authState = await getAuthState();
     if (authState.isAuthenticated) {
@@ -117,6 +143,8 @@ export default defineBackground(() => {
   // Initialize storage with default snippets on installation
   browser.runtime.onInstalled.addListener(async (details) => {
     console.log("[LoadFast] Extension installed/updated:", details.reason);
+    ensureEntitlementAlarm();
+    runEntitlementHeartbeat();
 
     try {
       if (details.reason === "install") {
@@ -157,6 +185,11 @@ export default defineBackground(() => {
     } catch (error) {
       console.error("[LoadFast] Error initializing default snippets:", error);
     }
+  });
+
+  browser.runtime.onStartup.addListener(() => {
+    ensureEntitlementAlarm();
+    runEntitlementHeartbeat();
   });
 
   // Track initialized tabs
@@ -251,6 +284,9 @@ export default defineBackground(() => {
               "planType",
               "subscriptionStatus",
               "subscriptionPeriodEnd",
+              "isTrialing",
+              "trialEndsAt",
+              "billingStartsAt",
               "entitlementReason",
               "lastEntitlementCheckAt",
               "userEmail",

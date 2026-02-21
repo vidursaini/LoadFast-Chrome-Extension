@@ -467,6 +467,11 @@ export default function TextExpander() {
   const addModalRef = useRef<HTMLDivElement>(null);
   const editModalRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const hasAccessRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    hasAccessRef.current = hasAccess;
+  }, [hasAccess]);
 
   // Stale-while-revalidate: show cache instantly, always fetch fresh in background
   const loadCategories = async () => {
@@ -487,7 +492,7 @@ export default function TextExpander() {
     loadSnippets();
     loadCategories();
     checkInitialAuthStatus();
-    setupAuthListener();
+    const cleanupAuthListener = setupAuthListener();
 
     // Auto-focus the search input when the component mounts
     if (searchInputRef.current) {
@@ -524,6 +529,7 @@ export default function TextExpander() {
       if (styleElement.parentNode) {
         styleElement.parentNode.removeChild(styleElement);
       }
+      cleanupAuthListener?.();
     };
   }, []);
 
@@ -662,13 +668,29 @@ export default function TextExpander() {
 
   const setupAuthListener = () => {
     // Listen for auth status updates from background script
-    chrome.runtime.onMessage.addListener((message) => {
+    const listener = (message: any) => {
       if (message.type === "UPDATE_AUTH_STATUS") {
         console.log("[LoadFast] Received auth status update:", message);
+        const nextHasAccess = !!message.hasAccess;
+        const wasEntitled = hasAccessRef.current;
         setIsAuthenticated(message.isAuthenticated);
-        setHasAccess(!!message.hasAccess);
+        setHasAccess(nextHasAccess);
+
+        if (wasEntitled && !nextHasAccess) {
+          setIsAddingSnippet(false);
+          setIsEditingSnippet(false);
+          toast({
+            title: "Subscription required",
+            description: "Your access changed. Choose a plan to continue.",
+            variant: "destructive",
+          });
+          openUpgradeFlow();
+        }
       }
-    });
+    };
+
+    chrome.runtime.onMessage.addListener(listener);
+    return () => chrome.runtime.onMessage.removeListener(listener);
   };
 
   const openUpgradeFlow = () => {

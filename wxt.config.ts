@@ -3,11 +3,17 @@ import { defineConfig } from "wxt";
 // See https://wxt.dev/api/config.html
 export default defineConfig({
   manifest: {
-    version: "2.2.9",
+    version: "2.2.10",
     name: "LoadFast: Lightning-Fast Text Expansion",
     description:
       "The best text expander for Chrome. Expand text with lightning speed. Insert snippets and templates with ease.",
-    permissions: ["storage", "clipboardWrite", "clipboardRead", "activeTab"],
+    permissions: [
+      "storage",
+      "clipboardWrite",
+      "clipboardRead",
+      "activeTab",
+      "alarms",
+    ],
     host_permissions: [
       "<all_urls>",
       "https://loadfast.store/*",

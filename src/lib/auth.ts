@@ -10,6 +10,9 @@ const AUTH_STORAGE_KEYS = [
   "isSubscribed",
   "subscriptionStatus",
   "subscriptionPeriodEnd",
+  "isTrialing",
+  "trialEndsAt",
+  "billingStartsAt",
   "entitlementReason",
   "lastEntitlementCheckAt",
 ] as const;
@@ -23,6 +26,9 @@ export interface AuthState {
   isSubscribed?: boolean;
   subscriptionStatus?: string | null;
   subscriptionPeriodEnd?: string | null;
+  isTrialing?: boolean;
+  trialEndsAt?: string | null;
+  billingStartsAt?: string | null;
   entitlementReason?: string | null;
   lastEntitlementCheckAt?: number | null;
 }
@@ -41,6 +47,9 @@ function buildStorageState(token: string, data: any) {
     isSubscribed: coerceBoolean(data.isSubscribed),
     subscriptionStatus: data.subscriptionStatus ?? null,
     subscriptionPeriodEnd: data.subscriptionPeriodEnd ?? null,
+    isTrialing: coerceBoolean(data.isTrialing),
+    trialEndsAt: data.trialEndsAt ?? null,
+    billingStartsAt: data.billingStartsAt ?? null,
     entitlementReason: data.entitlementReason ?? null,
     lastEntitlementCheckAt: Date.now(),
   };
@@ -212,6 +221,9 @@ export async function getAuthState(): Promise<AuthState> {
       isSubscribed: coerceBoolean(state.isSubscribed),
       subscriptionStatus: state.subscriptionStatus ?? null,
       subscriptionPeriodEnd: state.subscriptionPeriodEnd ?? null,
+      isTrialing: coerceBoolean(state.isTrialing),
+      trialEndsAt: state.trialEndsAt ?? null,
+      billingStartsAt: state.billingStartsAt ?? null,
       entitlementReason: state.entitlementReason ?? null,
       lastEntitlementCheckAt: state.lastEntitlementCheckAt ?? null,
     };
@@ -225,6 +237,9 @@ export async function getAuthState(): Promise<AuthState> {
       isSubscribed: false,
       subscriptionStatus: null,
       subscriptionPeriodEnd: null,
+      isTrialing: false,
+      trialEndsAt: null,
+      billingStartsAt: null,
       entitlementReason: null,
       lastEntitlementCheckAt: null,
     };
