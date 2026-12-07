@@ -8,7 +8,6 @@ import {
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
-import { useToast } from "./ui/use-toast";
 import {
   ChevronUp,
   ChevronDown,
@@ -25,14 +24,12 @@ import {
   AVAILABLE_ICONS,
   AVAILABLE_COLORS,
 } from "../lib/categoryService";
-import { isEntitlementRequiredError } from "../lib/entitlement";
 
 interface CategoryManagerProps {
   isOpen: boolean;
   onClose: () => void;
   categories: Category[];
   onCategoriesChange: (categories: Category[]) => void;
-  onEntitlementBlocked?: () => void;
 }
 
 // Helper to get icon component
@@ -46,9 +43,18 @@ export default function CategoryManager({
   onClose,
   categories,
   onCategoriesChange,
-  onEntitlementBlocked,
 }: CategoryManagerProps) {
-  const { toast } = useToast();
+  // Inline message. The old toast hook had no <Toaster> mounted, so its
+  // messages never showed.
+  const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null);
+  const toast = ({
+    description,
+    variant,
+  }: {
+    title?: string;
+    description: string;
+    variant?: "destructive";
+  }) => setMessage({ text: description, isError: variant === "destructive" });
   const [isAdding, setIsAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formData, setFormData] = useState({
@@ -88,11 +94,6 @@ export default function CategoryManager({
         description: "Category created successfully",
       });
     } catch (error: any) {
-      if (isEntitlementRequiredError(error)) {
-        onEntitlementBlocked?.();
-        onClose();
-        return;
-      }
       toast({
         title: "Error",
         description: error.message || "Failed to create category",
@@ -124,11 +125,6 @@ export default function CategoryManager({
         description: "Category updated successfully",
       });
     } catch (error: any) {
-      if (isEntitlementRequiredError(error)) {
-        onEntitlementBlocked?.();
-        onClose();
-        return;
-      }
       toast({
         title: "Error",
         description: error.message || "Failed to update category",
@@ -151,19 +147,14 @@ export default function CategoryManager({
     setIsLoading(true);
     try {
       const result = await categoryService.deleteCategory(category.id);
-      // Refresh categories to get updated list (including Uncategorized if created)
-      const refreshed = await categoryService.fetchCategories();
+      // Reload categories (this may now include "Uncategorized")
+      const refreshed = await categoryService.getLocalCategories();
       onCategoriesChange(refreshed);
       toast({
         title: "Success",
         description: result.message,
       });
     } catch (error: any) {
-      if (isEntitlementRequiredError(error)) {
-        onEntitlementBlocked?.();
-        onClose();
-        return;
-      }
       toast({
         title: "Error",
         description: error.message || "Failed to delete category",
@@ -188,11 +179,6 @@ export default function CategoryManager({
         newCategories.map((cat, i) => ({ id: cat.id, order: i }))
       );
     } catch (error) {
-      if (isEntitlementRequiredError(error)) {
-        onEntitlementBlocked?.();
-        onClose();
-        return;
-      }
       console.error("Failed to save order:", error);
     }
   };
@@ -211,11 +197,6 @@ export default function CategoryManager({
         newCategories.map((cat, i) => ({ id: cat.id, order: i }))
       );
     } catch (error) {
-      if (isEntitlementRequiredError(error)) {
-        onEntitlementBlocked?.();
-        onClose();
-        return;
-      }
       console.error("Failed to save order:", error);
     }
   };
@@ -241,6 +222,19 @@ export default function CategoryManager({
         <DialogHeader>
           <DialogTitle>Manage Categories</DialogTitle>
         </DialogHeader>
+
+        {message && (
+          <p
+            role="status"
+            className={
+              message.isError
+                ? "text-sm px-3 py-2 rounded-lg bg-red-50 text-red-700"
+                : "text-sm px-3 py-2 rounded-lg bg-green-50 text-green-700"
+            }
+          >
+            {message.text}
+          </p>
+        )}
 
         <div className="flex-1 overflow-y-auto space-y-2 py-2">
           {categories.map((category, index) => {

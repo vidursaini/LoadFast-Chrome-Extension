@@ -1,11 +1,9 @@
-import { config } from "../config";
+import type { Category, Snippet } from "../types.d";
 import {
-  getAuthState,
-  refreshEntitlementSnapshot,
-  requireEntitledForWrite,
-} from "./auth";
-import type { Category } from "../types.d";
-import { EntitlementRequiredError } from "./entitlement";
+  DEFAULT_CATEGORY_COLOR,
+  UNCATEGORIZED,
+  newId,
+} from "./localData";
 
 // Available icons for categories (Lucide icon names)
 export const AVAILABLE_ICONS = [
@@ -30,308 +28,162 @@ export const AVAILABLE_COLORS = [
   { name: "Lime", value: "#84CC16" },
 ];
 
-// Convert MongoDB category to extension format
-const convertToExtensionFormat = (category: any): Category => {
+async function readAll(): Promise<{
+  categories: Category[];
+  snippets: Snippet[];
+}> {
+  const { categories, snippets } = await chrome.storage.local.get([
+    "categories",
+    "snippets",
+  ]);
   return {
-    id: category._id,
-    _id: category._id,
-    name: category.name,
-    icon: category.icon || "Folder",
-    color: category.color || "#6B7280",
-    order: category.order || 0,
-    createdAt: category.createdAt,
-    updatedAt: category.updatedAt,
+    categories: Array.isArray(categories) ? categories : [],
+    snippets: Array.isArray(snippets) ? snippets : [],
   };
-};
+}
 
+function nameTaken(categories: Category[], name: string, exceptId?: string) {
+  return categories.some(
+    (c) => c.id !== exceptId && c.name.toLowerCase() === name.toLowerCase()
+  );
+}
+
+function nextOrder(categories: Category[]): number {
+  return categories.reduce((max, c) => Math.max(max, c.order ?? 0), -1) + 1;
+}
+
+/**
+ * Category storage. Everything is read from and written to
+ * chrome.storage.local. There is no server.
+ */
 export const categoryService = {
-  async handleWriteError(response: Response, token: string): Promise<never> {
-    let payload: any = null;
-    try {
-      payload = await response.json();
-    } catch {
-      payload = null;
-    }
-
-    if (response.status === 402 || payload?.code === "ENTITLEMENT_REQUIRED") {
-      await refreshEntitlementSnapshot(token);
-      throw new EntitlementRequiredError(payload?.reason || "NOT_ENTITLED");
-    }
-
-    throw new Error(
-      payload?.error || `Request failed: ${response.status} ${response.statusText}`
-    );
-  },
-
-  // Fetch all categories from the backend
-  async fetchCategories(): Promise<Category[]> {
-    try {
-      const authState = await getAuthState();
-      if (!authState.token) {
-        console.log("[LoadFast] No auth token for fetching categories");
-        return this.getLocalCategories();
-      }
-
-      console.log("[LoadFast] Fetching categories from server...");
-      const response = await fetch(`${config.baseUrl}/api/categories`, {
-        headers: {
-          Authorization: `Bearer ${authState.token}`,
-          "Cache-Control": "no-cache, no-store",
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        credentials: "include",
-        cache: "no-store",
-        mode: "cors",
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to fetch categories: ${response.statusText}`);
-      }
-
-      const data = await response.json();
-      const categories = (data.categories || []).map(convertToExtensionFormat);
-
-      // Update chrome.storage.local with categories and timestamp
-      const timestamp = Date.now();
-      await chrome.storage.local.set({
-        categories,
-        categoriesCachedAt: timestamp
-      });
-      // Verify it was saved
-      const saved = await chrome.storage.local.get(["categories", "categoriesCachedAt"]);
-      console.log("[LoadFast] Saved to storage - categories:", saved.categories?.length, "timestamp:", saved.categoriesCachedAt);
-
-      return categories;
-    } catch (error) {
-      console.error("[LoadFast] Error fetching categories:", error);
-      return this.getLocalCategories();
-    }
-  },
-
-  // Get categories from chrome.storage.local (persists across popup opens)
   async getLocalCategories(): Promise<Category[]> {
     try {
-      const { categories = [] } = await chrome.storage.local.get("categories");
-      return categories;
+      return (await readAll()).categories;
     } catch (error) {
-      console.error("[LoadFast] Error reading categories from chrome.storage:", error);
+      console.error("[LoadFast] Error reading categories:", error);
       return [];
     }
   },
 
-  // Check if cache is fresh (less than 5 minutes old)
-  async isCacheFresh(): Promise<boolean> {
-    try {
-      const { categoriesCachedAt, categories } = await chrome.storage.local.get(["categoriesCachedAt", "categories"]);
-      console.log("[LoadFast] Cache check - timestamp:", categoriesCachedAt, "categories:", categories?.length);
-      if (!categoriesCachedAt) {
-        console.log("[LoadFast] No cache timestamp found");
-        return false;
-      }
-      const fiveMinutes = 5 * 60 * 1000;
-      const age = Date.now() - categoriesCachedAt;
-      const isFresh = age < fiveMinutes;
-      console.log("[LoadFast] Cache age:", Math.round(age / 1000), "seconds, fresh:", isFresh);
-      return isFresh;
-    } catch (error) {
-      console.error("[LoadFast] Error checking cache:", error);
-      return false;
-    }
-  },
-
-  // Fetch only if cache is stale (smart refresh)
-  async fetchCategoriesIfStale(): Promise<Category[]> {
-    const fresh = await this.isCacheFresh();
-    if (fresh) {
-      console.log("[LoadFast] Using cached categories (fresh)");
-      return this.getLocalCategories();
-    }
-    console.log("[LoadFast] Cache stale, fetching from server...");
-    return this.fetchCategories();
-  },
-
-  // Stale-while-revalidate: return cache instantly, always refresh in background
-  async fetchCategoriesWithRefresh(
-    onUpdate?: (categories: Category[]) => void
-  ): Promise<Category[]> {
-    // 1. Get cached categories immediately
-    const cached = await this.getLocalCategories();
-    console.log("[LoadFast] Returning cached categories:", cached.length);
-
-    // 2. Always fetch fresh data in background (don't await)
-    this.fetchCategories().then((fresh) => {
-      // 3. If different from what we returned, call onUpdate
-      if (onUpdate && JSON.stringify(fresh) !== JSON.stringify(cached)) {
-        console.log("[LoadFast] Categories changed on server, updating UI");
-        onUpdate(fresh);
-      }
-    }).catch((error) => {
-      console.error("[LoadFast] Background refresh failed:", error);
-    });
-
-    // 4. Return cached immediately (UI shows instantly)
-    return cached;
-  },
-
-  // Create a new category
   async createCategory(categoryData: {
     name: string;
     icon?: string;
     color?: string;
   }): Promise<Category> {
-    const authState = await requireEntitledForWrite();
+    const name = categoryData.name.trim();
+    if (!name) throw new Error("Category name is required");
 
-    console.log("[LoadFast] Creating category...");
-    const response = await fetch(`${config.baseUrl}/api/categories`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${authState.token}`,
-        "Cache-Control": "no-cache, no-store",
-      },
-      credentials: "include",
-      cache: "no-store",
-      mode: "cors",
-      body: JSON.stringify(categoryData),
-    });
-
-    if (!response.ok) {
-      await this.handleWriteError(response, authState.token!);
+    const { categories } = await readAll();
+    if (nameTaken(categories, name)) {
+      throw new Error("A category with this name already exists");
     }
 
-    const data = await response.json();
-    const newCategory = convertToExtensionFormat(data.category);
-
-    // Update chrome.storage.local with timestamp
-    const categories = await this.getLocalCategories();
-    const updatedCategories = [...categories, newCategory];
-    await chrome.storage.local.set({
-      categories: updatedCategories,
-      categoriesCachedAt: Date.now()
-    });
-
-    return newCategory;
+    const now = new Date().toISOString();
+    const category: Category = {
+      id: newId(),
+      name,
+      icon: categoryData.icon || "Folder",
+      color: categoryData.color || DEFAULT_CATEGORY_COLOR,
+      order: nextOrder(categories),
+      createdAt: now,
+      updatedAt: now,
+    };
+    await chrome.storage.local.set({ categories: [...categories, category] });
+    return category;
   },
 
-  // Update an existing category
+  // Renaming a category also renames it on every snippet that uses it.
   async updateCategory(
     id: string,
     categoryData: { name?: string; icon?: string; color?: string; order?: number }
   ): Promise<Category> {
-    const authState = await requireEntitledForWrite();
+    const { categories, snippets } = await readAll();
+    const existing = categories.find((c) => c.id === id);
+    if (!existing) throw new Error("Category not found");
 
-    console.log("[LoadFast] Updating category:", id);
-    const response = await fetch(`${config.baseUrl}/api/categories`, {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${authState.token}`,
-        "Cache-Control": "no-cache, no-store",
-      },
-      credentials: "include",
-      cache: "no-store",
-      mode: "cors",
-      body: JSON.stringify({ id, ...categoryData }),
-    });
-
-    if (!response.ok) {
-      await this.handleWriteError(response, authState.token!);
+    const newName =
+      categoryData.name !== undefined ? categoryData.name.trim() : existing.name;
+    if (!newName) throw new Error("Category name is required");
+    if (nameTaken(categories, newName, id)) {
+      throw new Error("A category with this name already exists");
     }
 
-    const data = await response.json();
-    const updatedCategory = convertToExtensionFormat(data.category);
+    const updated: Category = {
+      ...existing,
+      ...categoryData,
+      name: newName,
+      updatedAt: new Date().toISOString(),
+    };
 
-    // Update chrome.storage.local with timestamp
-    const categories = await this.getLocalCategories();
-    const updatedCategories = categories.map((cat: Category) =>
-      cat.id === id ? updatedCategory : cat
-    );
-    await chrome.storage.local.set({
-      categories: updatedCategories,
-      categoriesCachedAt: Date.now()
-    });
+    const nextCategories = categories.map((c) => (c.id === id ? updated : c));
+    const changes: Record<string, unknown> = { categories: nextCategories };
 
-    return updatedCategory;
+    if (newName !== existing.name) {
+      changes.snippets = snippets.map((s) =>
+        s.category === existing.name ? { ...s, category: newName } : s
+      );
+    }
+
+    await chrome.storage.local.set(changes);
+    return updated;
   },
 
-  // Delete a category
-  async deleteCategory(id: string): Promise<{ movedSnippets: number; message: string }> {
-    const authState = await requireEntitledForWrite();
+  // Deleting a category moves its snippets to "Uncategorized". Snippets are
+  // never deleted here.
+  async deleteCategory(
+    id: string
+  ): Promise<{ movedSnippets: number; message: string }> {
+    const { categories, snippets } = await readAll();
+    const target = categories.find((c) => c.id === id);
+    if (!target) throw new Error("Category not found");
 
-    console.log("[LoadFast] Deleting category:", id);
-    const response = await fetch(`${config.baseUrl}/api/categories`, {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${authState.token}`,
-        "Cache-Control": "no-cache, no-store",
-      },
-      credentials: "include",
-      cache: "no-store",
-      mode: "cors",
-      body: JSON.stringify({ id }),
-    });
+    let nextCategories = categories.filter((c) => c.id !== id);
+    const moved = snippets.filter((s) => s.category === target.name).length;
+    const changes: Record<string, unknown> = {};
 
-    if (!response.ok) {
-      await this.handleWriteError(response, authState.token!);
+    if (moved > 0) {
+      changes.snippets = snippets.map((s) =>
+        s.category === target.name ? { ...s, category: UNCATEGORIZED } : s
+      );
+      if (!nameTaken(nextCategories, UNCATEGORIZED)) {
+        nextCategories = [
+          ...nextCategories,
+          {
+            id: newId(),
+            name: UNCATEGORIZED,
+            icon: "Folder",
+            color: DEFAULT_CATEGORY_COLOR,
+            order: nextOrder(nextCategories),
+          },
+        ];
+      }
     }
 
-    const data = await response.json();
-
-    // Update chrome.storage.local with timestamp
-    const categories = await this.getLocalCategories();
-    const updatedCategories = categories.filter((cat: Category) => cat.id !== id);
-    await chrome.storage.local.set({
-      categories: updatedCategories,
-      categoriesCachedAt: Date.now()
-    });
-
-    // If snippets were moved, refresh categories to get "Uncategorized"
-    if (data.movedSnippets > 0) {
-      await this.fetchCategories();
-    }
+    changes.categories = nextCategories;
+    await chrome.storage.local.set(changes);
 
     return {
-      movedSnippets: data.movedSnippets || 0,
-      message: data.message || "Category deleted",
+      movedSnippets: moved,
+      message:
+        moved > 0
+          ? `Category deleted. ${moved} snippet${moved === 1 ? "" : "s"} moved to Uncategorized.`
+          : "Category deleted.",
     };
   },
 
-  // Reorder categories
   async reorderCategories(
     categoryOrders: { id: string; order: number }[]
   ): Promise<Category[]> {
-    const authState = await requireEntitledForWrite();
-
-    console.log("[LoadFast] Reordering categories...");
-    const response = await fetch(`${config.baseUrl}/api/categories`, {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${authState.token}`,
-        "Cache-Control": "no-cache, no-store",
-      },
-      credentials: "include",
-      cache: "no-store",
-      mode: "cors",
-      body: JSON.stringify({ categories: categoryOrders }),
-    });
-
-    if (!response.ok) {
-      await this.handleWriteError(response, authState.token!);
-    }
-
-    const data = await response.json();
-    const categories = (data.categories || []).map(convertToExtensionFormat);
-
-    // Update chrome.storage.local with timestamp
-    await chrome.storage.local.set({
-      categories,
-      categoriesCachedAt: Date.now()
-    });
-
-    return categories;
+    const { categories } = await readAll();
+    const orderById = new Map(categoryOrders.map((c) => [c.id, c.order]));
+    const next = categories
+      .map((c) =>
+        orderById.has(c.id) ? { ...c, order: orderById.get(c.id)! } : c
+      )
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    await chrome.storage.local.set({ categories: next });
+    return next;
   },
 
   // Get icon component helper (to be used with dynamic import in React)
@@ -352,12 +204,11 @@ export const categoryService = {
   // Get color for a category
   getColor(category: Category | string, categories: Category[]): string {
     if (typeof category === "string") {
-      // Find category by name
       const found = categories.find(
         (c) => c.name.toLowerCase() === category.toLowerCase()
       );
-      return found?.color || "#6B7280";
+      return found?.color || DEFAULT_CATEGORY_COLOR;
     }
-    return category.color || "#6B7280";
+    return category.color || DEFAULT_CATEGORY_COLOR;
   },
 };
