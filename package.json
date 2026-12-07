@@ -16,7 +16,7 @@
     "postinstall": "wxt prepare"
   },
   "author": "Vidur Saini",
-  "license": "ISC",
+  "license": "MIT",
   "devDependencies": {
     "@parcel/config-default": "^2.14.4",
     "@parcel/core": "^2.14.4",

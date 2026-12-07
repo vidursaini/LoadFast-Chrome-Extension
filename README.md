@@ -28,3 +28,7 @@ The extension makes no network requests and never opens a website.
 - `pnpm test` runs the unit tests in `tests/offline` (storage CRUD, update path, import/export).
 - `pnpm compile` type-checks.
 - `pnpm zip` builds `.output/chrome-mv3` and `.output/loadfast-text-expander-<version>-chrome.zip`.
+
+## License
+
+MIT. See [LICENSE](LICENSE). LoadFast is free and open source.
