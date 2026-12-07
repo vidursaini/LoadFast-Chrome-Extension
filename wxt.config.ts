@@ -1,25 +1,18 @@
 import { defineConfig } from "wxt";
 
 // See https://wxt.dev/api/config.html
+//
+// Final offline release. LoadFast no longer talks to any website or server,
+// so there are no site-specific host permissions and no externally_connectable
+// entry. "<all_urls>" stays because text expansion runs on every site.
 export default defineConfig({
   manifest: {
-    version: "2.2.10",
+    version: "3.0.0",
     name: "LoadFast: Lightning-Fast Text Expansion",
     description:
       "The best text expander for Chrome. Expand text with lightning speed. Insert snippets and templates with ease.",
-    permissions: [
-      "storage",
-      "clipboardWrite",
-      "clipboardRead",
-      "activeTab",
-      "alarms",
-    ],
-    host_permissions: [
-      "<all_urls>",
-      "https://loadfast.store/*",
-      "https://*.loadfast.store/*",
-      "https://*.vercel.app/*",
-    ],
+    permissions: ["storage", "clipboardWrite", "clipboardRead", "activeTab"],
+    host_permissions: ["<all_urls>"],
     commands: {
       _execute_action: {
         suggested_key: {
@@ -29,14 +22,6 @@ export default defineConfig({
         },
         description: "Open the extension popup",
       },
-    },
-    externally_connectable: {
-      matches: [
-        "http://localhost:3000/*",
-        "https://loadfast.store/*",
-        "https://*.loadfast.store/*",
-        "https://*.vercel.app/*",
-      ],
     },
   },
 });

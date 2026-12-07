@@ -52,15 +52,6 @@ export default defineContentScript({
     // This is now a no-op function
     integrateLogger();
 
-    // Helper function to check if we're on a success page
-    function isSuccessPage() {
-      return (
-        window.location.pathname.includes("/success") ||
-        window.location.pathname.includes("/thank-you") ||
-        window.location.search.includes("success=true")
-      );
-    }
-
     // Clean up handler and stream
     function cleanupExistingHandler() {
       if (currentHandler) {
@@ -571,65 +562,9 @@ export default defineContentScript({
 
     // ***** MAIN EXECUTION FLOW STARTS HERE *****
 
-    // Initialize messaging
-    window.addEventListener("message", (event) => {
-      if (config.debug) {
-        console.log("[LoadFast Debug] Received event:", {
-          origin: event.origin,
-          data: event.data,
-          location: window.location.href,
-          allowedOrigins: config.allowedOrigins,
-          isAllowedOrigin: config.allowedOrigins.includes(event.origin),
-        });
-      }
-
-      // Only accept messages from allowed origins
-      if (!config.allowedOrigins.includes(event.origin)) {
-        console.log(
-          "[LoadFast] Ignoring message from unauthorized origin:",
-          event.origin,
-          "Allowed origins:",
-          config.allowedOrigins
-        );
-        return;
-      }
-
-      console.log("[LoadFast] Received message from website:", event.data);
-
-      if (event.data.type === "EXTENSION_AUTH") {
-        console.log(
-          "[LoadFast] Received auth token. Token length:",
-          event.data.token?.length
-        );
-        browser.runtime.sendMessage(
-          {
-            type: "STORE_AUTH_TOKEN",
-            token: event.data.token,
-          },
-          (response) => {
-            console.log("[LoadFast] Token storage response:", response);
-            if (response?.success) {
-              console.log(
-                "[LoadFast] Token stored successfully, reloading popup"
-              );
-              browser.runtime.sendMessage({ type: "RELOAD_POPUP" });
-            } else {
-              console.error(
-                "[LoadFast] Failed to store token:",
-                response?.error
-              );
-            }
-          }
-        );
-      }
-    });
-
     // Set up console outputs
     console.log("[LoadFast] Content script starting...");
-    console.log("[LoadFast] Allowed origins:", config.allowedOrigins);
     console.log("[LoadFast] Debug mode:", config.debug);
-    console.log("[LoadFast] Current page is success page:", isSuccessPage());
-    console.log("[LoadFast] Message listener initialized");
 
     // Run initialization
     if (sessionStorage.getItem(INITIALIZATION_KEY)) {

@@ -1,7 +1,6 @@
 import { EditorInfo } from "../core/detection/editorDetector";
 import { EditorState, EditorMetrics } from "../core/detection/capabilities";
 import { PlatformCapabilities } from "../core/detection/platformAnalyzer";
-import { config } from "../config";
 
 export interface EventMessage {
   type: string;
@@ -17,15 +16,6 @@ export interface EditorUpdateEvent {
 export interface PlatformUpdateEvent {
   capabilities: PlatformCapabilities;
 }
-
-// Get the allowed origins based on environment
-const getAllowedOrigins = () => {
-  const origins = ["https://loadfast.store"];
-  if (process.env.NODE_ENV === "development") {
-    origins.push("http://localhost:3000");
-  }
-  return origins;
-};
 
 export class EventRelay {
   private static instance: EventRelay;
@@ -87,19 +77,6 @@ export class EventRelay {
     document.addEventListener("expansion-error", ((e: CustomEvent) => {
       this.sendMessage("expansion-error", e.detail);
     }) as EventListener);
-
-    // Listen for messages from the web app
-    window.addEventListener("message", (event) => {
-      // Accept messages from allowed origins
-      if (!config.allowedOrigins.includes(event.origin)) return;
-
-      if (event.data.type === "EXTENSION_AUTH") {
-        chrome.runtime.sendMessage({
-          type: "STORE_AUTH_TOKEN",
-          token: event.data.token,
-        });
-      }
-    });
   }
 
   addListener(type: string, callback: (payload: any) => void): void {

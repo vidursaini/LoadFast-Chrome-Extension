@@ -9,7 +9,8 @@ import {
   Settings,
   Tag,
   ChevronRight,
-  ExternalLink,
+  Download,
+  Upload,
   FileText,
   Star,
   MessageSquare,
@@ -18,7 +19,6 @@ import {
   Bot,
   LucideIcon,
 } from "lucide-react";
-import { getAuthState } from "./lib/auth";
 
 import { cn } from "./lib/utils";
 import { Button } from "./components/ui/button";
@@ -28,7 +28,6 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "./components/ui/tooltip";
-import { useToast } from "./components/ui/use-toast";
 import { Snippet as SnippetType } from "./types.d";
 import SearchBar from "./components/SearchBar";
 import CategoryFilter from "./components/CategoryFilter";
@@ -58,16 +57,26 @@ import DOMPurify from "dompurify";
 import { v4 as uuidv4 } from "uuid";
 import { stripHtmlTags } from "./lib/utils";
 import { sanitizeHtml } from "./utils/htmlUtils";
-import { verifyToken, clearAuthState } from "./lib/auth";
-import { config } from "./config";
 import { snippetService } from "./lib/snippetService";
 import { categoryService, AVAILABLE_ICONS, AVAILABLE_COLORS } from "./lib/categoryService";
+import { clearLegacyKeys, ensureLocalData } from "./lib/localData";
+import {
+  backupFileName,
+  describeImport,
+  exportBackup,
+  importBackupText,
+} from "./lib/backup";
 import type { Category } from "./types.d";
 import * as LucideIcons from "lucide-react";
-import { isEntitlementRequiredError } from "./lib/entitlement";
 
-// Add this boolean flag to easily toggle the billing button
-const showBillingButton = false; // Set to true to enable the billing button
+const OFFLINE_NOTE =
+  "LoadFast now runs fully offline. Your snippets are stored only in this browser. Use Export to back them up.";
+
+// The popup can close when a file picker opens, so Import runs in a full
+// extension tab (popup.html?view=tab). This is a local extension page, not a
+// website.
+const isTabView = () =>
+  new URLSearchParams(window.location.search).get("view") === "tab";
 
 // Type for category icons mapping
 type CategoryIconMap = {
@@ -169,259 +178,65 @@ const isDuplicateTrigger = (
   );
 };
 
-// Get the base URL based on environment
-const getBaseUrl = () => {
-  if (process.env.NODE_ENV === "development") {
-    return "http://localhost:3000";
-  }
-  return "https://loadfast.store";
-};
-
-// Add ButtonAccount component
-const ButtonAccount = ({
-  onLoadSnippets,
+// Settings menu: offline note plus Export and Import.
+const BackupMenu = ({
+  onExport,
+  onImport,
 }: {
-  onLoadSnippets: () => Promise<void>;
+  onExport: () => void;
+  onImport: () => void;
 }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [userEmail, setUserEmail] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [showTokenInput, setShowTokenInput] = useState(false);
-  const [manualToken, setManualToken] = useState("");
-  const { toast } = useToast();
-  const accountRef = useRef<HTMLDivElement>(null);
-  const tokenInputRef = useRef<HTMLInputElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (showTokenInput && tokenInputRef.current) {
-      tokenInputRef.current.focus();
-    }
-  }, [showTokenInput]);
-
-  useEffect(() => {
-    // Get initial user data
-    chrome.storage.local.get(["userEmail"], (result) => {
-      if (result.userEmail) {
-        setUserEmail(result.userEmail);
-      }
-    });
-
-    // Listen for auth updates
-    const handleAuthUpdate = (changes: {
-      [key: string]: chrome.storage.StorageChange;
-    }) => {
-      if (changes.userEmail) {
-        setUserEmail(changes.userEmail.newValue);
-      }
-    };
-
-    // Close dropdown when clicking outside
     const handleClickOutside = (event: MouseEvent) => {
-      if (
-        accountRef.current &&
-        !accountRef.current.contains(event.target as Node)
-      ) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         setIsOpen(false);
       }
     };
-
-    chrome.storage.local.onChanged.addListener(handleAuthUpdate);
     document.addEventListener("mousedown", handleClickOutside);
-
-    return () => {
-      chrome.storage.local.onChanged.removeListener(handleAuthUpdate);
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
+    return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const handleSignOut = async () => {
-    setIsLoading(true);
-    try {
-      await clearAuthState();
-      setIsOpen(false);
-      // Redirect to homepage
-      chrome.tabs.create({ url: `${config.baseUrl}` });
-    } catch (error) {
-      console.error("Error signing out:", error);
-    }
-    setIsLoading(false);
-  };
-
-  const handleBilling = () => {
-    chrome.tabs.create({ url: `${config.baseUrl}/#pricing` });
-    setIsOpen(false);
-  };
-
-  const handleManualTokenSubmit = async () => {
-    if (!manualToken.trim()) {
-      toast({
-        title: "Error",
-        description: "Please enter a token",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    setIsLoading(true);
-    try {
-      // Store and verify the token
-      chrome.runtime.sendMessage(
-        {
-          type: "STORE_AUTH_TOKEN",
-          token: manualToken.trim(),
-        },
-        async (response) => {
-          if (response?.success) {
-            toast({
-              title: "Success",
-              description: "Token verified and stored successfully",
-            });
-            setShowTokenInput(false);
-            setManualToken("");
-            // Reload snippets after token update
-            await onLoadSnippets();
-          } else {
-            toast({
-              title: "Error",
-              description: "Invalid token. Please check and try again.",
-              variant: "destructive",
-            });
-          }
-        }
-      );
-    } catch (error) {
-      toast({
-        title: "Error",
-        description: "Failed to store token. Please try again.",
-        variant: "destructive",
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && showTokenInput) {
-      handleManualTokenSubmit();
-    }
-  };
-
   return (
-    <div className="relative" ref={accountRef}>
+    <div className="relative" ref={menuRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
+        aria-label="Settings"
         className="flex items-center gap-2 p-2 hover:bg-gray-100 rounded-lg transition-colors"
       >
-        {userEmail ? (
-          <span className="w-6 h-6 bg-blue-500 text-white flex justify-center items-center rounded-full text-sm font-medium">
-            {userEmail.charAt(0).toUpperCase()}
-          </span>
-        ) : (
-          <span className="w-6 h-6 bg-gray-200 flex justify-center items-center rounded-full">
-            <Settings className="h-4 w-4 text-gray-600" />
-          </span>
-        )}
-        {isLoading && (
-          <div className="w-4 h-4 border-2 border-gray-300 border-t-blue-500 rounded-full animate-spin" />
-        )}
+        <span className="w-6 h-6 bg-gray-200 flex justify-center items-center rounded-full">
+          <Settings className="h-4 w-4 text-gray-600" />
+        </span>
       </button>
 
       {isOpen && (
         <div className="absolute right-0 mt-2 w-72 bg-white rounded-xl shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none z-50">
           <div className="p-1">
-            {userEmail && (
-              <div className="px-4 py-2 text-sm text-gray-700 border-b">
-                Signed in as
-                <br />
-                <strong>{userEmail}</strong>
-              </div>
-            )}
+            <p className="px-4 py-3 text-sm text-gray-700 border-b">
+              {OFFLINE_NOTE}
+            </p>
             <div className="py-1">
-              {showBillingButton && (
-                <button
-                  onClick={handleBilling}
-                  className="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg"
-                >
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 20 20"
-                    fill="currentColor"
-                    className="w-5 h-5"
-                  >
-                    <path
-                      fillRule="evenodd"
-                      d="M2.5 4A1.5 1.5 0 001 5.5V6h18v-.5A1.5 1.5 0 0017.5 4h-15zM19 8.5H1v6A1.5 1.5 0 002.5 16h15a1.5 1.5 0 001.5-1.5v-6zM3 13.25a.75.75 0 01.75-.75h1.5a.75.75 0 010 1.5h-1.5a.75.75 0 01-.75-.75zm4.75-.75a.75.75 0 000 1.5h3.5a.75.75 0 000-1.5h-3.5z"
-                      clipRule="evenodd"
-                    />
-                  </svg>
-                  Billing
-                </button>
-              )}
-
-              {/* Manual Token Entry Section */}
-              <div className="px-4 py-2 border-t">
-                <button
-                  onClick={() => setShowTokenInput(!showTokenInput)}
-                  className="flex w-full items-center gap-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg px-0 py-2"
-                >
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 20 20"
-                    fill="currentColor"
-                    className="w-5 h-5"
-                  >
-                    <path
-                      fillRule="evenodd"
-                      d="M4.5 2A2.5 2.5 0 002 4.5v11A2.5 2.5 0 004.5 18h11a2.5 2.5 0 002.5-2.5v-11A2.5 2.5 0 0015.5 2h-11zm3.75 7a.75.75 0 000 1.5h3.5a.75.75 0 000-1.5h-3.5z"
-                      clipRule="evenodd"
-                    />
-                  </svg>
-                  Enter License Key
-                </button>
-                {showTokenInput && (
-                  <div className="mt-2 space-y-2">
-                    <input
-                      ref={tokenInputRef}
-                      type="text"
-                      value={manualToken}
-                      onChange={(e) => setManualToken(e.target.value)}
-                      onKeyDown={handleKeyDown}
-                      placeholder="Enter your license key"
-                      className="w-full px-3 py-1.5 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
-                    <button
-                      onClick={handleManualTokenSubmit}
-                      disabled={isLoading}
-                      className="w-full px-3 py-1.5 text-sm bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors disabled:bg-blue-300"
-                    >
-                      {isLoading ? "Verifying..." : "Submit"}
-                    </button>
-                  </div>
-                )}
-              </div>
-
               <button
-                onClick={handleSignOut}
-                className="flex w-full items-center gap-2 px-4 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg mt-1"
+                onClick={() => {
+                  setIsOpen(false);
+                  onExport();
+                }}
+                className="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg"
               >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 20 20"
-                  fill="currentColor"
-                  className="w-5 h-5"
-                >
-                  <path
-                    fillRule="evenodd"
-                    d="M3 4.25A2.25 2.25 0 015.25 2h5.5A2.25 2.25 0 0113 4.25v2a.75.75 0 01-1.5 0v-2a.75.75 0 00-.75-.75h-5.5a.75.75 0 00-.75.75v11.5c0 .414.336.75.75.75h5.5a.75.75 0 00.75-.75v-2a.75.75 0 011.5 0v2A2.25 2.25 0 0110.75 18h-5.5A2.25 2.25 0 013 15.75V4.25z"
-                    clipRule="evenodd"
-                  />
-                  <path
-                    fillRule="evenodd"
-                    d="M6 10a.75.75 0 01.75-.75h9.546l-1.048-.943a.75.75 0 111.004-1.114l2.5 2.25a.75.75 0 010 1.114l-2.5 2.25a.75.75 0 11-1.004-1.114l1.048-.943H6.75A.75.75 0 016 10z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-                Sign out
+                <Download className="h-4 w-4" />
+                Export snippets
+              </button>
+              <button
+                onClick={() => {
+                  setIsOpen(false);
+                  onImport();
+                }}
+                className="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg"
+              >
+                <Upload className="h-4 w-4" />
+                Import snippets
               </button>
             </div>
           </div>
@@ -432,7 +247,22 @@ const ButtonAccount = ({
 };
 
 export default function TextExpander() {
-  const { toast } = useToast();
+  // Short status line shown above the offline note (export, import, errors).
+  const [notice, setNotice] = useState<{ text: string; isError: boolean } | null>(null);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toast = ({
+    title,
+    description,
+    variant,
+  }: {
+    title: string;
+    description: string;
+    variant?: "destructive";
+  }) => {
+    setNotice({ text: `${title}. ${description}`, isError: variant === "destructive" });
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setNotice(null), 8000);
+  };
   const [snippets, setSnippets] = useState<SnippetType[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [showCategoryManager, setShowCategoryManager] = useState(false);
@@ -441,8 +271,6 @@ export default function TextExpander() {
     null
   );
   const [isAddingSnippet, setIsAddingSnippet] = useState(false);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [hasAccess, setHasAccess] = useState(false);
   const [newSnippet, setNewSnippet] = useState({
     trigger: "",
     label: "",
@@ -467,32 +295,47 @@ export default function TextExpander() {
   const addModalRef = useRef<HTMLDivElement>(null);
   const editModalRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const hasAccessRef = useRef<boolean>(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    hasAccessRef.current = hasAccess;
-  }, [hasAccess]);
-
-  // Stale-while-revalidate: show cache instantly, always fetch fresh in background
-  const loadCategories = async () => {
+  // Load snippets and categories from chrome.storage.local. ensureLocalData
+  // fills in missing fields and creates any category a snippet uses, so the
+  // category picker always has options. It never removes anything.
+  const loadLocalData = async () => {
     try {
-      const cachedCategories = await categoryService.fetchCategoriesWithRefresh(
-        (freshCategories) => {
-          // Update UI when fresh data arrives from server
-          setCategories(freshCategories);
-        }
-      );
-      setCategories(cachedCategories);
+      await clearLegacyKeys();
+      const data = await ensureLocalData();
+      setSnippets(data.snippets);
+      setCategories(data.categories);
     } catch (error) {
-      console.error("[LoadFast] Error loading categories:", error);
+      console.error("[LoadFast] Error loading local data:", error);
     }
   };
 
   useEffect(() => {
-    loadSnippets();
-    loadCategories();
-    checkInitialAuthStatus();
-    const cleanupAuthListener = setupAuthListener();
+    loadLocalData();
+
+    // Keep the list in sync when storage changes (import, category rename,
+    // another LoadFast window).
+    const handleStorageChange = (changes: {
+      [key: string]: chrome.storage.StorageChange;
+    }) => {
+      if (changes.snippets) {
+        const next = changes.snippets.newValue;
+        setSnippets(Array.isArray(next) ? next : []);
+      }
+      if (changes.categories) {
+        const next = changes.categories.newValue;
+        setCategories(Array.isArray(next) ? next : []);
+      }
+    };
+    chrome.storage.local.onChanged.addListener(handleStorageChange);
+
+    if (isTabView() && new URLSearchParams(window.location.search).get("import") === "1") {
+      toast({
+        title: "Import snippets",
+        description: "Click Import at the bottom to choose your backup file.",
+      });
+    }
 
     // Auto-focus the search input when the component mounts
     if (searchInputRef.current) {
@@ -529,7 +372,7 @@ export default function TextExpander() {
       if (styleElement.parentNode) {
         styleElement.parentNode.removeChild(styleElement);
       }
-      cleanupAuthListener?.();
+      chrome.storage.local.onChanged.removeListener(handleStorageChange);
     };
   }, []);
 
@@ -582,25 +425,60 @@ export default function TextExpander() {
     setIsValidTrigger(true);
   };
 
-  const loadSnippets = async () => {
+  const handleExport = async () => {
     try {
-      // First try to get snippets from chrome.storage.local
-      const result = await chrome.storage.local.get(["snippets"]);
-      const localSnippets = result.snippets || [];
-      setSnippets(localSnippets);
-
-      // Then try to sync with backend if authenticated
-      const authState = await getAuthState();
-      if (authState.token) {
-        await snippetService.syncSnippets();
-        // Reload snippets from storage after sync
-        const { snippets: updatedSnippets } = await chrome.storage.local.get(
-          "snippets"
-        );
-        setSnippets(updatedSnippets || []);
-      }
+      const backup = await exportBackup();
+      const blob = new Blob([JSON.stringify(backup, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = backupFileName();
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast({
+        title: "Export ready",
+        description: `Saved ${backup.snippets.length} snippet${backup.snippets.length === 1 ? "" : "s"} to ${link.download}.`,
+      });
     } catch (error) {
-      console.error("Error loading snippets:", error);
+      console.error("[LoadFast] Export failed:", error);
+      toast({
+        title: "Export failed",
+        description: "Could not create the backup file. Please try again.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleImportClick = () => {
+    if (!isTabView()) {
+      chrome.tabs.create({
+        url: chrome.runtime.getURL("/popup.html?view=tab&import=1"),
+      });
+      window.close();
+      return;
+    }
+    fileInputRef.current?.click();
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const summary = await importBackupText(await file.text());
+      await loadLocalData();
+      toast({ title: "Import finished", description: describeImport(summary) });
+    } catch (error: any) {
+      console.error("[LoadFast] Import failed:", error);
+      toast({
+        title: "Import failed",
+        description: error?.message || "Could not read this file.",
+        variant: "destructive",
+      });
     }
   };
 
@@ -645,81 +523,16 @@ export default function TextExpander() {
     });
   };
 
-  const checkInitialAuthStatus = async () => {
-    try {
-      let authState = await getAuthState();
-      if (authState.token) {
-        await verifyToken(authState.token);
-        authState = await getAuthState();
-      }
-      setIsAuthenticated(authState.isAuthenticated);
-      setHasAccess(!!authState.hasAccess);
-
-      if (authState.isAuthenticated) {
-        await loadSnippets();
-        // Don't call loadCategories() here - already called in useEffect
-      }
-    } catch (error) {
-      console.error("[LoadFast] Error checking initial auth status:", error);
-      setIsAuthenticated(false);
-      setHasAccess(false);
-    }
+  const handleAddClick = () => {
+    setIsAddingSnippet(true);
   };
 
-  const setupAuthListener = () => {
-    // Listen for auth status updates from background script
-    const listener = (message: any) => {
-      if (message.type === "UPDATE_AUTH_STATUS") {
-        console.log("[LoadFast] Received auth status update:", message);
-        const nextHasAccess = !!message.hasAccess;
-        const wasEntitled = hasAccessRef.current;
-        setIsAuthenticated(message.isAuthenticated);
-        setHasAccess(nextHasAccess);
-
-        if (wasEntitled && !nextHasAccess) {
-          setIsAddingSnippet(false);
-          setIsEditingSnippet(false);
-          toast({
-            title: "Subscription required",
-            description: "Your access changed. Choose a plan to continue.",
-            variant: "destructive",
-          });
-          openUpgradeFlow();
-        }
-      }
-    };
-
-    chrome.runtime.onMessage.addListener(listener);
-    return () => chrome.runtime.onMessage.removeListener(listener);
-  };
-
-  const openUpgradeFlow = () => {
-    chrome.tabs.create({ url: `${config.baseUrl}/dashboard` });
-  };
-
-  const handleWriteAccessBlocked = () => {
+  const showSaveError = (what: string) => {
     toast({
-      title: "Subscription required",
-      description: "Please choose a plan to continue editing snippets.",
+      title: "Something went wrong",
+      description: `Could not ${what}. Please try again.`,
       variant: "destructive",
     });
-    openUpgradeFlow();
-  };
-
-  const handleAddClick = async () => {
-    if (!isAuthenticated || !hasAccess) {
-      if (!isAuthenticated) {
-        chrome.tabs.create({
-          url: `${config.baseUrl}/#pricing`,
-        });
-        return;
-      }
-
-      handleWriteAccessBlocked();
-      return;
-    }
-
-    setIsAddingSnippet(true);
   };
 
   const handleAddSnippet = async () => {
@@ -731,7 +544,7 @@ export default function TextExpander() {
         return;
       }
 
-      // Create snippet in backend and sync with extension storage
+      // Save the snippet to chrome.storage.local
       const createdSnippet = await snippetService.createSnippet({
         trigger: newSnippet.trigger,
         label: newSnippet.label,
@@ -754,9 +567,7 @@ export default function TextExpander() {
       });
     } catch (error) {
       console.error("Error adding snippet:", error);
-      if (isEntitlementRequiredError(error)) {
-        handleWriteAccessBlocked();
-      }
+      showSaveError("save the snippet");
     }
   };
 
@@ -777,9 +588,7 @@ export default function TextExpander() {
       );
     } catch (error) {
       console.error("Error updating favorite:", error);
-      if (isEntitlementRequiredError(error)) {
-        handleWriteAccessBlocked();
-      }
+      showSaveError("update the favorite");
     }
   };
 
@@ -861,7 +670,7 @@ export default function TextExpander() {
         isFavorite: editingSnippet.isFavorite,
       };
 
-      // Update snippet in backend and sync with extension storage
+      // Save the change to chrome.storage.local
       const updatedSnippet = await snippetService.updateSnippet(
         snippetToUpdate
       );
@@ -889,9 +698,7 @@ export default function TextExpander() {
       setEditingSnippet(null);
     } catch (error) {
       console.error("Error updating snippet:", error);
-      if (isEntitlementRequiredError(error)) {
-        handleWriteAccessBlocked();
-      }
+      showSaveError("save your changes");
     }
   };
 
@@ -911,7 +718,6 @@ export default function TextExpander() {
         editingSnippet.id
       );
 
-      // Update UI regardless of backend success
       console.log("[LoadFast] Updating UI after deletion");
       setSnippets((prev) => {
         const newSnippets = prev.filter(
@@ -932,11 +738,7 @@ export default function TextExpander() {
       console.log("[LoadFast] Delete operation completed");
     } catch (error) {
       console.error("[LoadFast] Fatal error deleting snippet:", error);
-      if (isEntitlementRequiredError(error)) {
-        handleWriteAccessBlocked();
-      } else {
-        alert("Error deleting snippet. Please try again.");
-      }
+      showSaveError("delete the snippet");
     }
   };
 
@@ -1020,23 +822,13 @@ export default function TextExpander() {
               <Button
                 variant="default"
                 size="icon"
-                className={cn(
-                  "ml-2",
-                  isAuthenticated
-                    ? "!bg-blue-500 !text-white hover:!bg-blue-600"
-                    : "!bg-gray-300 !text-gray-400 cursor-not-allowed"
-                )}
+                className="ml-2 !bg-blue-500 !text-white hover:!bg-blue-600"
                 onClick={handleAddClick}
-                disabled={!isAuthenticated}
               >
                 <Plus className="h-4 w-4" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>
-              {isAuthenticated && hasAccess
-                ? "Add new snippet"
-                : "Subscribe to add snippets"}
-            </TooltipContent>
+            <TooltipContent>Add new snippet</TooltipContent>
           </Tooltip>
         </TooltipProvider>
         <TooltipProvider>
@@ -1054,7 +846,14 @@ export default function TextExpander() {
             <TooltipContent>Manage Categories</TooltipContent>
           </Tooltip>
         </TooltipProvider>
-        <ButtonAccount onLoadSnippets={loadSnippets} />
+        <BackupMenu onExport={handleExport} onImport={handleImportClick} />
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={handleImportFile}
+        />
       </div>
 
       {/* Add Snippet Dialog */}
@@ -1384,10 +1183,6 @@ export default function TextExpander() {
                   </button>
                   <button
                     onClick={() => {
-                      if (!hasAccess) {
-                        handleWriteAccessBlocked();
-                        return;
-                      }
                       setEditingSnippet(selectedSnippet);
                       setIsEditingSnippet(true);
                     }}
@@ -1412,17 +1207,47 @@ export default function TextExpander() {
         </div>
       </div>
 
-      {/* Bottom Stats and Dashboard Button */}
-      <div className="px-4 py-2 border-t flex justify-between items-center">
-        <button
-          onClick={() =>
-            chrome.tabs.create({ url: `${config.baseUrl}/dashboard` })
-          }
-          className="bg-blue-500 text-white px-2 py-1 rounded text-xs hover:bg-blue-600 flex items-center gap-1"
+      {notice && (
+        <div
+          role="status"
+          className={cn(
+            "px-4 py-1.5 border-t text-xs flex items-center justify-between gap-2",
+            notice.isError ? "bg-red-50 text-red-700" : "bg-green-50 text-green-800"
+          )}
         >
-          Dashboard
-          <ExternalLink className="h-3 w-3" />
-        </button>
+          <span>{notice.text}</span>
+          <button
+            onClick={() => setNotice(null)}
+            className="underline flex-shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Offline note */}
+      <div className="px-4 py-1.5 border-t bg-blue-50 text-xs text-blue-900">
+        {OFFLINE_NOTE}
+      </div>
+
+      {/* Bottom bar: local backup and shortcut */}
+      <div className="px-4 py-2 border-t flex justify-between items-center gap-4">
+        <div className="flex items-center gap-2 min-w-0">
+          <button
+            onClick={handleExport}
+            className="bg-blue-500 text-white px-2 py-1 rounded text-xs hover:bg-blue-600 flex items-center gap-1 flex-shrink-0"
+          >
+            <Download className="h-3 w-3" />
+            Export
+          </button>
+          <button
+            onClick={handleImportClick}
+            className="border border-gray-300 text-gray-700 px-2 py-1 rounded text-xs hover:bg-gray-100 flex items-center gap-1 flex-shrink-0"
+          >
+            <Upload className="h-3 w-3" />
+            Import
+          </button>
+        </div>
         <div className="text-xs text-gray-500 flex items-center">
           <span className="mr-1">Shortcut:</span>
           <kbd className="px-1.5 py-0.5 bg-gray-100 border border-gray-300 rounded text-gray-700 font-mono">
@@ -1443,7 +1268,6 @@ export default function TextExpander() {
         onClose={() => setShowCategoryManager(false)}
         categories={categories}
         onCategoriesChange={setCategories}
-        onEntitlementBlocked={handleWriteAccessBlocked}
       />
 
       {/* Edit Snippet Dialog */}

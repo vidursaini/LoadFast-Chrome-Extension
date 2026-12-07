@@ -1,33 +1,30 @@
-# LoadFast Chrome Extension + Desktop Notes
+# LoadFast Chrome Extension
 
-## Subscription Enforcement Matrix
+Final offline release (3.0.0). LoadFast has shut down and its website is gone.
+The extension makes no network requests and never opens a website.
 
-- `GET` snippets/categories: allowed for authenticated users (including expired).
-- `POST/PUT/DELETE/PATCH` snippets/categories: blocked when entitlement is inactive.
-- Blocked writes redirect users to `https://loadfast.store/dashboard` so they can pick a plan.
+## How data is stored
 
-## Entitlement Contract
+- Snippets and categories live only in `chrome.storage.local` on this browser.
+- Adding, editing and deleting snippets and categories works for everyone. There
+  is no sign-in, subscription or entitlement check.
+- On update from 2.x, existing snippets and categories are kept as they are.
+  Old sign-in keys (`token`, `hasAccess`, subscription fields) are removed.
+  Any category a snippet uses but that is missing gets created.
+- On a fresh install with empty storage, one starter snippet (`.hi`) and the
+  four default categories are added.
 
-`/api/token` is treated as the source of truth and now includes:
+## Backup
 
-- `userId`
-- `email`
-- `hasAccess`
-- `planType`
-- `isSubscribed`
-- `subscriptionStatus`
-- `subscriptionPeriodEnd`
-- `isTrialing`
-- `trialEndsAt`
-- `billingStartsAt`
-- `entitlementReason`
+- Export downloads `loadfast-backup-YYYY-MM-DD.json` with all snippets and categories.
+- Import accepts that file, the Text Blaze style file the old website made at
+  `/api/snippets/export`, or a plain JSON array of snippets. It only adds:
+  exact duplicates and snippets whose trigger is already used are skipped.
+- Import opens in a full extension tab (`popup.html?view=tab`) because the
+  popup can close when the file picker opens.
 
-## Local Verification Checklist
+## Commands
 
-1. Sign in with active subscription:
-   - Add/edit/delete/favorite/category write should succeed.
-2. Expire a user in DB (`isSubscribed=false`, `subscriptionStatus=expired`, past `subscriptionPeriodEnd`):
-   - Snippets still load.
-   - Any write action should show subscription message and open dashboard plan picker.
-3. Lifetime user:
-   - Writes should remain enabled.
+- `pnpm test` runs the unit tests in `tests/offline` (storage CRUD, update path, import/export).
+- `pnpm compile` type-checks.
+- `pnpm zip` builds `.output/chrome-mv3` and `.output/loadfast-text-expander-<version>-chrome.zip`.

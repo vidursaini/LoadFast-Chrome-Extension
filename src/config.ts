@@ -4,15 +4,8 @@ export const isDevelopment = process.env.NODE_ENV === "development";
 // Debug mode for logging - true in development, false in production
 export const isDebug = process.env.NODE_ENV !== "production";
 
+// LoadFast runs fully offline. There is no server, website, or sign-in.
+// Snippets and categories live only in chrome.storage.local.
 export const config = {
-  // Use localhost in development, production URL otherwise
-  baseUrl: isDevelopment ? "http://localhost:3000" : "https://loadfast.store",
-  allowedOrigins: isDevelopment
-    ? ["http://localhost:3000"]
-    : ["https://loadfast.store"],
   debug: isDebug,
-  auth: {
-    extensionEndpoint: "/api/auth/extension",
-    refreshInterval: 30 * 60 * 1000, // 30 minutes in milliseconds
-  },
 };
