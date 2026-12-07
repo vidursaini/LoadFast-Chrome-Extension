@@ -11,7 +11,7 @@ export default defineConfig({
     name: "LoadFast: Lightning-Fast Text Expansion",
     description:
       "Free, open-source text expander. Type a shortcut to insert any snippet. Works offline, no account needed.",
-    permissions: ["storage", "clipboardWrite", "clipboardRead", "activeTab"],
+    permissions: ["storage", "clipboardWrite", "clipboardRead"],
     host_permissions: ["<all_urls>"],
     commands: {
       _execute_action: {
