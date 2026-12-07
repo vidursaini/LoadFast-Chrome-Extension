@@ -10,7 +10,7 @@ export default defineConfig({
     version: "3.0.0",
     name: "LoadFast: Lightning-Fast Text Expansion",
     description:
-      "The best text expander for Chrome. Expand text with lightning speed. Insert snippets and templates with ease.",
+      "Free, open-source text expander. Type a shortcut to insert any snippet. Works offline, no account needed.",
     permissions: ["storage", "clipboardWrite", "clipboardRead", "activeTab"],
     host_permissions: ["<all_urls>"],
     commands: {
