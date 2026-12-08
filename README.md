@@ -1,3 +1,5 @@
+> **This repo has moved to [vidursaini/LoadFast](https://github.com/vidursaini/LoadFast).** It is archived and kept only so old links keep working.
+
 # LoadFast Chrome Extension
 
 Final offline release (3.0.0). LoadFast has shut down and its website is gone.
